@@ -1,9 +1,11 @@
 """WorldVoice's context-aware boundary around the vendored RHVoice worker."""
 
+import os
 import weakref
 from dataclasses import dataclass
 from threading import Condition, RLock
 
+import addonHandler
 from logHandler import log
 from synthDrivers.WorldVoice.driver import Voice as BaseVoice
 
@@ -483,7 +485,68 @@ class SynthDriver(rhvoice.SynthDriver, SegmentHostSpeaker):
 			raise error
 
 
+def _voiceFolder():
+	"""WorldVoice-workspace/RHVoice/voice as the inner __get_resource_paths derives it, not from workspace_path().
+
+	It takes NVDA's config directory as the folder eight levels above driver/__init__.py;
+	following it keeps ready() and the engine on the same folders.
+	"""
+	root = rhvoice.__file__
+	for _ in range(8):
+		root = os.path.dirname(root)
+	return os.path.join(root, "WorldVoice-workspace", "RHVoice", "voice")
+
+
+def _dataFolders(path):
+	return [
+		os.path.join(path, name)
+		for name in ("data", "langdata", "lang2data")
+		if os.path.isdir(os.path.join(path, name))
+	]
+
+
+def _resourcePaths():
+	"""The voice data folders the inner __get_resource_paths gives the engine, in its order.
+
+	Running RHVoice voice or language add-ons first, then the voices in the workspace folder
+	(driver/RHVoice/driver/__init__.py:496-513); as text, where the inner encodes them.
+	"""
+	pattern = rhvoice.data_addon_name_pattern
+	addons = [
+		folder
+		for addon in addonHandler.getRunningAddons()
+		if pattern.match(addon.name)
+		for folder in _dataFolders(addon.path)
+	]
+	voiceFolder = _voiceFolder()
+	workspaces = []
+	if os.path.isdir(voiceFolder):
+		workspaces = [
+			folder
+			for name in sorted(os.listdir(voiceFolder))
+			if pattern.match(name)
+			for folder in _dataFolders(os.path.join(voiceFolder, name))
+		]
+	return addons + workspaces
+
+
 class Voice(BaseVoice):
 	engine = "RHVoice"
 	drainProfile = DrainProfile()
 	synthDriverClass = SynthDriver
+
+	@classmethod
+	def ready(cls):
+		"""Whether the engine would get any voice data folder; checks the folders, never loads the library.
+
+		Without one, RHVoice_new_tts_engine fails, so the engine is skipped at synth load and
+		hidden in the Speech Engine panel, with one log line naming where it looked.
+		"""
+		if _resourcePaths():
+			return True
+		log.info(
+			"WorldVoice %s engine is unavailable: no voice data in running RHVoice add-ons or %s",
+			cls.engine,
+			_voiceFolder(),
+		)
+		return False
