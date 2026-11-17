@@ -126,7 +126,7 @@ The design (§4) was prototyped in a scratch copy of the worktree, which was not
 
 - `NUMBER_RE`, `SYMBOLS`, the sign and hyphen rules, the digit set (`numbers:11-28`), `number_pieces` (`numbers:63-90`), and symbol naming (`pipeline/symbols.py`).
 - The code of `number_wait_factor`, `split_spaced_numbers`, `_insert_number_breaks` and `_remove_space` stays unchanged (`pipeline:165-241`, `numbers:36-60`).
-- The thousands step `remove_thousands_separators` stays unchanged and stays the stage before the number stage (`pipeline:58-71`, `:877`). It acts in value mode only, where there are no edge breaks, so the two never interact.
+- The thousands step `remove_thousands_separators` stays unchanged and stays the stage before the number stage (`pipeline:58-71`, `:877`). ~~It acts in value mode only, where there are no edge breaks, so the two never interact.~~ (Corrected by `feat/number-mode-thousands` (2026-11-17): it acts in value and number modes, still before the number stage.)
 - Language detection, `wrap_numbers_for_detection` and `detect_with_number_language` (`pipeline:322-390`) stay unchanged.
 - The pre-existing loss of a punctuation pause in front of a number wrapped for another voice stays as it is (`"Total. 12"` with a locale, phase 35 F2, `tests/test_worldvoice_speak.py:443-449`).
 - Any engine wrapper, the upstream drivers under `driver/<Engine>/driver/`, and Neural.

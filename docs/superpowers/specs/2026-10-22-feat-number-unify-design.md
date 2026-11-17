@@ -46,7 +46,7 @@ All are **Decided by the user (2026-10-22)** except V5.
 - **Remove the group wait setting entirely, with no migration:** `group_wait_factor`, driver id `groupwaitfactor`, `scaled_group_wait`, `GROUP_WAIT_UNIT_MS`, `GroupNumberBreakCommand`, its panel and ring controls, and its msgids.
 - **Value mode is otherwise unchanged.**
 - **V1.** Value mode removes thousands-separator commas only when the whole comma/digit run is valid: groups of three counted from the right, and a leftmost group of 1–3 digits. Otherwise the run is unchanged. The de/fr risk that `"1,234"` means a decimal is accepted.
-- **V2 (option A).** Only value mode removes thousands commas. Number and group modes treat `","` as a symbol.
+- **V2 (option A).** ~~Only value mode removes thousands commas. Number and group modes treat `","` as a symbol.~~ (Corrected by `feat/number-mode-thousands` (2026-11-17): value and number modes remove the commas of valid thousands runs; only off leaves them. A comma outside a valid run is still a symbol.)
 - **V3.** "none" skips number-mode processing and thousands removal only. Number-language wrapping and the number pause still apply.
 - **V4.** `depends_on` is not extended. ~~Group size is enabled only while the mode is "group" (existing rule).~~ (Corrected by `feat/number-group-independent` (2026-11-01): group size has no `depends_on` and is enabled in every number mode.) Number language and number wait stay enabled.
 - **V5.** Value `"none"`, label `"off"` (zh_TW 不處理), first in the list: off, value, number~~, group~~ (Corrected by `feat/number-group-independent` (2026-11-01): "group" is no longer a mode). The default stays value. **Decided by orchestrator with the recommended default; user may override before merge.**
