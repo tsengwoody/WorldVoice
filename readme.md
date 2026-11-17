@@ -46,7 +46,7 @@ Speech pipeline settings control reading behavior related to numbers, pauses, an
 * Number mode: How each piece of a number is read; "Group size" below decides how a number is cut into pieces.
   * Off: Numbers are left as they are.
   * Numeric mode: Reads numbers as values. For example, "12345" is read as "twelve thousand three hundred forty-five." Commas used as thousands separators, as in "12,345,678", are removed so the number is read as one value; other commas, as in "3,14", are kept.
-  * Digit mode: Reads numbers digit by digit. For example, "12345" is read as "one two three four five." Symbols between digits, as in "12.5" or "5-3", are read by their names in the number language. The digits and symbols of a piece are separated by spaces and read without the number pause between them.
+  * Digit mode: Reads numbers digit by digit. For example, "12345" is read as "one two three four five." Symbols between digits, as in "12.5" or "5-3", are read by their names in the number language. Commas used as thousands separators, as in "12,345", are removed first, so the number is read as "one two three four five"; other commas, as in "3,14", are kept and read by their names. The digits and symbols of a piece are separated by spaces and read without the number pause between them.
 * Group size: Cuts the digits of every number into groups counted from the left, in every number mode. 0 (the default) means no grouping: each number is read as one piece. With a size above 0, every symbol between digits is a piece of its own, and the pieces are separated by the pause of the number wait factor. For example, with size 3, "1234.5678" is read as "123", "4", "dot", "567", "8" in numeric mode and as "1 2 3", "4", "dot", "5 6 7", "8" in digit mode. To leave numbers completely alone, choose Off and set the group size to 0.
 * Speech pause adjustment: Sets the length of each of the following pauses. Smaller values mean shorter pauses, and 0 means no pause.
   * Global wait factor: The multiplier of the wait factors below. The actual pause is "global wait factor ÷ 10 × that wait factor" milliseconds; for example, with a global wait factor of 20 and a number wait factor of 10, the number pause is 20 ms. In the NVDA voice settings panel it ranges from 0 to 100 in steps of 10; the Speech Pipeline panel shows it as 0 to 10.
@@ -81,6 +81,12 @@ These options adjust how WorldVoice handles character sets shared by multiple la
   2. The main language: if the main language is written with these characters, it is used. The main language is the language the document marks, or otherwise the main speech role's language (NVDA may replace it with its interface language when detection runs after NVDA and "Trust voice's language when processing characters and symbols" is off).
   3. The assumed language: only when neither of the above applies is this setting used.
   4. If the language of this setting has no installed voice, another language written with these characters that has an installed voice is used.
+* Leading punctuation and symbols: The punctuation, symbols and spaces at the start of each item are read in the language of the first text after them, without first switching to the voice of the previous language.
+  * For example, with an English main voice, "(नेपाल)" is read entirely by a Nepali voice, and "（中文）" entirely by a Chinese voice.
+  * With number language set to "Follow surrounding text language", ordinary digits (0–9) at the start work the same way; for example, "2024年" is read entirely by a Chinese voice.
+  * Punctuation in the middle of an item still follows the language of the text before it. If an item at the start of an utterance has only punctuation, it follows the language of the first text after it.
+  * With "Item wait factor" above 0, the settings of punctuation pauses, number pauses, segment pauses and the space pause between CJK and Southeast Asian characters do not change which voice reads each character; at 0, the leading punctuation of an item right after the previous item may still be read by the previous item's voice.
+  * With "Language detection timing" set to "After NVDA processes speech commands", this does not apply to symbols NVDA has already replaced with their names (more common with "Punctuation/symbol level" set to "most" or "all"); the language of a name is decided by its own text.
 
 ## Notes
 
@@ -89,6 +95,12 @@ These options adjust how WorldVoice handles character sets shared by multiple la
 * If you need to use a speech engine other than eSpeak, OneCore, RHVoice, or SAPI5, download the corresponding driver or voice package separately.
 
 # WorldVoice Changelog
+
+## Next Update
+
+* **Leading punctuation follows the text after it:** The punctuation, symbols and spaces at the start of each item are now read in the language of the text after them, instead of first going to the previous language (usually the main voice) and then switching voices. For example, with an English main voice, Nepali text that starts with a quotation mark or parenthesis no longer gets an extra voice switch and pause. With number language set to "Follow surrounding text language", ordinary digits at the start work the same way (as in "2024年"). Punctuation in the middle of an item is unchanged. With "Item wait factor" above 0, turning on punctuation pauses, number pauses or other pauses does not affect this rule; at 0, leading punctuation right after the previous item may still follow the previous item. Symbols that NVDA has already replaced with their names when "Language detection timing" is "After NVDA processes speech commands" are an exception.
+* **Item pause for numbers at the start or end of an item:** With number language set to a specific language, an item that starts or ends with a number and the item next to it are now also separated by the pause of "Item wait factor"; when the next item starts with a number, the punctuation pause at the end of the previous item and "Remove configured punctuation at pause points" also work as with the other number languages.
+* **Digit mode also removes thousands separators:** Like numeric mode, digit mode now removes commas used as thousands separators before reading the digits, so "12,345" is read as "one two three four five" and the comma is no longer read. Other commas, as in "3,14", are still read by their names. With a group size above 0, the commas are removed before grouping; for example, with size 3, "12,345" is read as "1 2 3", "4 5".
 
 ## WorldVoice 7.1 Update
 
