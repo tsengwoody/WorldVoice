@@ -704,7 +704,9 @@ def test_a_stored_group_mode_reads_numbers_as_values(env, monkeypatch, mode, siz
 		("１２３４,５６７", "１２３４,５６７"),
 	],
 )
-def test_thousands_separators_of_other_digits(env, text, expected):
+@pytest.mark.parametrize("mode", ["value", "number"])
+def test_thousands_separators_of_other_digits(env, mode, text, expected):
+	env.settings.number_mode = mode
 	result = env.module.remove_thousands_separators([text], env.settings, env.module.GENERIC_CONTEXT)
 	assert list(result) == [expected]
 

@@ -66,13 +66,15 @@ def kinds(sequence, break_command):
 		("1,234,,5", "1,234,,5"),
 	],
 )
-def test_value_mode_removes_only_valid_thousands_separators(env, text, expected):
+@pytest.mark.parametrize("mode", ["value", "number"])
+def test_value_and_number_modes_remove_only_valid_thousands_separators(env, mode, text, expected):
+	# Number mode drops them too (decided by the user, 2026-11-17).
+	env.settings.number_mode = mode
 	assert list(env.module.remove_thousands_separators([text], env.settings, env.generic)) == [expected]
 
 
-@pytest.mark.parametrize("mode", ["number"])
-def test_thousands_step_passes_through_other_modes(env, mode):
-	env.settings.number_mode = mode
+def test_thousands_step_passes_through_off_mode(env):
+	env.settings.number_mode = "none"
 	assert list(env.module.remove_thousands_separators(["12,345"], env.settings, env.generic)) == ["12,345"]
 
 

@@ -513,7 +513,8 @@ def test_property_number_mode_joins_digits_and_symbols_with_spaces(env, data, te
 	assert result == [" ".join([sign + pieces[0], *pieces[1:]])], (text, unnamed, result)
 
 
-# Value-mode thousands separators (spec 6.3, V1)
+# Thousands separators in value and number modes (spec 6.3, V1; number mode decided by the user,
+# 2026-11-17)
 
 WHOLE_THOUSANDS_RUN = re.compile(r"\d{1,3}(?:,\d{3})+")
 
@@ -534,11 +535,16 @@ def without_valid_thousands_separators(text):
 
 
 @SHARED_ENV
-@given(text=st.text(alphabet="0123456789١٢٣,.a -", max_size=20))
-def test_property_thousands_removal_equals_the_whole_run_oracle(env, text):
+@given(
+	text=st.text(alphabet="0123456789١٢٣,.a -", max_size=20),
+	mode=st.sampled_from(["none", "value", "number"]),
+)
+def test_property_thousands_removal_equals_the_whole_run_oracle(env, text, mode):
+	# Every mode but off strips; off leaves the text as it is.
 	stage_settings = punctuation_settings(0)
+	stage_settings.number_mode = mode
 	result = list(env.module.remove_thousands_separators([text], stage_settings, env.module.GENERIC_CONTEXT))
-	assert result == [without_valid_thousands_separators(text)]
+	assert result == [text if mode == "none" else without_valid_thousands_separators(text)]
 
 
 # The number split

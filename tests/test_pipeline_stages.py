@@ -236,8 +236,11 @@ def test_number_language_and_number_wait_pause_between_numbers(monkeypatch, text
 	] == ["en", first, "zh", ("NB", 10), "en", second, "zh"]
 
 
-def test_thousands_removal_runs_before_number_language(monkeypatch):
-	module, _ = load_pipeline_module(monkeypatch, punctuation_settings(0))
+@pytest.mark.parametrize(("mode", "spoken"), [("value", "12345678"), ("number", "1 2 3 4 5 6 7 8")])
+def test_thousands_removal_runs_before_number_language(monkeypatch, mode, spoken):
+	settings = punctuation_settings(0)
+	settings.number_mode = mode
+	module, _ = load_pipeline_module(monkeypatch, settings)
 	ctx = module.SpeechContext(
 		supports_roles=True,
 		language="zh",
@@ -250,7 +253,7 @@ def test_thousands_removal_runs_before_number_language(monkeypatch):
 	sequence = ["12,345,678"]
 	for stage in module.STAGES:
 		sequence = stage.handler(sequence)
-	assert [getattr(item, "lang", item) for item in sequence] == ["en", "12345678", "zh"]
+	assert [getattr(item, "lang", item) for item in sequence] == ["en", spoken, "zh"]
 
 
 def test_symbol_names_without_a_number_language_voice_use_the_default_voice_locale(monkeypatch):

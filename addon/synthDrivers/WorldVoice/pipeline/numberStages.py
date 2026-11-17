@@ -21,12 +21,14 @@ if TYPE_CHECKING:
 
 
 def remove_thousands_separators(speech_sequence, settings: "PipelineSettings", ctx: SpeechContext):
-	"""In value mode, drop the commas of each valid thousands run: "12,345,678" -> "12345678".
+	"""In every number mode but off, drop the commas of each valid thousands run: "12,345,678" ->
+	"12345678". Number mode drops them too, so the digits are read one by one without the comma
+	(decided by the user, 2026-11-17); a comma outside a valid run, as in "3,14", stays.
 
 	It runs before the number language, which would otherwise cut the run away from the text
 	before it ("a,1,234" must stay as it is), and is logged as part of the number mode.
 	"""
-	if settings.number_mode != "value":
+	if settings.number_mode == "none":
 		yield from speech_sequence
 		return
 	for item in speech_sequence:

@@ -203,17 +203,37 @@ def test_numbers_that_only_whitespace_separates_get_one_break(env, mode, first, 
 
 
 @pytest.mark.parametrize(
-	("text", "expected"),
+	("mode", "text", "expected"),
 	[
-		("1,234,567", ["123", NB, "456", NB, "7"]),
-		("12,345.678", ["123", NB, "45", NB, N("."), NB, "678"]),
+		("value", "1,234,567", ["123", NB, "456", NB, "7"]),
+		("value", "12,345.678", ["123", NB, "45", NB, N("."), NB, "678"]),
 		# Not a valid thousands run: the comma stays, a named piece of its own.
-		("1,23", ["1", NB, N(","), NB, "23"]),
+		("value", "1,23", ["1", NB, N(","), NB, "23"]),
+		("number", "12,345", ["1 2 3", NB, "4 5"]),
+		("number", "12,345.678", ["1 2 3", NB, "4 5", NB, N("."), NB, "6 7 8"]),
+		("number", "1,23", ["1", NB, N(","), NB, "2 3"]),
 	],
 )
-def test_thousands_then_groups(env, text, expected):
-	# U3: value mode removes the thousands separators first, then groups.
-	result = every_stage(env, [text], stage_settings("value", 3), context(env.module))
+def test_thousands_then_groups(env, mode, text, expected):
+	# U3: value and number modes remove the thousands separators first, then group (number mode
+	# since 2026-11-17, decided by the user).
+	result = every_stage(env, [text], stage_settings(mode, 3), context(env.module))
+	assert shape(env, result) == expected
+
+
+@pytest.mark.parametrize(
+	("text", "expected"),
+	[
+		("12,345", ["1 2 3 4 5"]),
+		("12,345,678", ["1 2 3 4 5 6 7 8"]),
+		# Not valid thousands runs: the commas stay and are named.
+		("3,14", [f"3 {N(',')} 1 4"]),
+		("1,234,,5", [f"1 {N(',')} 2 3 4 {N(',')} {N(',')} 5"]),
+	],
+)
+def test_number_mode_reads_a_thousands_run_without_its_commas(env, text, expected):
+	# Decided by the user (2026-11-17): number mode drops the commas of a valid thousands run too.
+	result = every_stage(env, [text], stage_settings("number", 0), context(env.module))
 	assert shape(env, result) == expected
 
 
@@ -343,11 +363,11 @@ THOUSANDS_TEXT = st.text(alphabet="0123456789,.a -", max_size=16)
 
 
 @SHARED_ENV
-@given(text=THOUSANDS_TEXT, size=st.integers(1, 10), wait=PAUSES)
-def test_property_value_groups_after_the_thousands_step(env, text, size, wait):
-	# P-U3: value mode with groups strips valid thousands separators first, then cuts.
+@given(text=THOUSANDS_TEXT, size=st.integers(1, 10), wait=PAUSES, mode=st.sampled_from(["value", "number"]))
+def test_property_groups_after_the_thousands_step(env, text, size, wait, mode):
+	# P-U3: value and number modes with groups strip valid thousands separators first, then cut.
 	module = env.module
-	run_settings, ctx = stage_settings("value", size, wait), context(module)
+	run_settings, ctx = stage_settings(mode, size, wait), context(module)
 	stripped = module.remove_thousands_separators([text], run_settings, ctx)
 	both = shape(env, module.inject_numbers(list(stripped), run_settings, ctx))
 	alone = shape(env, module.inject_numbers([module.numbers.strip_thousands(text)], run_settings, ctx))
