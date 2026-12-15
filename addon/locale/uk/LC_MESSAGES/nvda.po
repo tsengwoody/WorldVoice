@@ -8,18 +8,18 @@ msgstr ""
 "Project-Id-Version: 'WorldVoice' '7.1'\n"
 "Report-Msgid-Bugs-To: nvda-translations@groups.io\n"
 "POT-Creation-Date: 2026-11-07 23:10+0000\n"
-"PO-Revision-Date: 2026-10-30 09:41+0200\n"
+"PO-Revision-Date: 2026-12-14 13:33+0200\n"
 "Last-Translator: Heorhii Halas <nvda.translation.uk@gmail.com>\n"
 "Language-Team: Heorhii for https://www.nvdaukr.online/\n"
 "Language: uk_UA\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"X-Generator: Poedit 3.6\n"
+"X-Generator: Poedit 3.10\n"
 
 #: addon/globalPlugins/WorldVoice/__init__.py:56
 msgid "&Settings"
-msgstr "& Налаштування"
+msgstr "&Налаштування"
 
 #: addon/globalPlugins/WorldVoice/__init__.py:56
 msgid "Settings."
@@ -37,8 +37,7 @@ msgstr "Імпорт файлу."
 #. Add-on summary/title, usually the user visible name of the add-on
 #. Translators: Summary/title for this add-on
 #. to be shown on installation and add-on information found in add-on store
-#: addon/globalPlugins/WorldVoice/__init__.py:67
-#: addon/globalPlugins/WorldVoice/panels/base.py:25 buildVars.py:21
+#: addon/globalPlugins/WorldVoice/__init__.py:67 addon/globalPlugins/WorldVoice/panels/base.py:25 buildVars.py:21
 msgid "WorldVoice"
 msgstr "WorldVoice"
 
@@ -50,18 +49,13 @@ msgstr "Імпорт файлу..."
 msgid "Import fail"
 msgstr "Помилка імпорту"
 
-#: addon/globalPlugins/WorldVoice/__init__.py:101
-#: addon/globalPlugins/WorldVoice/__init__.py:110
+#: addon/globalPlugins/WorldVoice/__init__.py:101 addon/globalPlugins/WorldVoice/__init__.py:110
 msgid "Import File"
 msgstr "Імпорт файлу"
 
 #: addon/globalPlugins/WorldVoice/__init__.py:108
-msgid ""
-"For the new file to import, NVDA must be restarted. Are you want to restart "
-"NVDA now ?"
-msgstr ""
-"Для імпорту нового файлу потрібно перезапустити NVDA. Ви хочете "
-"перезапустити NVDA зараз?"
+msgid "For the new file to import, NVDA must be restarted. Are you want to restart NVDA now ?"
+msgstr "Для імпорту нового файлу потрібно перезапустити NVDA. Ви хочете перезапустити NVDA зараз?"
 
 #: addon/globalPlugins/WorldVoice/__init__.py:124
 msgid "popup speech settings dialog"
@@ -69,7 +63,7 @@ msgstr "відкриває діалог налаштувань мовлення"
 
 #: addon/globalPlugins/WorldVoice/__init__.py:131
 msgid "switch log record"
-msgstr "перемикач запису журналу"
+msgstr "перемикає запис журналу"
 
 #: addon/globalPlugins/WorldVoice/__init__.py:148
 msgid "turn on WorldVoice`s log record"
@@ -115,39 +109,21 @@ msgstr ""
 "{}"
 
 #: addon/globalPlugins/WorldVoice/pipelineLog.py:78
-msgid ""
-"Enabling logging of WorldVoice’s speech pipeline will reduce speech response "
-"speed. If you are not debugging, we recommend keeping it disabled. Would you "
-"like to enable it anyway?"
-msgstr ""
-"Увімкнення журналювання  в процесі обробки мовлення WorldVoice зменшить "
-"швидкість відповіді на мовлення. Якщо ви не займаєтесь налагодженням, ми "
-"рекомендуємо залишити його вимкненим. Хочете увімкнути його все одно?"
+msgid "Enabling logging of WorldVoice’s speech pipeline will reduce speech response speed. If you are not debugging, we recommend keeping it disabled. Would you like to enable it anyway?"
+msgstr "Увімкнення запису журналу мовлення WorldVoice сповільнить реакцію мовлення. Якщо ви не виконуєте налагодження, рекомендуємо залишити запис журналу вимкненим. Усе одно увімкнути його?"
 
 #. Translators: The title of the dialog
-#: addon/globalPlugins/WorldVoice/pipelineLog.py:81
-#: addon/globalPlugins/WorldVoice/pipelineLog.py:95
-#: addon/globalPlugins/WorldVoice/pipelineLog.py:111
+#: addon/globalPlugins/WorldVoice/pipelineLog.py:81 addon/globalPlugins/WorldVoice/pipelineLog.py:95 addon/globalPlugins/WorldVoice/pipelineLog.py:111
 msgid "Speech Pipeline Logging"
 msgstr "Журнал мовлення"
 
 #: addon/globalPlugins/WorldVoice/pipelineLog.py:92
-msgid ""
-"Logging of WorldVoice’s speech pipeline has been disabled. Would you like to "
-"export the pipeline log now?"
-msgstr ""
-"Запис журналу мовлення  WorldVoice було вимкнено. Хочете експортувати журнал "
-"мовлення зараз?"
+msgid "Logging of WorldVoice’s speech pipeline has been disabled. Would you like to export the pipeline log now?"
+msgstr "Запис журналу мовлення WorldVoice вимкнено. Бажаєте зараз експортувати журнал мовлення?"
 
 #: addon/globalPlugins/WorldVoice/pipelineLog.py:108
-msgid ""
-"Logging of WorldVoice’s speech pipeline is enabled. This may reduce speech "
-"response speed. If you are not debugging, we recommend disabling it. Would "
-"you like to disable it now?"
-msgstr ""
-"Увімкнено  журналювання мовлення WorldVoice. Це може зменшити швидкість "
-"відповіді. Якщо ви не займаєтесь налагодженням, рекомендуємо вимкнути його. "
-"Бажаєте вимкнути зараз?"
+msgid "Logging of WorldVoice’s speech pipeline is enabled. This may reduce speech response speed. If you are not debugging, we recommend disabling it. Would you like to disable it now?"
+msgstr "Запис журналу мовлення WorldVoice увімкнено. Це може сповільнити реакцію мовлення. Якщо ви не виконуєте налагодження, рекомендуємо вимкнути запис журналу. Бажаєте вимкнути його зараз?"
 
 #: addon/globalPlugins/WorldVoice/utils.py:16
 #, python-brace-format
@@ -158,11 +134,11 @@ msgid ""
 "\n"
 "A full stack trace has been written to the NVDA log."
 msgstr ""
-"Під час обробки вашої дії виникла непередбачувана помилка.\n"
+"Під час виконання вашої дії виникла неочікувана помилка.\n"
 "\n"
-"Деталі: {err}\n"
+"Подробиці: {err}\n"
 "\n"
-"До журналу NVDA було записано повне трасування стека."
+"Повне трасування стека записано до журналу NVDA."
 
 #. Translators: The title of the dialog shown when a WorldVoice settings action fails.
 #: addon/globalPlugins/WorldVoice/utils.py:21
@@ -180,11 +156,11 @@ msgstr "Виявлення Unicode"
 
 #: addon/globalPlugins/WorldVoice/panels/detection.py:47
 msgid "Before NVDA processes speech commands"
-msgstr "Перш ніж NVDA обробляє мовні команди"
+msgstr "До обробки мовленнєвих команд NVDA"
 
 #: addon/globalPlugins/WorldVoice/panels/detection.py:48
 msgid "After NVDA processes speech commands"
-msgstr "Після того, як NVDA обробляє мовні команди"
+msgstr "Після обробки мовленнєвих команд NVDA"
 
 #: addon/globalPlugins/WorldVoice/panels/detection.py:52
 msgid "Language detection timing:"
@@ -230,12 +206,8 @@ msgstr "Виберіть синтезатори, щоб увімкнути"
 
 #. Translators: The message displayed
 #: addon/globalPlugins/WorldVoice/panels/engine.py:61
-msgid ""
-"Changes to speech-engine settings can’t be saved because no speech engine is "
-"enabled."
-msgstr ""
-"Зміни в налаштуваннях мови не можна зберегти, оскільки жоден синтезатор "
-"мовлення не ввімкнено."
+msgid "Changes to speech-engine settings can’t be saved because no speech engine is enabled."
+msgstr "Не вдалося зберегти налаштування синтезаторів мовлення, оскільки жоден із них не ввімкнено."
 
 #. Translators: The title of the dialog
 #: addon/globalPlugins/WorldVoice/panels/engine.py:63
@@ -243,12 +215,8 @@ msgid "No Speech Engine Enabled"
 msgstr "Жодного синтезатора мовлення не ввімкнено"
 
 #: addon/globalPlugins/WorldVoice/panels/engine.py:72
-msgid ""
-"To enable or disable the speech engine, NVDA needs to save your "
-"configuration and restart. Would you like to restart now?"
-msgstr ""
-"Щоб увімкнути або вимкнути синтезатор мовлення, NVDA потрібно зберегти "
-"конфігурацію та перезавантажитися. Хочете перезавантажити зараз?"
+msgid "To enable or disable the speech engine, NVDA needs to save your configuration and restart. Would you like to restart now?"
+msgstr "Щоб увімкнути або вимкнути синтезатор мовлення, NVDA має зберегти конфігурацію та перезапуститися. Бажаєте перезапустити NVDA зараз?"
 
 #. Translators: The title of the dialog
 #: addon/globalPlugins/WorldVoice/panels/engine.py:75
@@ -258,12 +226,12 @@ msgstr "Змінити синтезатор мовлення"
 #. Translators: Label for the pipeline log switch of a speech pipeline stage.
 #: addon/globalPlugins/WorldVoice/panels/log.py:19
 msgid "Apply speech dictionaries"
-msgstr "Застосувати мовні словники"
+msgstr "Застосувати словники вимови"
 
 #. Translators: Label for the pipeline log switch of a speech pipeline stage.
 #: addon/globalPlugins/WorldVoice/panels/log.py:21
 msgid "Speech viewer"
-msgstr "Переглядач мовлення"
+msgstr "Показ мовленнєвого виводу"
 
 #. Translators: Title of a setting dialog.
 #: addon/globalPlugins/WorldVoice/panels/log.py:31
@@ -276,7 +244,7 @@ msgstr "Увімкнути журнал мовлення WorldVoice"
 
 #: addon/globalPlugins/WorldVoice/panels/log.py:44
 msgid "Select Speech Pipelines to Enable"
-msgstr "Виберіть мовні процеси для активації"
+msgstr "Виберіть етапи мовленнєвого конвеєра, для яких потрібно вести журнал"
 
 #: addon/globalPlugins/WorldVoice/panels/pipeline.py:25
 msgid "Speech Pipeline"
@@ -341,14 +309,13 @@ msgstr "Зберігати однакові налаштування для рі
 msgid "&Engine"
 msgstr "Р&ушій"
 
-#: addon/synthDrivers/WorldVoice/__init__.py:153
-#: addon/synthDrivers/WorldVoice/__init__.py:156
+#: addon/synthDrivers/WorldVoice/__init__.py:153 addon/synthDrivers/WorldVoice/__init__.py:156
 msgid "Detect language based on Unicode characters"
 msgstr "Виявити мову на основі символів Unicode"
 
 #: addon/synthDrivers/WorldVoice/__init__.py:473
 msgid "default"
-msgstr "стандартно"
+msgstr "початково"
 
 #. Translators: A choice of the Speech Pipeline panel's effect scope: every synthesizer.
 #: addon/synthDrivers/WorldVoice/pipeline/settings.py:37
@@ -368,23 +335,23 @@ msgstr "не обробляти"
 #. Translators: A number mode: a number is read as a value, for example "one hundred twenty-three".
 #: addon/synthDrivers/WorldVoice/pipeline/settings.py:52
 msgid "value"
-msgstr "цілі числа"
+msgstr "за числовим значенням"
 
 #. Translators: A number mode: the digits of a number are read one by one.
 #: addon/synthDrivers/WorldVoice/pipeline/settings.py:54
 msgid "number"
-msgstr "по цифрах"
+msgstr "окремими цифрами"
 
 #. Translators: A number language choice: numbers are read in the language of the text around them.
 #: addon/synthDrivers/WorldVoice/pipeline/settings.py:60
 msgid "Follow surrounding text language"
-msgstr "Слідувати мові навколишнього тексту"
+msgstr "За мовою навколишнього тексту"
 
 #. Translators: A number language choice: numbers are read in the main language, the language the
 #. document marks or the main voice's language.
 #: addon/synthDrivers/WorldVoice/pipeline/settings.py:63
 msgid "Follow main language"
-msgstr "Слідувати основній мові"
+msgstr "За основною мовою"
 
 #. Translators: Label for a pipeline setting in the Speech Pipeline panel.
 #: addon/synthDrivers/WorldVoice/pipeline/settings.py:153
@@ -394,29 +361,29 @@ msgstr "Область дії"
 #. Translators: Label for a pipeline setting in the voice settings panel and the Speech Pipeline panel.
 #: addon/synthDrivers/WorldVoice/pipeline/settings.py:161
 msgid "Global wait factor"
-msgstr "Загальна пауза очікування"
+msgstr "Загальний коефіцієнт тривалості пауз"
 
 #. Translators: Label for a pipeline setting in the voice settings panel.
 #: addon/synthDrivers/WorldVoice/pipeline/settings.py:174
 msgid "Number &language"
-msgstr "&Мова цифр"
+msgstr "&Мова читання чисел"
 
 #. Translators: Label for a setting in synth settings ring; also the label of the setting's
 #. pipeline log switch in the Log Record panel.
 #: addon/synthDrivers/WorldVoice/pipeline/settings.py:177
 msgid "Number language"
-msgstr "Мова цифр"
+msgstr "Мова читання чисел"
 
 #. Translators: Label for a pipeline setting in the voice settings panel and the Speech Pipeline panel.
 #: addon/synthDrivers/WorldVoice/pipeline/settings.py:188
 msgid "Number &mode"
-msgstr "&Режим цифр"
+msgstr "&Режим читання чисел"
 
 #. Translators: Label for a setting in synth settings ring; also the label of the setting's
 #. pipeline log switch in the Log Record panel.
 #: addon/synthDrivers/WorldVoice/pipeline/settings.py:191
 msgid "Number mode"
-msgstr "Режим цифр"
+msgstr "Режим читання чисел"
 
 #. Translators: Label for a pipeline setting in the voice settings panel and the Speech Pipeline panel.
 #: addon/synthDrivers/WorldVoice/pipeline/settings.py:202
@@ -492,19 +459,11 @@ msgstr "Довжина сегмента"
 #. Add-on description
 #. Translators: Long description to be shown for this add-on on add-on information from add-on store
 #: buildVars.py:24
-msgid ""
-"Multilingual synthesizer add-on: auto-switches voices across eSpeak, "
-"OneCore, SAPI5 & RHVoice based on text language."
-msgstr ""
-"Багатомовний синтезатор: автоматичне перемикання голосів між eSpeak, "
-"OneCore, SAPI5 та RHVoice на основі мови тексту."
+msgid "Multilingual synthesizer add-on: auto-switches voices across eSpeak, OneCore, SAPI5 & RHVoice based on text language."
+msgstr "Багатомовний синтезатор: автоматичне перемикання голосів між eSpeak, OneCore, SAPI5 та RHVoice на основі мови тексту."
 
 #. Brief changelog for this version
 #. Translators: what's new content for the add-on version to be shown in the add-on store
 #: buildVars.py:29
-msgid ""
-"Punctuation pauses, more number reading modes, and an Engine list to group "
-"voices by engine."
-msgstr ""
-"Паузи на розділових знаках, більше режимів читання чисел і список «Рушій» "
-"для групування голосів за рушієм."
+msgid "Punctuation pauses, more number reading modes, and an Engine list to group voices by engine."
+msgstr "Паузи на розділових знаках, більше режимів читання чисел і список «Рушій» для групування голосів за рушієм."
