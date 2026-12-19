@@ -4,7 +4,7 @@ from ..locales import primary_language
 from ..numberLanguage import FOLLOW, MAIN
 from ..speechCommands import WVLangChangeCommand
 from ..unicodeScripts.lookup import get_script
-from .scriptLanguages import SCRIPT_LANGUAGES
+from .scriptLanguages import SCRIPT_LANGUAGES, SHARED_ASSUMED
 
 # get_script for a character with no script of its own.
 _NO_SCRIPT = (None, "Common", "Inherited")
@@ -39,21 +39,55 @@ class LanguageDetector:
 		primary = primary_language(language)
 		return primary in SCRIPT_LANGUAGES.get(script, ()) and primary in self.available_languages
 
+	def _assumed_language(self, script, settings):
+		"""The language assumed for script (Unicode Detection panel) when it is a language of script
+		with an installed voice; otherwise None."""
+		configured = settings.script_language.get(script)
+		if configured is not None and self._covers(configured, script):
+			return configured
+		return None
+
+	def _assumed_after_switch(self, script, current_language, base_language, settings):
+		"""What a letter of script takes instead of the current language under "Use the language
+		assumed for the script" (spec feat/shared-characters-mode §3), or None.
+
+		Only a current language detection switched to gives way: its primary language differs from the
+		base language's. The letter then takes the language assumed for script when that one has a
+		voice and another primary language than the current one; in the base language's own form when
+		they share a primary language, as the base is preferred elsewhere.
+		"""
+		if settings.shared_characters_mode != SHARED_ASSUMED or base_language is None:
+			return None
+		current_primary = primary_language(current_language)
+		base_primary = primary_language(base_language)
+		if current_primary == base_primary:
+			return None
+		assumed = self._assumed_language(script, settings)
+		if assumed is None or primary_language(assumed) == current_primary:
+			return None
+		return base_language if primary_language(assumed) == base_primary else assumed
+
 	def find_language_for_script(self, script, current_language, settings=None, base_language=None):
 		"""The language for a letter of script: the current language, the base language, the
-		configured language, then the first installed one; the current language if none has a voice."""
+		configured language, then the first installed one; the current language if none has a voice.
+
+		Under "Use the language assumed for the script", a current language detection switched to
+		first gives way to the configured language (_assumed_after_switch)."""
 		candidates = SCRIPT_LANGUAGES.get(script, ())
-		if not candidates or self._covers(current_language, script):
+		if not candidates:
+			return current_language
+		if settings is None:
+			settings = self._settings.get()
+		assumed_after_switch = self._assumed_after_switch(script, current_language, base_language, settings)
+		if assumed_after_switch is not None:
+			return assumed_after_switch
+		if self._covers(current_language, script):
 			return current_language
 		if base_language is not None and self._covers(base_language, script):
 			return base_language
-		if settings is None:
-			settings = self._settings.get()
-		configured = settings.script_language.get(script)
+		configured = self._assumed_language(script, settings)
 		if configured is not None:
-			configured_primary = primary_language(configured)
-			if configured_primary in candidates and configured_primary in self.available_languages:
-				return configured
+			return configured
 		for candidate in candidates:
 			if candidate in self.available_languages:
 				return candidate

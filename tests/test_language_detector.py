@@ -56,6 +56,7 @@ PREFERENCE_KEYS = {
 	"arabic": "arabicCharactersLanguage",
 	"cyrillic": "cyrillicCharactersLanguage",
 	"devanagari": "devanagariCharactersLanguage",
+	"shared": "sharedCharactersMode",
 }
 
 
@@ -476,6 +477,146 @@ def test_detection_reads_the_number_language_once_per_sequence(env):
 	)
 	list(detector.add_detected_language_commands(["१ a २", "३", '"', EndUtteranceCommand(), "("]))
 	assert reads == [1]
+
+
+# Shared characters after a switch (spec feat/shared-characters-mode §3): main voice Chinese, Han
+# assumed Chinese; "assumed" sends Han after a detected switch to the assumed language, in the base's
+# own form when they share a primary language.
+ZJ = ("zh_TW", "ja_JP")
+SHARED_CASES = [
+	pytest.param(
+		["我喜歡ドラえもん，他很可愛"],
+		ZJ,
+		"zh_TW",
+		"zh",
+		["我喜歡", ("lang", "ja"), "ドラえもん，他很可愛"],
+		["我喜歡", ("lang", "ja"), "ドラえもん，", ("lang", "zh_TW"), "他很可愛"],
+		id="kana-then-han",
+	),
+	pytest.param(["他很可愛"], ZJ, "zh_TW", "zh", ["他很可愛"], ["他很可愛"], id="han-alone"),
+	pytest.param(
+		[L("ja_JP"), "東京に"],
+		ZJ,
+		"zh_TW",
+		"zh",
+		[("lang", "ja_JP"), "東京に"],
+		[("lang", "ja_JP"), "東京に"],
+		id="declared-ja",
+	),
+	pytest.param(
+		["東京に行きます"],
+		ZJ,
+		"zh_TW",
+		"zh",
+		["東京", ("lang", "ja"), "に行きます"],
+		["東京", ("lang", "ja"), "に", ("lang", "zh_TW"), "行", ("lang", "ja"), "きます"],
+		id="starts-with-han",
+	),
+	pytest.param(
+		["ここは東京です"],
+		ZJ,
+		"zh_TW",
+		"zh",
+		[("lang", "ja"), "ここは東京です"],
+		[("lang", "ja"), "ここは", ("lang", "zh_TW"), "東京", ("lang", "ja"), "です"],
+		id="starts-with-kana",
+	),
+	pytest.param(
+		["ドラ他"],
+		("en_US", "ja_JP"),
+		"en_US",
+		"zh",
+		[("lang", "ja"), "ドラ他"],
+		[("lang", "ja"), "ドラ他"],
+		id="no-zh-voice",
+	),
+	pytest.param(
+		["ドラ他"],
+		("en_US", "zh_TW", "ja_JP"),
+		"en_US",
+		"zh",
+		[("lang", "ja"), "ドラ他"],
+		[("lang", "ja"), "ドラ", ("lang", "zh"), "他"],
+		id="english-main",
+	),
+	pytest.param(
+		["한국漢字"],
+		("zh_TW", "ko_KR"),
+		"zh_TW",
+		"zh",
+		[("lang", "ko"), "한국漢字"],
+		[("lang", "ko"), "한국", ("lang", "zh_TW"), "漢字"],
+		id="hangul-then-han",
+	),
+	pytest.param(
+		["我ドラ他"],
+		ZJ,
+		"zh_TW",
+		"ja",
+		["我", ("lang", "ja"), "ドラ他"],
+		["我", ("lang", "ja"), "ドラ他"],
+		id="assumed-is-current",
+	),
+	pytest.param(
+		["ドラ", L("ja_JP"), "他"],
+		ZJ,
+		"zh_TW",
+		"zh",
+		[("lang", "ja"), "ドラ", ("lang", "ja_JP"), "他"],
+		[("lang", "ja"), "ドラ", ("lang", "ja_JP"), "他"],
+		id="command-makes-base",
+	),
+	pytest.param(
+		[L("ja_JP"), "東京", L("zh_TW"), "ドラ他"],
+		ZJ,
+		"zh_TW",
+		"zh",
+		[("lang", "ja_JP"), "東京", ("lang", "zh_TW"), ("lang", "ja"), "ドラ他"],
+		[("lang", "ja_JP"), "東京", ("lang", "zh_TW"), ("lang", "ja"), "ドラ", ("lang", "zh_TW"), "他"],
+		id="command-back",
+	),
+]
+
+
+@pytest.mark.parametrize("mode", ["follow", "assumed"])
+@pytest.mark.parametrize(("sequence", "languages", "base", "cjk", "follow", "assumed"), SHARED_CASES)
+def test_shared_characters_by_mode(env, mode, sequence, languages, base, cjk, follow, assumed):
+	result = detect(env, sequence, languages=languages, base=base, cjk=cjk, shared=mode)
+	assert result == (follow if mode == "follow" else assumed)
+
+
+@pytest.mark.parametrize(
+	("current", "base", "mode", "expected"),
+	[
+		("ja", "zh_TW", "assumed", "zh_TW"),
+		("ja", "en_US", "assumed", "zh"),
+		("ja", None, "assumed", "ja"),
+		("ja", "zh_TW", "follow", "ja"),
+		("ja_JP", "ja", "assumed", "ja_JP"),
+	],
+)
+def test_find_language_for_script_gives_way_only_after_a_switch(env, current, base, mode, expected):
+	# The default detector languages ("en_US", "zh_TW", "ja"); Han assumed "zh" (the harness's).
+	switching(env)["sharedCharactersMode"] = mode
+	assert make_detector(env).find_language_for_script("Han", current, base_language=base) == expected
+
+
+@pytest.mark.parametrize(
+	("mode", "expected"),
+	[("follow", [("ドラ他", "ja")]), ("assumed", [("ドラ", "ja"), ("他", "zh_TW")])],
+)
+def test_spelling_follows_the_shared_characters_mode(env, mode, expected):
+	switching(env)["sharedCharactersMode"] = mode
+	assert list(make_detector(env).process_for_spelling("ドラ他", "zh_TW")) == expected
+
+
+def test_the_mode_is_read_once_per_sequence(env):
+	# Base en_US (the harness default): the first next() reads the settings; switching to assumed
+	# afterwards would send 他 to zh, and changes nothing.
+	result = make_detector(env).add_detected_language_commands(["ドラ", BREAK, "他"])
+	first = next(result)
+	switching(env)["sharedCharactersMode"] = "assumed"
+	assert shape(env, [first, *result]) == [("lang", "ja"), "ドラ", BREAK, "他"]
 
 
 # Leading punctuation follows the text after it (spec fix/leading-punctuation-language U1, U2, D1, D2):
