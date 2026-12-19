@@ -1442,6 +1442,81 @@ def test_property_inserted_commands_prefer_a_covering_base(env, scenario, items)
 			assert inserted == base
 
 
+# The scripts of the assumed-language choices, and some of a single language; the languages are
+# drawn from one pool for the voices and the current, base and assumed languages, so they often meet.
+SHARED_SCRIPTS = (
+	"Latin",
+	"Han",
+	"Arabic",
+	"Cyrillic",
+	"Devanagari",
+	"Hiragana",
+	"Hangul",
+	"Bopomofo",
+	"Greek",
+)
+SHARED_LANGUAGES = (
+	"en_US",
+	"fr_FR",
+	"de",
+	"zh_TW",
+	"zh",
+	"ja",
+	"ja_JP",
+	"ko_KR",
+	"ru",
+	"uk_UA",
+	"hi",
+	"ne_NP",
+	"ar",
+	"fa",
+	"el",
+)
+
+
+# The two modes give a letter different languages exactly when the current language is one detection
+# switched to (another primary language than the base's) that reads the script, and the script's
+# assumed language has a voice and another primary language than the current one (spec
+# feat/shared-characters-mode §3, corrected after review I1 and M4). Random draws find a switched
+# language that cannot read the script in some runs, not all; the examples make every run check it.
+@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(
+	installed=st.lists(st.sampled_from(SHARED_LANGUAGES), min_size=1, max_size=8, unique=True),
+	script=st.sampled_from(SHARED_SCRIPTS),
+	current=st.sampled_from(SHARED_LANGUAGES),
+	base=st.none() | st.sampled_from(SHARED_LANGUAGES),
+	assumed=st.sampled_from(SHARED_LANGUAGES),
+)
+@example(installed=["en_US", "hi", "ne_NP"], script="Devanagari", current="en_US", base="hi", assumed="ne")
+@example(installed=["zh_TW", "en_US", "ja_JP"], script="Han", current="en_US", base="zh_TW", assumed="ja")
+def test_property_the_modes_differ_only_where_a_reading_switched_language_gives_way(
+	env,
+	installed,
+	script,
+	current,
+	base,
+	assumed,
+):
+	config_keys = {entry.script: entry.config_key for entry in env.script_languages.DETECTION_SCRIPTS}
+	if script in config_keys:
+		switching(env)[config_keys[script]] = assumed
+	detector = make_detector(env, installed)
+	results = {}
+	for mode in ("follow", "assumed"):
+		switching(env)["sharedCharactersMode"] = mode
+		results[mode] = detector.find_language_for_script(script, current, base_language=base)
+	primary = env.module.primary_language
+	gives_way = (
+		base is not None
+		and primary(current) != primary(base)
+		and detector._covers(current, script)
+		and script in config_keys
+		and detector._covers(assumed, script)
+		and primary(assumed) != primary(current)
+	)
+	assert (results["assumed"] != results["follow"]) == gives_way, results
+
+
 @settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(scenario=scenarios(), text=TEXTS)
 def test_property_spelling_runs_of_the_base_primary_carry_the_base(env, scenario, text):
