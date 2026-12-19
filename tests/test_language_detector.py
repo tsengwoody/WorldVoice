@@ -601,6 +601,13 @@ def test_find_language_for_script_gives_way_only_after_a_switch(env, current, ba
 	assert make_detector(env).find_language_for_script("Han", current, base_language=base) == expected
 
 
+def test_a_switched_language_assumed_for_the_script_keeps_its_own_form(env):
+	# Han assumed "ja" after a switch to "ja_JP": the current language string stays, as in "follow".
+	switching(env)["sharedCharactersMode"] = "assumed"
+	switching(env)["cjkCharactersLanguage"] = "ja"
+	assert make_detector(env).find_language_for_script("Han", "ja_JP", base_language="zh_TW") == "ja_JP"
+
+
 @pytest.mark.parametrize(
 	("mode", "expected"),
 	[("follow", [("ドラ他", "ja")]), ("assumed", [("ドラ", "ja"), ("他", "zh_TW")])],
@@ -710,6 +717,25 @@ UTTERANCE_END = EndUtteranceCommand()
 			[("lang", "ja"), "ドラ", UTTERANCE_END, "（", ("lang", "zh_TW"), "他"],
 			[("lang", "ja"), "ドラ", UTTERANCE_END, ("lang", "zh_TW"), "（", ("lang", "zh_TW"), "他"],
 			id="across-a-document-language",
+		),
+		# The deciding character's own state decides the target: Korean, which the document marks,
+		# reads Han and is no switch, so the run before it, switched to Japanese, goes Korean too.
+		pytest.param(
+			["ドラ", UTTERANCE_END, "（", L("ko_KR"), "漢"],
+			("zh_TW", "ja_JP", "ko_KR"),
+			"zh_TW",
+			[("lang", "ja"), "ドラ", UTTERANCE_END, "（", ("lang", "ko_KR"), "漢"],
+			[("lang", "ja"), "ドラ", UTTERANCE_END, ("lang", "ko_KR"), "（", ("lang", "ko_KR"), "漢"],
+			id="switched-run-before-a-covering-document-language",
+		),
+		# A stretch in the base language is no switch and keeps it in both modes.
+		pytest.param(
+			["（", L("ja_JP"), "漢"],
+			ZJ,
+			"zh_TW",
+			["（", ("lang", "ja_JP"), "漢"],
+			["（", ("lang", "ja_JP"), "漢"],
+			id="base-language-run-before-a-document-language",
 		),
 		pytest.param(
 			["ドラ", BREAK, "（他）"],

@@ -90,7 +90,7 @@ def test_update_stores_the_shared_characters_mode_and_names_its_field(env):
 
 
 def test_unknown_shared_characters_mode_is_rejected_before_any_write(env):
-	with pytest.raises(ValueError):
+	with pytest.raises(ValueError, match="'nearest'"):
 		env.service.update(timing="before", shared_characters_mode="nearest")
 	assert env.section.writes == []
 
