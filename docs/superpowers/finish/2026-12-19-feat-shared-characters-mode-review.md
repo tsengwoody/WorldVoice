@@ -209,3 +209,17 @@ Linux 上的測試只驗證受控的邊界。Windows 上的 NVDA、實際的語�
 8. **跨文件語言指令時，切換過去的段落取決定字元實際得到的語言**（D10 的延伸）：`["ドラ", 結尾, "（", L(ko_KR), "漢"]` 的「（」由韓文朗讀（`switched-run-before-a-covering-document-language`）。
 9. **主要語音沒有語言時，「假設」不起作用**（base 為 `None`，`detector:59`）。
 10. **readme 的文字**（M1 的四處）在使用者定稿前都還可以改；其他語言的 readme 與 `.po` 之後再同步。
+
+## 修正記錄
+
+修正者：Opus 5.5（DEVELOPMENT_WORKFLOW.md §3.4），2026-12-19。範圍為 `5b2f916` 之後的 commit。全套測試 3764 passed／0 skipped（修正前 3746；新增 18 個：I1 12 個、M3 4 個、M4 1 個、M6 1 個）；`prek run --all-files` 全部 Passed；`git diff --check master` 與 §7 兩個受保護路徑指令都沒有輸出；`msgfmt --check` 通過。
+
+- **I1：`46bfd05`**（fix）＋ `8da6174`（spec）。`_assumed_after_switch` 在模式檢查之後加上 `if not self._covers(current_language, script): return None`，docstring 與 `find_language_for_script` 的說明一併補上條件。先寫失敗的測試：`test_a_switched_language_that_cannot_read_the_script_gives_the_base`（法文 `Bonjour привет monde`、中文＋漢字 `ja` 的 `我用iPhone手機`、兩個項目的 `我用iPhone`＋`（手機）`、烏克蘭文、尼泊爾文；兩種模式都期望「跟隨」的結果）與拼讀的 `test_spelling_after_a_language_that_cannot_read_the_script_gives_the_base`（`iPhone手機`）；修正前「假設」的 6 個失敗，修正後全過。spec §3 的條件加上第二項「當前語言也能讀這個字元」，標註 *Corrected after review (2026-12-19), I1*；帳本記一行 `Ruling:`。
+- **M1：`498f4f0`。** zh_TW readme：選項說明改成「遇到這個語言也能朗讀的字元時，決定沿用這個語言，或改用字元集假設的語言」，不再寫「決定第 1 步是否適用」；「跟隨」的結束條件補上「切換到其他語言（例如遇到英文）」；「假設」改寫為「也能朗讀這種字元…就不再沿用當前朗讀的語言，直接改用字元集假設的語言」，補上讀不了時仍依原順序的例子（「我用iPhone手機」的「手機」回到主要語言），範圍改為「當前朗讀的語言就是主要語言（見上面第 2 步）時也不受影響」；「ここは東京です」的例子改為先說明要把漢字字元假設的語言改為中文，並加上「主要語音不是日文時」；更新日誌補上「使用前需先把該字元集假設的語言設為要使用的語言，例如把「漢字字元假設的語言」設為中文」。
+- **M2：`8da6174`。** spec §3 表格第 4 列的「跟隨」欄以刪除線保留 `all Japanese`，改為「東京 Chinese, に行きます Japanese」，標註 *Corrected after review (2026-12-19), Ruling 3*；補上「ここは東京です」與「我用iPhone手機」（I1）兩列。
+- **M3：`e92a953`。** `test_leading_punctuation_by_mode` 加兩列 `first-stretch-base-is-the-document-language`、`a-declared-stretch-keeps-its-language`（兩種模式）。分支上都通過；第一段的 base 改用 `self.default_lang`、之後各段的 base 改用 `self.cur_lang` 兩個突變各讓其中一列（「假設」）失敗，已確認。
+- **M4：`6e1be74`。** 新增 Hypothesis property `test_property_the_modes_differ_only_where_a_reading_switched_language_gives_way`：兩種模式的結果「不同」若且唯若「當前語言是切換過去的語言、能讀這種文字，且這種文字假設的語言有語音、主要語言和當前語言不同」（比審閱者的單向版本更強）。兩個 `@example`（天城文 `en_US`→base `hi`、假設 `ne`；漢字 `en_US`→base `zh_TW`、假設 `ja`）在修正前的程式碼上失敗，修正後通過；只靠隨機抽樣時（預設 200 例）5 個 seed 中有 2 個在修正前找到反例，所以以 example 釘住；修正後 `deep` profile（20000 例）通過。
+- **M5：`685bf9f`。** 沒有安裝 scons，手動把 `nvda.po` 中 `detection.py` 九個既有條目的參考改成目前的行號（`:22`、`:76`、`:77`、`:81`、`:94`、`:96`、`:98`、`:100`、`:102`）；`msgfmt --check` 通過。
+- **M6：`2b13a48`**（測試）＋帳本。保留現行行為（未知的儲存模式在面板存「跟隨」時不改寫）；帳本新增一行 `Ruling:` 更正理由：字元集與時間點的讀取不正規化，面板存檔會改寫它們的未知值，只有模式在讀取時正規化而被保留，留給日後認得它的版本。新增 `test_saving_follow_keeps_an_unknown_stored_mode`（儲存值 `"nearest"`、存「跟隨」後仍是 `"nearest"`，不通知 `shared_characters_mode`）；把 `update()` 改成一律寫入模式時這個測試失敗，已確認。
+
+仍待使用者決定：上面「使用者還沒確認的使用者可見預設」第 2–10 項不變（第 1 項 I1 已照建議修正：只有能讀才讓位）。第 5 項（主要語言也能讀、但和假設的語言不同時用假設的語言）照 spec 的條文維持，readme 已照現行行為描述。I1 為 Important，依 §3.4 需由協調者派 Opus 5.5（xHigh）做修正 review。
