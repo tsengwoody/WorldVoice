@@ -1,4 +1,5 @@
-"""The candidate languages of each Unicode script, and the scripts whose assumed language the user picks.
+"""The candidate languages of each Unicode script, the scripts whose assumed language the user picks,
+and what shared characters do after a switch.
 
 Standard library only, so the tables load without NVDA: the settings, the settings panel and the
 detector all read them from here.
@@ -118,3 +119,10 @@ DETECTION_SCRIPTS: tuple[DetectionScript, ...] = (
 	DetectionScript("Cyrillic", "cyrillicCharactersLanguage", "ru"),
 	DetectionScript("Devanagari", "devanagariCharactersLanguage", "hi"),
 )
+
+# What a character of a script several languages share takes when detection switched the language to
+# another one that also reads it: that language, as before this choice existed (follow), or the
+# language assumed for the script (assumed). In the Unicode Detection panel's order.
+SHARED_FOLLOW = "follow"
+SHARED_ASSUMED = "assumed"
+SHARED_CHARACTERS_MODES = (SHARED_FOLLOW, SHARED_ASSUMED)

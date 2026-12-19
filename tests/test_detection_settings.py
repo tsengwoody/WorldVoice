@@ -1,4 +1,4 @@
-"""The language detection settings service: the only reader and writer of its six keys."""
+"""The language detection settings service: the only reader and writer of its seven keys."""
 
 from types import SimpleNamespace
 
@@ -55,6 +55,7 @@ def env(monkeypatch):
 		cyrillicCharactersLanguage="ru",
 		devanagariCharactersLanguage="hi",
 		detectLanguageTiming="after",
+		sharedCharactersMode="follow",
 		keepMainLocaleVoiceConsistent=True,
 	)
 	conf = {"WorldVoice": {"autoLanguageSwitching": section}}
@@ -67,10 +68,38 @@ def env(monkeypatch):
 ALL_SCRIPTS = {"Latin": "en", "Han": "ja", "Arabic": "ar", "Cyrillic": "ru", "Devanagari": "hi"}
 
 
-def test_get_reads_the_six_detection_keys(env):
+def test_get_reads_the_detection_keys(env):
 	settings = env.service.get()
 	assert dict(settings.script_language) == ALL_SCRIPTS
 	assert settings.timing == "after"
+	assert settings.shared_characters_mode == "follow"
+
+
+def test_shared_characters_modes_and_their_default(env):
+	modes = env.module.SHARED_CHARACTERS_MODES
+	assert modes == ("follow", "assumed")
+	assert env.module.DETECTION_CONFSPEC["sharedCharactersMode"] == f"string(default={modes[0]})"
+
+
+def test_update_stores_the_shared_characters_mode_and_names_its_field(env):
+	seen = []
+	env.service.subscribe(lambda settings, changed: seen.append(changed))
+	assert env.service.update(shared_characters_mode="assumed").shared_characters_mode == "assumed"
+	assert env.section.writes == ["sharedCharactersMode"]
+	assert seen == [frozenset({"shared_characters_mode"})]
+
+
+def test_unknown_shared_characters_mode_is_rejected_before_any_write(env):
+	with pytest.raises(ValueError):
+		env.service.update(timing="before", shared_characters_mode="nearest")
+	assert env.section.writes == []
+
+
+# A value a newer WorldVoice or a hand edit stored reads as today's rule (spec §5).
+@pytest.mark.parametrize("stored", ["nearest", "", "Assumed"])
+def test_an_unknown_stored_mode_reads_as_follow(env, stored):
+	env.section["sharedCharactersMode"] = stored
+	assert env.service.get().shared_characters_mode == "follow"
 
 
 def test_script_languages_are_read_only(env):
@@ -96,6 +125,7 @@ def test_update_with_stored_values_writes_and_notifies_nothing(env):
 	settings = env.service.update(
 		script_language=ALL_SCRIPTS,
 		timing="after",
+		shared_characters_mode="follow",
 	)
 	assert env.section.writes == [] and seen == []
 	assert settings == env.service.get()
@@ -149,6 +179,7 @@ def test_confspec_and_script_keys_keep_the_stored_names_and_defaults(env):
 		"cyrillicCharactersLanguage": "string(default=ru)",
 		"devanagariCharactersLanguage": "string(default=hi)",
 		"detectLanguageTiming": "string(default=after)",
+		"sharedCharactersMode": "string(default=follow)",
 	}
 	assert env.module.SCRIPT_CONFIG_KEYS == {
 		"Latin": "latinCharactersLanguage",
@@ -160,14 +191,19 @@ def test_confspec_and_script_keys_keep_the_stored_names_and_defaults(env):
 
 
 def test_detection_confspec_and_keys_derive_from_the_table(monkeypatch):
-	# A script added to the table gets its config key, default and script key, before the timing.
+	# A script added to the table gets its config key, default and script key, before the timing and
+	# the shared characters mode.
 	def with_hebrew(script_languages):
 		hebrew = script_languages.DetectionScript("Hebrew", "hebrewCharactersLanguage", "he")
 		return (*script_languages.DETECTION_SCRIPTS, hebrew)
 
 	module = load_settings_module(monkeypatch, table=with_hebrew)
 	table = with_hebrew(load_source(monkeypatch, "detection_table_under_test", SCRIPT_LANGUAGES))
-	assert list(module.DETECTION_CONFSPEC) == [*(row.config_key for row in table), "detectLanguageTiming"]
+	assert list(module.DETECTION_CONFSPEC) == [
+		*(row.config_key for row in table),
+		"detectLanguageTiming",
+		"sharedCharactersMode",
+	]
 	assert module.DETECTION_CONFSPEC["hebrewCharactersLanguage"] == "string(default=he)"
 	assert list(module.SCRIPT_CONFIG_KEYS) == [row.script for row in table]
 	assert module.SCRIPT_CONFIG_KEYS["Hebrew"] == "hebrewCharactersLanguage"
@@ -198,6 +234,7 @@ def test_the_shared_service_reads_nvda_config(monkeypatch):
 				"cyrillicCharactersLanguage": "bg",
 				"devanagariCharactersLanguage": "ne",
 				"detectLanguageTiming": "before",
+				"sharedCharactersMode": "assumed",
 			},
 		},
 	}
@@ -208,3 +245,4 @@ def test_the_shared_service_reads_nvda_config(monkeypatch):
 		"bg",
 		"ne",
 	)
+	assert module.detection_settings.get().shared_characters_mode == "assumed"

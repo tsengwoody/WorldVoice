@@ -42,6 +42,7 @@ def build(env, languages, stored, table=None):
 		"cyrillicCharactersLanguage": "ru",
 		"devanagariCharactersLanguage": "hi",
 		"detectLanguageTiming": "after",
+		"sharedCharactersMode": "follow",
 		**stored,
 	}
 	conf = {"WorldVoice": {"autoLanguageSwitching": switching}}
