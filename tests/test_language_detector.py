@@ -737,6 +737,26 @@ UTTERANCE_END = EndUtteranceCommand()
 			["（", ("lang", "ja_JP"), "漢"],
 			id="base-language-run-before-a-document-language",
 		),
+		# Each stretch has its own base: the first one the document's language (zh_TW), not the main
+		# voice's (ja_JP), so Japanese after kana is a switch and gives way.
+		pytest.param(
+			[L("zh_TW"), "ドラ", BREAK, "（他）"],
+			ZJ,
+			"ja_JP",
+			[("lang", "zh_TW"), ("lang", "ja"), "ドラ", BREAK, "（他）"],
+			[("lang", "zh_TW"), ("lang", "ja"), "ドラ", BREAK, ("lang", "zh_TW"), "（他）"],
+			id="first-stretch-base-is-the-document-language",
+		),
+		# A later stretch's base is the document language it starts with: the Japanese stretch is no
+		# switch and keeps its language, so no Korean goes before 「.
+		pytest.param(
+			["（", L("ja_JP"), "「", L("ko_KR"), "漢"],
+			("zh_TW", "ja_JP", "ko_KR"),
+			"zh_TW",
+			["（", ("lang", "ja_JP"), "「", ("lang", "ko_KR"), "漢"],
+			["（", ("lang", "ja_JP"), "「", ("lang", "ko_KR"), "漢"],
+			id="a-declared-stretch-keeps-its-language",
+		),
 		pytest.param(
 			["ドラ", BREAK, "（他）"],
 			("en_US", "ja_JP"),
