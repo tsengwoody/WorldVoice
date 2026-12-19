@@ -174,11 +174,11 @@ msgstr "Unicode 检测"
 
 #: addon/globalPlugins/WorldVoice/panels/detection.py:47
 msgid "Before NVDA processes speech commands"
-msgstr "在 NVDA 处理前"
+msgstr "在 NVDA 处理语音指令前"
 
 #: addon/globalPlugins/WorldVoice/panels/detection.py:48
 msgid "After NVDA processes speech commands"
-msgstr "在 NVDA 处理后"
+msgstr "在 NVDA 处理语音指令后"
 
 #: addon/globalPlugins/WorldVoice/panels/detection.py:52
 msgid "Language detection timing:"
@@ -424,7 +424,7 @@ msgstr "数字停顿"
 #. also the label of the setting's pipeline log switch in the Log Record panel.
 #: addon/synthDrivers/WorldVoice/pipeline/settings.py:229
 msgid "Item wait factor"
-msgstr "语音序列停顿"
+msgstr "项目停顿"
 
 #. Translators: Label for a pipeline setting in the voice settings panel and the Speech Pipeline panel.
 #: addon/synthDrivers/WorldVoice/pipeline/settings.py:238
