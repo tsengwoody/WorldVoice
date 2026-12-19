@@ -175,6 +175,20 @@ msgstr "您當前的語音合成器不是 WorldVoice。"
 msgid "Unicode Detection"
 msgstr "Unicode 偵測"
 
+#. Translators: A choice of what a character of a script several languages share takes after
+#. language detection switched to another language that can also read it: the language
+#. chosen below as assumed for its script.
+#: addon/globalPlugins/WorldVoice/panels/detection.py:50
+msgid "Use the language assumed for the script"
+msgstr "使用字元集假設的語言"
+
+#. Translators: Label of the choice of what a character of a script several languages share
+#. (such as a Han character after Japanese kana) takes when language detection has switched
+#. to a language that can also read it.
+#: addon/globalPlugins/WorldVoice/panels/detection.py:56
+msgid "When a switched language can also read the next characters:"
+msgstr "自動切換語言後遇到共用字元時："
+
 #: addon/globalPlugins/WorldVoice/panels/detection.py:47
 msgid "Before NVDA processes speech commands"
 msgstr "在 NVDA 處理語音指令前"
@@ -369,7 +383,11 @@ msgstr "數值"
 msgid "number"
 msgstr "數字"
 
+#. Translators: A choice of what a character of a script several languages share takes after
+#. language detection switched to another language that can also read it: it stays in that
+#. language, as the text around it.
 #. Translators: A number language choice: numbers are read in the language of the text around them.
+#: addon/globalPlugins/WorldVoice/panels/detection.py:46
 #: addon/synthDrivers/WorldVoice/pipeline/settings.py:60
 msgid "Follow surrounding text language"
 msgstr "跟隨前後文語言"

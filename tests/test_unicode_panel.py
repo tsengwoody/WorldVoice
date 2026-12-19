@@ -1,4 +1,4 @@
-"""The Unicode detection panel's script choices and what it saves."""
+"""The Unicode detection panel's shared characters choice, script choices, and what it saves."""
 
 import ast
 from types import SimpleNamespace
@@ -63,6 +63,7 @@ def build(env, languages, stored, table=None):
 		"worldvoice_synth": lambda: synth,
 		"DETECTION_SCRIPTS": table if table is not None else env.script_languages.DETECTION_SCRIPTS,
 		"SCRIPT_LANGUAGES": env.script_languages.SCRIPT_LANGUAGES,
+		"SHARED_CHARACTERS_MODES": env.script_languages.SHARED_CHARACTERS_MODES,
 		"detection_settings": service,
 	}
 	load_definitions(PANEL, ["UnicodeDetectionSettingsPanel"], environment)
@@ -85,13 +86,16 @@ STORED = {
 	"cyrillicCharactersLanguage": "uk",
 	"devanagariCharactersLanguage": "mr",
 }
-TIMING = 5
+# The shared characters choice comes first, then one choice per script (1..5), then the timing.
+MODE = 0
+TIMING = 6
 
 
 def test_controls_choices_and_selections(env):
 	built = build(env, LANGUAGES, STORED)
 	labels = [control.label for control in built.added]
 	assert labels == [
+		"When a switched language can also read the next characters:",
 		"Language assumed for latin characters:",
 		"Language assumed for CJK characters:",
 		"Language assumed for arabic characters:",
@@ -99,7 +103,7 @@ def test_controls_choices_and_selections(env):
 		"Language assumed for devanagari characters:",
 		"Language detection timing:",
 	]
-	latin, cjk, arabic, cyrillic, devanagari = built.added[0:TIMING]
+	latin, cjk, arabic, cyrillic, devanagari = built.added[MODE + 1 : TIMING]
 	assert latin.choices == ["<en>", "<fr>"] and latin.selection == 1
 	assert cjk.choices == ["<ja>", "<zh>"] and cjk.selection == 0
 	assert arabic.choices == ["<ar>"] and arabic.selection == 0
@@ -109,10 +113,10 @@ def test_controls_choices_and_selections(env):
 
 def test_save_writes_each_enabled_choice(env):
 	built = build(env, LANGUAGES, STORED)
-	built.added[0].Select(0)
-	built.added[1].Select(1)
-	built.added[3].Select(0)
+	built.added[1].Select(0)
+	built.added[2].Select(1)
 	built.added[4].Select(0)
+	built.added[5].Select(0)
 	built.panel.onSave()
 	assert (
 		built.switching["latinCharactersLanguage"],
@@ -125,7 +129,7 @@ def test_save_writes_each_enabled_choice(env):
 
 def test_stored_language_not_offered_selects_the_first(env):
 	built = build(env, LANGUAGES, {"latinCharactersLanguage": "xx"})
-	assert built.added[0].selection == 0
+	assert built.added[1].selection == 0
 
 
 def test_stored_timing_not_offered_selects_the_first(env):
@@ -140,7 +144,7 @@ def test_script_without_candidates_is_disabled_and_not_saved(env):
 		"devanagariCharactersLanguage": "ne",
 	}
 	built = build(env, ["en", "zh"], stored)
-	for index in (2, 3, 4):
+	for index in (3, 4, 5):
 		assert built.added[index].choices == [] and built.added[index].enabled is False
 	built.panel.onSave()
 	assert {key: built.switching[key] for key in stored} == stored
@@ -173,10 +177,41 @@ def test_detection_panel_lists_every_table_script(env):
 	assert len(built.panel._script_labels()) == len(table)
 	# The controls follow the table, not the labels: reversed rows give reversed controls.
 	reversed_built = build(env, LANGUAGES, STORED, table=tuple(reversed(table)))
-	assert [control.label for control in reversed_built.added[0:TIMING]] == DEFAULT_LABELS[::-1]
+	assert [control.label for control in reversed_built.added[MODE + 1 : TIMING]] == DEFAULT_LABELS[::-1]
 	reversed_built.added[TIMING - 1].Select(0)
 	reversed_built.panel.onSave()
 	assert reversed_built.switching["latinCharactersLanguage"] == "en"
+
+
+@pytest.mark.parametrize(("stored", "selection"), [("follow", 0), ("assumed", 1), ("nearest", 0)])
+def test_shared_characters_choice_loads_the_stored_mode(env, stored, selection):
+	built = build(env, LANGUAGES, {"sharedCharactersMode": stored})
+	choice = built.added[MODE]
+	assert choice.label == "When a switched language can also read the next characters:"
+	assert choice.choices == ["Follow surrounding text language", "Use the language assumed for the script"]
+	assert choice.selection == selection
+
+
+@pytest.mark.parametrize(("selection", "stored", "notified"), [(1, "assumed", True), (0, "follow", False)])
+def test_saving_the_shared_characters_choice(env, selection, stored, notified):
+	built = build(env, LANGUAGES, {})
+	built.added[MODE].Select(selection)
+	built.panel.onSave()
+	assert built.switching["sharedCharactersMode"] == stored
+	assert any("shared_characters_mode" in changed for changed in built.notified) is notified
+
+
+def test_shared_characters_choice_is_enabled_without_shared_voices(env):
+	# Its place and state do not depend on the installed voices (spec §6).
+	built = build(env, ["en"], {})
+	assert built.added[MODE].enabled is True
+	assert [control.enabled for control in built.added[MODE + 1 : TIMING]] == [
+		True,
+		False,
+		False,
+		False,
+		False,
+	]
 
 
 def test_the_dialog_reads_the_tables_without_the_detector():

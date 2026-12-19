@@ -1,10 +1,15 @@
-"""The Unicode Detection panel: the language assumed for each script of the detection table."""
+"""The Unicode Detection panel: what shared characters take after a switch, and the language assumed
+for each script of the detection table."""
 
 import addonHandler
 import wx
 from gui import guiHelper
 from gui.settingsDialogs import SettingsPanel
-from synthDrivers.WorldVoice.languageDetection.scriptLanguages import DETECTION_SCRIPTS, SCRIPT_LANGUAGES
+from synthDrivers.WorldVoice.languageDetection.scriptLanguages import (
+	DETECTION_SCRIPTS,
+	SCRIPT_LANGUAGES,
+	SHARED_CHARACTERS_MODES,
+)
 from synthDrivers.WorldVoice.languageDetection.settings import detection_settings
 from synthDrivers.WorldVoice.pipeline.context import worldvoice_synth
 
@@ -31,6 +36,30 @@ class UnicodeDetectionSettingsPanel(SettingsPanel):
 		self._detection = detection_settings.get()
 
 		settingsSizerHelper = guiHelper.BoxSizerHelper(self, sizer=sizer)
+
+		# First and always enabled: it applies whatever voices are installed. Labels in
+		# SHARED_CHARACTERS_MODES order.
+		sharedCharactersLabels = [
+			# Translators: A choice of what a character of a script several languages share takes after
+			# language detection switched to another language that can also read it: it stays in that
+			# language, as the text around it.
+			_("Follow surrounding text language"),
+			# Translators: A choice of what a character of a script several languages share takes after
+			# language detection switched to another language that can also read it: the language
+			# chosen below as assumed for its script.
+			_("Use the language assumed for the script"),
+		]
+		self._sharedCharactersChoice = settingsSizerHelper.addLabeledControl(
+			# Translators: Label of the choice of what a character of a script several languages share
+			# (such as a Han character after Japanese kana) takes when language detection has switched
+			# to a language that can also read it.
+			_("When a switched language can also read the next characters:"),
+			wx.Choice,
+			choices=sharedCharactersLabels,
+		)
+		self._sharedCharactersChoice.Select(
+			SHARED_CHARACTERS_MODES.index(self._detection.shared_characters_mode),
+		)
 
 		# One choice per script of the table, in its order; the labels are this panel's own.
 		labels = self._script_labels()
@@ -99,4 +128,7 @@ class UnicodeDetectionSettingsPanel(SettingsPanel):
 				if choice.IsEnabled()
 			},
 			timing=self._DetectLanguageTimingValue[self._DLTChoice.GetCurrentSelection()],
+			shared_characters_mode=SHARED_CHARACTERS_MODES[
+				self._sharedCharactersChoice.GetCurrentSelection()
+			],
 		)
