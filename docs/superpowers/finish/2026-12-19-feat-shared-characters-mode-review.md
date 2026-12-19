@@ -223,3 +223,85 @@ Linux 上的測試只驗證受控的邊界。Windows 上的 NVDA、實際的語�
 - **M6：`2b13a48`**（測試）＋帳本。保留現行行為（未知的儲存模式在面板存「跟隨」時不改寫）；帳本新增一行 `Ruling:` 更正理由：字元集與時間點的讀取不正規化，面板存檔會改寫它們的未知值，只有模式在讀取時正規化而被保留，留給日後認得它的版本。新增 `test_saving_follow_keeps_an_unknown_stored_mode`（儲存值 `"nearest"`、存「跟隨」後仍是 `"nearest"`，不通知 `shared_characters_mode`）；把 `update()` 改成一律寫入模式時這個測試失敗，已確認。
 
 仍待使用者決定：上面「使用者還沒確認的使用者可見預設」第 2–10 項不變（第 1 項 I1 已照建議修正：只有能讀才讓位）。第 5 項（主要語言也能讀、但和假設的語言不同時用假設的語言）照 spec 的條文維持，readme 已照現行行為描述。I1 為 Important，依 §3.4 需由協調者派 Opus 5.5（xHigh）做修正 review。
+
+## 修正 review（Opus 5.5 xHigh）
+
+日期：2026-12-19。審閱者：Opus 5.5，effort xHigh（DEVELOPMENT_WORKFLOW.md §3.4「修正 review」；唯讀，只在本檔附加這一節）。範圍：review commit `5b2f916` 之後的 8 個 commit（`46bfd05`..`9a856a9`：1 個 `fix:`、3 個 `test:`、4 個 `docs:`；7 個檔案，+217／−21），對照上面的發現與「修正記錄」。行號以 head `9a856a9` 為準，簡稱同上。
+
+做法：用暫時的 index（`GIT_INDEX_FILE`＋`git checkout-index`）在 scratchpad 取出 `9a856a9`（head）、`5b2f916`（修正前，以下稱 pre）、`f8b23b1`（`master`）各一份，再從 head 做 5 個還原複本（`mI1`、`mM3a`、`mM3b`、`mM6a`、`mM6b`）和一個 mutmut 複本，`ref` 以符號連結指到 `/workspace/WorldVoice/ref`。沒有用 `git stash`，沒有修改 worktree 與主 checkout 的原始碼。同時最多 3 個 pytest／mutmut 行程，全程有記憶體監控（MemAvailable < 3 GB 即停；抽查最低約 9.2 GB）。
+
+### 結論
+
+**七項修正都確認，可以 merge。** 沒有新的 Critical、Important 或 Minor；另有兩點可選的建議（見「新發現」）。「跟隨」仍和 `master` 逐位元組相同；全套測試 3764 passed／0 skipped，和修正記錄相同。
+
+### 逐項確認
+
+**I1：確認。**
+
+- 程式（`detector:63-64`）：在模式與 base 的檢查之後加上 `if not self._covers(current_language, script): return None`。`_covers` 就是第 1 步（`:88`）用的檢查，所以現在只有在第 1 步本來會沿用切換過去的語言時才讓位；讀不了時 `_assumed_after_switch` 回 `None`，字元照第 2–4 步走，和「跟隨」相同。
+- 閱讀、拼讀（`process_for_spelling` 經 `_script_language` 進同一個函式）和項目開頭的標點（`stretch_targets` 的 target 也由同一個函式算出）三條路徑一起修正。`keeps`（`:227-233`）本來就要求涵蓋，加了這一行後語意不變。docstring（`:51-60`、`:76-79`）與 spec §3 新增的條件一致。
+- 還原（`mI1`，拿掉 `:63-64`；跑 `t-det`、`t-panel`、`t-set`、`tests/test_worldvoice_speak.py`，共 468 個測試）：**7 failed**，即 `test_a_switched_language_that_cannot_read_the_script_gives_the_base` 的 5 個 `assumed`、`test_spelling_after_a_language_that_cannot_read_the_script_gives_the_base[assumed]` 與跨模式 property（兩個 `@example` 都失敗）。「跟隨」的 6 個仍通過，符合預期（「跟隨」不經過這個分支）。
+- 探針（head）：review I1 表格的法文、中文（漢字 `ja`，單一項目與兩個項目）、烏克蘭文，兩種模式的結果相同，都回到主要語言；spec §3 表格與 readme 的例子也一致（見 M1、M2）。
+
+**M1：確認**（`readme:84-87`、`:108`）。四處都照建議改了：
+
+1. `:87`：先說明要把漢字字元假設的語言改為中文，再舉「ここは東京です」，並加上「主要語音不是日文時」。探針：漢字 `ja` 時整句日文；漢字 `zh` 時「東京」為中文（主要語音中文得到 `zh_TW`、英文得到 `zh`）；文件標示 `ja_JP` 時整句日文，所以加上的條件是對的。
+2. `:85`：結束條件補上「切換到其他語言（例如遇到英文）」。探針：「ドラえもんabc他」的「他」回到 `zh_TW`。
+3. `:84`、`:86`：不再寫「決定第 1 步是否適用」「略過第 1 步」，改成「決定沿用這個語言，或改用字元集假設的語言」「就不再沿用當前朗讀的語言，直接改用字元集假設的語言」，並補上讀不了時仍依原順序（「我用iPhone手機」）、當前語言就是主要語言（第 2 步的定義，含文件標示的語言）時不受影響。這和 I1 修正後的程式一致，也照實描述了未確認的預設第 5 項（探針：主要語音韓文、漢字 `zh` 時，「かな漢字」的「漢字」為 `zh`）。
+4. `:108`：更新日誌補上要先設定字元集假設的語言。
+
+用詞：「自動切換語言後遇到共用字元時」「使用字元集假設的語言」「跟隨前後文語言」「漢字字元假設的語言」「Unicode 偵測面板」都和 `po` 的譯文相同。只改了 zh_TW，沒有動其他語言的 readme。
+
+**M2：確認**（`spec:38`、`:50-53`）。
+
+- 第 4 列的「跟隨」欄以 `~~all Japanese~~` 保留原文，改為「東京 Chinese, に行きます Japanese」，標註 *Corrected after review (2026-12-19), Ruling 3*。
+- I1 的條件是新增的一項（原文沒有可以刪除的字），標註 *Corrected after review (2026-12-19), I1* 並說明原因；新增的兩列註明 *added after review*。
+- 探針確認第 4、5、7 列兩種模式的輸出都和表格相同（`東京に行きます` 的「假設」為 `東京`／`に`／`行`／`きます` 中日交替）。
+- 標註的寫法和既有 spec 常見的 "Corrected by review M1" 略有不同，但有日期與發現編號，可以追溯，不影響。
+
+**M3：確認**（`t-det:740-759`）。兩列 `first-stretch-base-is-the-document-language`、`a-declared-stretch-keeps-its-language`。突變 `mM3a`（`:212` 第一段的 base 改用 `self.default_lang`）：1 failed（前一列的 `assumed`）；`mM3b`（`:224` 之後各段的 base 改用 `self.cur_lang`）：1 failed（後一列的 `assumed`）。和修正記錄相同。
+
+**M4：確認**（`t-det:1447-1517`）。
+
+- `test_property_the_modes_differ_only_where_a_reading_switched_language_gives_way` 斷言：兩種模式的結果不同，若且唯若 base 不是 `None`、當前語言是切換過去的語言且能讀這種文字、這種文字有假設語言的設定、假設語言能讀且主要語言和當前語言不同。
+- 我對照 `_assumed_after_switch` 與第 1 步檢查這個 oracle：條件成立時，「跟隨」回當前語言，「假設」回假設語言或 base 的形式，兩者主要語言不同，字串一定不同；條件不成立時，兩種模式走同一段程式。oracle 正確，而且比 review 建議的單向版本更強。
+- `mI1` 上兩個 `@example` 都失敗。拿掉兩個 `@example`、只靠隨機抽樣（預設 200 例）時，10 個 seed 中只有 2 個（seed 1、5）抓到 `mI1`，和修正記錄的「5 個 seed 中 2 個」相符。所以用 `@example` 釘住是必要的，測試註解也寫明了。
+- head 上 `HYPOTHESIS_PROFILE=deep`（20000 例）通過。
+
+**M5：確認**（`po:174`、`:181-225`、`:390-391`）。12 個 `detection.py` 參考都和 head 的原始碼行號相同（`:22`、`:46`、`:50`、`:56`、`:76`、`:77`、`:81`、`:94`、`:96`、`:98`、`:100`、`:102`），`pipeline/settings.py:60` 也正確；`msgfmt --check` 通過。
+
+**M6：確認**（`t-panel:204-211`；帳本「Review fixes」的第一個 `Ruling:`）。
+
+- 新的理由正確：`get()` 只把模式正規化，字元集與時間點讀到的是原始儲存值，所以 `update()` 會改寫後兩者的未知值，模式的未知值則保留。
+- 還原 `mM6a`（改成和原始儲存值比較，也就是 review 提的「和其他欄位一致」）：只有新測試失敗（1 failed）；`mM6b`（一律寫入）：4 failed，含新測試。新測試確實釘住了目前的選擇。
+
+### 新發現
+
+Critical：無。Important：無。Minor：無。
+
+可選的建議（不影響 merge）：
+
+1. `readme:86` 的第一句同時用了「若……而且……」與「只要……就……」兩組條件連接詞，句子偏長。內容正確；使用者定稿 zh_TW 文字時，可以考慮改成「當前朗讀的語言若是自動偵測切換過去的語言（與主要語言不同）且也能朗讀這種字元，而這種字元假設的語言已安裝語音、與當前朗讀的語言不同，就不再沿用當前朗讀的語言，直接改用字元集假設的語言。」
+2. 修正記錄沒有寫修正後的 mutmut 結果（§7：動到核心決策模組時要跑）。我在 scratch 補跑了 `LanguageDetector` 的方法：158 個 mutant，156 killed、2 survived。存活的就是帳本與 review 已判定等價的 `find_language_for_script` 3/5（`.get(script, ())` 改成 `None` 或不給預設值）。新的一行產生的 5 個 mutant（`_assumed_after_switch` 4–8：去掉 `not`、把 `current_language` 或 `script` 換成 `None` 或省略）都被殺掉，`_assumed_after_switch` 的 26 個全部 killed。結果記在下表，不需要再修。
+
+### 審閱者自行驗證的項目（修正 review）
+
+| 項目 | 指令或做法 | 結果 |
+| --- | --- | --- |
+| 全套測試（worktree） | `python3 -m pytest -q -p no:cacheprovider tests`（記憶體監控） | 3764 passed，0 skipped（164.6 秒） |
+| hook | worktree：`prek run --all-files` | 8 個 hook 全部 Passed，沒有修改檔案 |
+| 空白 | `git diff --check master` | 沒有輸出 |
+| 受保護路徑、Neural | DEVELOPMENT_WORKFLOW §7 的兩個指令 | 都沒有輸出 |
+| commit 規範 | `git log --format='%h %s%n%b' 5b2f916..HEAD`（grep `co-authored`）；`git diff --stat 5b2f916..HEAD` | 8 個 commit 都是英文 `<type>: <summary>`，內文說明原因；0 個 `Co-Authored-By`；只動了 `detector.py`、兩個測試檔、zh_TW 的 readme 與 `nvda.po`、spec 和本檔；`ref` 未追蹤；ruff 0.16.3（`pyproject.toml:84`） |
+| po | `msgfmt --check -o /dev/null addon/locale/zh_TW/LC_MESSAGES/nvda.po`；比對 `detection.py` 的 `_()` 行號 | 通過；12 個參考都正確 |
+| I1 還原 | `mI1`：`pytest` `t-det`＋`t-panel`＋`t-set`＋`tests/test_worldvoice_speak.py`（468 個） | 7 failed（5 個閱讀、1 個拼讀、property） |
+| M3 突變 | `mM3a`、`mM3b`：同上 | 各 1 failed（各自的 `assumed` 列） |
+| M4 | `mI1`：property 的兩個 `@example`；拿掉 `@example` 的副本，`--hypothesis-seed=1..10`；head：`HYPOTHESIS_PROFILE=deep` | 兩個 example 都失敗；只靠隨機抽樣時 2／10 個 seed 失敗；deep 20000 例通過（41.5 秒） |
+| M6 還原 | `mM6a`（和原始儲存值比較）、`mM6b`（一律寫入）：`pytest` `t-panel`＋`t-set`（34 個） | 1 failed／4 failed；head 34 passed |
+| 「跟隨」對 `master` | 自寫語料產生器（seed 101–103，各 50000 組）：依文字分組的片段（漢字、假名、諺文、注音、拉丁、西里爾、蒙古、天城文、阿拉伯、希臘、標點與數字、其他），20 種語音任選 1–7 個，主要語音 3% 為 `None`，13 種文件語言（含 `None`、`xx_YY`、`zh_CN`），`BreakCommand`（0／10）、七種停頓、index、兩種 utterance 結尾、數字 wrapper，數字語言 4 種，五個假設語言隨機，拼讀含 locale；每組輸出偵測結果、同模式的逐字 oracle 與拼讀 | head 的「跟隨」和 `master` 150000 組逐位元組相同；儲存值為 `"nearest"` 時也相同；pre 的「跟隨」也相同 |
+| 「假設」的不變量 | 同一語料，head 的「假設」，和同模式的逐字 oracle 比較 | 文字不同 0、語音切換變多（D6）0、決定字元的語言不同 0（150000 組） |
+| 「假設」修正前後 | 同一語料，pre 與 head 的「假設」 | 不同的組：1308／1272／1323（每個 seed 50000 組），兩份程式碼在執行上只差 I1 這一行；head 的「假設」與「跟隨」不同的組：975／929／920 |
+| 探針 | spec §3 表格第 1、4、5、7 列；readme 的例子；review I1 表格的法文、烏克蘭文；主要語音韓文的「かな漢字」；諺文之後的漢字 | 都和 spec、readme 一致 |
+| mutmut | scratch 複本：`mutmut run --max-children 3 "addon.synthDrivers.WorldVoice.languageDetection.detector.xǁLanguageDetectorǁ*"`（mutmut 3.8.0，記憶體監控）；`mutmut show` 看存活的與新一行的 mutant | 158 個 mutant：156 killed、2 survived（`find_language_for_script` 3/5，等價，和帳本相同）；`_assumed_after_switch` 26/26 killed，含新的一行的 4–8 |
+
+Linux 上的測試只驗證受控的邊界。Windows 上的 NVDA、實際的中文與日文語音、面板在 NVDA 設定對話框中的實際呈現，仍要照上面 review 的說明手動確認。
