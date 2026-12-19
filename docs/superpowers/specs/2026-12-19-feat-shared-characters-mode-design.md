@@ -35,6 +35,7 @@ Mode `follow` (default): today's rule, unchanged.
 Mode `assumed`: before step 1, if all of these hold, the character takes the assumed language:
 
 - the current language's primary language differs from the base language's (detection switched to it);
+- the current language can also read the character: it is a candidate of the script and has an installed voice (step 1 would keep it). *Corrected after review (2026-12-19), I1: the user's rule always had this condition ("can also read the next character", §2); this list omitted it, so a switched language that cannot read the character let the assumed language override the base language of step 2;*
 - the assumed language of the script is a candidate of the script and has an installed voice (the same check as step 3 today).
 
 Otherwise today's rule applies. A character of a script with no assumed-language row, or of no script (Common, Inherited), is unaffected.
@@ -46,8 +47,10 @@ Examples, main voice Chinese, Han assumed Chinese, Japanese and Chinese voices i
 | 我喜歡ドラえもん，他很可愛 | 他很可愛 in Japanese | 他很可愛 in Chinese |
 | Han at the start, before any switch | Chinese | Chinese (unchanged) |
 | Han inside a document declared `lang="ja"` | Japanese | Japanese (unchanged: Japanese is the base, not a switch) |
-| Undeclared 東京に行きます | all Japanese | 東京 Chinese, に Japanese, 行 Chinese, きます Japanese (the cost the user accepts by choosing the mode) |
+| Undeclared 東京に行きます | ~~all Japanese~~ 東京 Chinese, に行きます Japanese (東京 comes before any switch) *Corrected after review (2026-12-19), Ruling 3* | 東京 Chinese, に Japanese, 行 Chinese, きます Japanese (the cost the user accepts by choosing the mode) |
+| Undeclared ここは東京です *(added after review, 2026-12-19, Ruling 3)* | all Japanese | ここは Japanese, 東京 Chinese, です Japanese |
 | Han assumed Chinese but no Chinese voice | Japanese | Japanese (falls back to today) |
+| 我用iPhone手機, Han assumed Japanese, English voice installed *(added after review, 2026-12-19, I1)* | 手機 Chinese | 手機 Chinese (English cannot read Han: no give-way, step 2) |
 
 The same rule applies to spelling (`process_for_spelling`, `detector.py:99-124`, base = its `default_language`) — *orchestrator's call*: one text should be split the same way when read and when spelled.
 
