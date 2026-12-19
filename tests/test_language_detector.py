@@ -752,6 +752,76 @@ def test_leading_punctuation_by_mode(env, mode, sequence, languages, base, follo
 	assert result == (follow if mode == "follow" else assumed)
 
 
+# A switched language gives way only when it can also read the next character (spec
+# feat/shared-characters-mode §3, corrected after review I1): one that cannot read it hands the
+# character to the base language in both modes, as today, even when the script's assumed language
+# differs from the base.
+@pytest.mark.parametrize("mode", ["follow", "assumed"])
+@pytest.mark.parametrize(
+	("sequence", "languages", "base", "preferences", "expected"),
+	[
+		pytest.param(
+			["Bonjour привет monde"],
+			("fr_FR", "en_US", "ru_RU"),
+			"fr_FR",
+			{"latin": "en"},
+			["Bonjour ", ("lang", "ru"), "привет ", ("lang", "fr_FR"), "monde"],
+			id="latin-after-cyrillic",
+		),
+		pytest.param(
+			["我用iPhone手機"],
+			("zh_TW", "en_US", "ja_JP"),
+			"zh_TW",
+			{"cjk": "ja"},
+			["我用", ("lang", "en"), "iPhone", ("lang", "zh_TW"), "手機"],
+			id="han-after-latin",
+		),
+		pytest.param(
+			["我用iPhone", BREAK, "（手機）"],
+			("zh_TW", "en_US", "ja_JP"),
+			"zh_TW",
+			{"cjk": "ja"},
+			["我用", ("lang", "en"), "iPhone", BREAK, ("lang", "zh_TW"), "（手機）"],
+			id="new-item-han-after-latin",
+		),
+		pytest.param(
+			["Привіт hello світ"],
+			("uk_UA", "en_US", "ru_RU"),
+			"uk_UA",
+			{"cyrillic": "ru"},
+			["Привіт ", ("lang", "en"), "hello ", ("lang", "uk_UA"), "світ"],
+			id="cyrillic-after-latin",
+		),
+		pytest.param(
+			["नेपाल hello नेपाल"],
+			("ne_NP", "en_US", "hi_IN"),
+			"ne_NP",
+			{"devanagari": "hi"},
+			["नेपाल ", ("lang", "en"), "hello ", ("lang", "ne_NP"), "नेपाल"],
+			id="devanagari-after-latin",
+		),
+	],
+)
+def test_a_switched_language_that_cannot_read_the_script_gives_the_base(
+	env,
+	mode,
+	sequence,
+	languages,
+	base,
+	preferences,
+	expected,
+):
+	assert detect(env, sequence, languages=languages, base=base, shared=mode, **preferences) == expected
+
+
+@pytest.mark.parametrize("mode", ["follow", "assumed"])
+def test_spelling_after_a_language_that_cannot_read_the_script_gives_the_base(env, mode):
+	switching(env)["sharedCharactersMode"] = mode
+	switching(env)["cjkCharactersLanguage"] = "ja"
+	detector = make_detector(env, ("zh_TW", "en_US", "ja_JP"))
+	assert list(detector.process_for_spelling("iPhone手機", "zh_TW")) == [("iPhone", "en"), ("手機", "zh_TW")]
+
+
 INTERNAL_BREAKS = [
 	"InternalPunctuationBreakCommand",
 	"SegmentBreakCommand",

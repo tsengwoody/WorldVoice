@@ -51,12 +51,16 @@ class LanguageDetector:
 		"""What a letter of script takes instead of the current language under "Use the language
 		assumed for the script" (spec feat/shared-characters-mode §3), or None.
 
-		Only a current language detection switched to gives way: its primary language differs from the
-		base language's. The letter then takes the language assumed for script when that one has a
-		voice and another primary language than the current one; in the base language's own form when
-		they share a primary language, as the base is preferred elsewhere.
+		Only a current language detection switched to, and that can also read script (step 1 would keep
+		it), gives way: its primary language differs from the base language's. One that cannot read
+		script gives way to nothing here, so the letter goes on to the base language as in "Follow
+		surrounding text language". The letter then takes the language assumed for script when that one
+		has a voice and another primary language than the current one; in the base language's own form
+		when they share a primary language, as the base is preferred elsewhere.
 		"""
 		if settings.shared_characters_mode != SHARED_ASSUMED or base_language is None:
+			return None
+		if not self._covers(current_language, script):
 			return None
 		current_primary = primary_language(current_language)
 		base_primary = primary_language(base_language)
@@ -71,8 +75,8 @@ class LanguageDetector:
 		"""The language for a letter of script: the current language, the base language, the
 		configured language, then the first installed one; the current language if none has a voice.
 
-		Under "Use the language assumed for the script", a current language detection switched to
-		first gives way to the configured language (_assumed_after_switch)."""
+		Under "Use the language assumed for the script", a current language detection switched to that
+		also reads script first gives way to the configured language (_assumed_after_switch)."""
 		candidates = SCRIPT_LANGUAGES.get(script, ())
 		if not candidates:
 			return current_language
