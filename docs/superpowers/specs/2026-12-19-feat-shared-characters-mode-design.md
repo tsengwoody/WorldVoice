@@ -3,6 +3,7 @@
 Date: 2026-12-19.
 Baseline: `master` `f8b23b1`. Branch: `feat/shared-characters-mode`, worktree `/workspace/WorldVoice-shared-characters-mode` (`ref` symlinked to `/workspace/WorldVoice/ref`).
 Status: short design from the brainstorming with the user (2026-12-19). Every decision below was made by the user unless marked *orchestrator's call*.
+Approved by the user (2026-12-19). Flow: normal flow (`DEVELOPMENT_WORKFLOW.md` §3); the final review is by Opus 5.5 at max effort instead of Fable (user, 2026-12-19).
 
 ## 1. Intent
 
