@@ -203,34 +203,43 @@ class _SequenceDetection:
 		Returns where the run ends, as (index, offset) of the first position after it, and the target
 		of each stretch of the run between NVDA language commands (None: today's rule).
 		"""
-		# The language in force at the start of each stretch, and the state the deciding character meets.
-		stretch_languages = [self.tmp_lang]
+		# The state at the start of each stretch, (language in force, base language), and the state the
+		# deciding character meets.
+		stretch_states = [(self.tmp_lang, self.cur_lang)]
 		tmp_lang, cur_lang = self.tmp_lang, self.cur_lang
 		for i in range(index, len(commands)):
 			command = commands[i]
 			if isinstance(command, str):
 				for k, character in enumerate(command):
 					if self.decides(character):
-						return (i, k), self.stretch_targets(character, stretch_languages, tmp_lang, cur_lang)
+						return (i, k), self.stretch_targets(character, stretch_states, tmp_lang, cur_lang)
 			elif isinstance(command, WVLangChangeCommand) or (came_before and self.ends_item(command)):
-				return (i, 0), [None] * len(stretch_languages)
+				return (i, 0), [None] * len(stretch_states)
 			elif isinstance(command, LangChangeCommand):
 				tmp_lang = cur_lang = command.lang or self.default_lang
-				stretch_languages.append(tmp_lang)
-		return (len(commands), 0), [None] * len(stretch_languages)
+				stretch_states.append((tmp_lang, cur_lang))
+		return (len(commands), 0), [None] * len(stretch_states)
 
-	def stretch_targets(self, character, stretch_languages, tmp_lang, cur_lang):
+	def keeps(self, language, base_language, script):
+		"""Whether a stretch in language, with base_language as its base, keeps its language before a
+		letter of script: language covers the script and, under "Use the language assumed for the
+		script", is not one detection switched to that gives way (spec feat/shared-characters-mode §3)."""
+		return self.detector._covers(language, script) and (
+			self.detector._assumed_after_switch(script, language, base_language, self.settings) is None
+		)
+
+	def stretch_targets(self, character, stretch_states, tmp_lang, cur_lang):
 		"""The target of each stretch of a run that the deciding character ends (spec D2, D10).
 
 		target is what the character gets with the state it meets. Every stretch keeps its language when
 		target does not cover the script (no installed voice reads it: nothing changes, spec §4.4).
-		Otherwise the stretches are decided from the last one back: a stretch whose language in force
-		covers the script keeps it, and once one keeps a language of another primary than target, every
-		stretch before it keeps today's rule too, so the run never goes target, that language, target
-		(spec D6, review I2). Within one item, where a run has one stretch, this is D2.
+		Otherwise the stretches are decided from the last one back: a stretch that keeps its language
+		(keeps) keeps it, and once one keeps a language of another primary than target, every stretch
+		before it keeps today's rule too, so the run never goes target, that language, target (spec D6,
+		review I2). Within one item, where a run has one stretch, this is D2.
 		"""
 		if self.is_stop(character):
-			return [None] * len(stretch_languages)
+			return [None] * len(stretch_states)
 		script = get_script(ord(character))
 		target = self.detector._language_for_character(
 			character,
@@ -239,13 +248,12 @@ class _SequenceDetection:
 			self.settings,
 			self.digits_by_script,
 		)
-		covers = self.detector._covers
-		targets = [None] * len(stretch_languages)
-		if not covers(target, script):
+		targets = [None] * len(stretch_states)
+		if not self.detector._covers(target, script):
 			return targets
-		for index in range(len(stretch_languages) - 1, -1, -1):
-			language = stretch_languages[index]
-			if not covers(language, script):
+		for index in range(len(stretch_states) - 1, -1, -1):
+			language, base_language = stretch_states[index]
+			if not self.keeps(language, base_language, script):
 				targets[index] = target
 			elif primary_language(language) != primary_language(target):
 				break

@@ -683,6 +683,49 @@ def test_detection_keeps_these_as_today(env, sequence, languages, base, number_l
 	assert detect(env, sequence, languages=languages, base=base, number_language=number_language) == expected
 
 
+UTTERANCE_END = EndUtteranceCommand()
+
+
+# Under "assumed", a stretch in a language detection switched to gives way like one whose language
+# does not read the script: the item's leading punctuation goes with its first Han character
+# (spec feat/shared-characters-mode §3).
+@pytest.mark.parametrize("mode", ["follow", "assumed"])
+@pytest.mark.parametrize(
+	("sequence", "languages", "base", "follow", "assumed"),
+	[
+		pytest.param(
+			["ドラえもん", BREAK, "（他很可愛）"],
+			ZJ,
+			"zh_TW",
+			[("lang", "ja"), "ドラえもん", BREAK, "（他很可愛）"],
+			[("lang", "ja"), "ドラえもん", BREAK, ("lang", "zh_TW"), "（他很可愛）"],
+			id="new-item-after-kana",
+		),
+		# A run crosses a document language only at an utterance start (spec U7); the switched
+		# language carries over from the utterance before.
+		pytest.param(
+			["ドラ", UTTERANCE_END, "（", L("zh_TW"), "他"],
+			ZJ,
+			"zh_TW",
+			[("lang", "ja"), "ドラ", UTTERANCE_END, "（", ("lang", "zh_TW"), "他"],
+			[("lang", "ja"), "ドラ", UTTERANCE_END, ("lang", "zh_TW"), "（", ("lang", "zh_TW"), "他"],
+			id="across-a-document-language",
+		),
+		pytest.param(
+			["ドラ", BREAK, "（他）"],
+			("en_US", "ja_JP"),
+			"en_US",
+			[("lang", "ja"), "ドラ", BREAK, "（他）"],
+			[("lang", "ja"), "ドラ", BREAK, "（他）"],
+			id="no-zh-voice",
+		),
+	],
+)
+def test_leading_punctuation_by_mode(env, mode, sequence, languages, base, follow, assumed):
+	result = detect(env, sequence, languages=languages, base=base, cjk="zh", shared=mode)
+	assert result == (follow if mode == "follow" else assumed)
+
+
 INTERNAL_BREAKS = [
 	"InternalPunctuationBreakCommand",
 	"SegmentBreakCommand",
@@ -1232,9 +1275,11 @@ def spoken_letters(env, scenario, items, result):
 
 
 # The detector is stateless between calls, so one function-scoped env serves every example.
+@pytest.mark.parametrize("mode", ["follow", "assumed"])
 @settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(scenario=scenarios(), items=ITEMS)
-def test_property_detection_only_inserts_language_changes(env, scenario, items):
+def test_property_detection_only_inserts_language_changes(env, mode, scenario, items):
+	switching(env)["sharedCharactersMode"] = mode
 	items = materialize(env, items)
 	result = list(scenario_detector(env, scenario).add_detected_language_commands(items))
 	assert all(item != "" for item in result), "an empty text was yielded"
@@ -1256,7 +1301,9 @@ def plain_scenario(installed, base):
 @settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(scenario=scenarios(), items=ITEMS)
 @example(scenario=plain_scenario(("en_US", "zh_TW"), "en_US"), items=[L("de_DE"), "hallo"])
-def test_property_letters_go_to_installed_languages(env, scenario, items):
+@pytest.mark.parametrize("mode", ["follow", "assumed"])
+def test_property_letters_go_to_installed_languages(env, mode, scenario, items):
+	switching(env)["sharedCharactersMode"] = mode
 	items = materialize(env, items)
 	result = list(scenario_detector(env, scenario).add_detected_language_commands(items))
 	installed = {env.module.primary_language(voice) for voice in scenario.installed}
@@ -1436,7 +1483,11 @@ def inserted_languages(items, result):
 	number_language="default",
 )
 @example(scenario=plain_scenario(HI_NE, "en_US"), items=['"', L("hi_IN"), "नेपाल"], number_language="default")
-def test_property_never_more_language_changes_than_today(env, scenario, items, number_language):
+@pytest.mark.parametrize("mode", ["follow", "assumed"])
+def test_property_never_more_language_changes_than_today(env, mode, scenario, items, number_language):
+	# master_detection reads the same settings, so under "assumed" the oracle is the per-character
+	# rule of that mode.
+	switching(env)["sharedCharactersMode"] = mode
 	items = materialize(env, items)
 	detector = scenario_detector(env, scenario)
 	detector._number_language = lambda: number_language
