@@ -201,6 +201,16 @@ def test_saving_the_shared_characters_choice(env, selection, stored, notified):
 	assert any("shared_characters_mode" in changed for changed in built.notified) is notified
 
 
+def test_saving_follow_keeps_an_unknown_stored_mode(env):
+	# An unknown stored mode reads as follow, so saving follow writes nothing and the value stays for
+	# a later version that knows it; unknown script and timing values are rewritten (ledger Ruling,
+	# review M6).
+	built = build(env, LANGUAGES, {"sharedCharactersMode": "nearest"})
+	built.panel.onSave()
+	assert built.switching["sharedCharactersMode"] == "nearest"
+	assert not any("shared_characters_mode" in changed for changed in built.notified)
+
+
 def test_shared_characters_choice_is_enabled_without_shared_voices(env):
 	# Its place and state do not depend on the installed voices (spec §6).
 	built = build(env, ["en"], {})
