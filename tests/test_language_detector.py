@@ -578,7 +578,7 @@ SHARED_CASES = [
 ]
 
 
-@pytest.mark.parametrize("mode", ["follow", "assumed"])
+@pytest.mark.parametrize("mode", ["follow", "main"])
 @pytest.mark.parametrize(("sequence", "languages", "base", "cjk", "follow", "assumed"), SHARED_CASES)
 def test_shared_characters_by_mode(env, mode, sequence, languages, base, cjk, follow, assumed):
 	result = detect(env, sequence, languages=languages, base=base, cjk=cjk, shared=mode)
@@ -588,11 +588,11 @@ def test_shared_characters_by_mode(env, mode, sequence, languages, base, cjk, fo
 @pytest.mark.parametrize(
 	("current", "base", "mode", "expected"),
 	[
-		("ja", "zh_TW", "assumed", "zh_TW"),
-		("ja", "en_US", "assumed", "zh"),
-		("ja", None, "assumed", "ja"),
+		("ja", "zh_TW", "main", "zh_TW"),
+		("ja", "en_US", "main", "zh"),
+		("ja", None, "main", "ja"),
 		("ja", "zh_TW", "follow", "ja"),
-		("ja_JP", "ja", "assumed", "ja_JP"),
+		("ja_JP", "ja", "main", "ja_JP"),
 	],
 )
 def test_find_language_for_script_gives_way_only_after_a_switch(env, current, base, mode, expected):
@@ -603,14 +603,14 @@ def test_find_language_for_script_gives_way_only_after_a_switch(env, current, ba
 
 def test_a_switched_language_assumed_for_the_script_keeps_its_own_form(env):
 	# Han assumed "ja" after a switch to "ja_JP": the current language string stays, as in "follow".
-	switching(env)["sharedCharactersMode"] = "assumed"
+	switching(env)["sharedCharactersMode"] = "main"
 	switching(env)["cjkCharactersLanguage"] = "ja"
 	assert make_detector(env).find_language_for_script("Han", "ja_JP", base_language="zh_TW") == "ja_JP"
 
 
 @pytest.mark.parametrize(
 	("mode", "expected"),
-	[("follow", [("ドラ他", "ja")]), ("assumed", [("ドラ", "ja"), ("他", "zh_TW")])],
+	[("follow", [("ドラ他", "ja")]), ("main", [("ドラ", "ja"), ("他", "zh_TW")])],
 )
 def test_spelling_follows_the_shared_characters_mode(env, mode, expected):
 	switching(env)["sharedCharactersMode"] = mode
@@ -622,7 +622,7 @@ def test_the_mode_is_read_once_per_sequence(env):
 	# afterwards would send 他 to zh, and changes nothing.
 	result = make_detector(env).add_detected_language_commands(["ドラ", BREAK, "他"])
 	first = next(result)
-	switching(env)["sharedCharactersMode"] = "assumed"
+	switching(env)["sharedCharactersMode"] = "main"
 	assert shape(env, [first, *result]) == [("lang", "ja"), "ドラ", BREAK, "他"]
 
 
@@ -696,7 +696,7 @@ UTTERANCE_END = EndUtteranceCommand()
 # Under "assumed", a stretch in a language detection switched to gives way like one whose language
 # does not read the script: the item's leading punctuation goes with its first Han character
 # (spec feat/shared-characters-mode §3).
-@pytest.mark.parametrize("mode", ["follow", "assumed"])
+@pytest.mark.parametrize("mode", ["follow", "main"])
 @pytest.mark.parametrize(
 	("sequence", "languages", "base", "follow", "assumed"),
 	[
@@ -776,7 +776,7 @@ def test_leading_punctuation_by_mode(env, mode, sequence, languages, base, follo
 # feat/shared-characters-mode §3, corrected after review I1): one that cannot read it hands the
 # character to the base language in both modes, as today, even when the script's assumed language
 # differs from the base.
-@pytest.mark.parametrize("mode", ["follow", "assumed"])
+@pytest.mark.parametrize("mode", ["follow", "main"])
 @pytest.mark.parametrize(
 	("sequence", "languages", "base", "preferences", "expected"),
 	[
@@ -834,7 +834,7 @@ def test_a_switched_language_that_cannot_read_the_script_gives_the_base(
 	assert detect(env, sequence, languages=languages, base=base, shared=mode, **preferences) == expected
 
 
-@pytest.mark.parametrize("mode", ["follow", "assumed"])
+@pytest.mark.parametrize("mode", ["follow", "main"])
 def test_spelling_after_a_language_that_cannot_read_the_script_gives_the_base(env, mode):
 	switching(env)["sharedCharactersMode"] = mode
 	switching(env)["cjkCharactersLanguage"] = "ja"
@@ -1391,7 +1391,7 @@ def spoken_letters(env, scenario, items, result):
 
 
 # The detector is stateless between calls, so one function-scoped env serves every example.
-@pytest.mark.parametrize("mode", ["follow", "assumed"])
+@pytest.mark.parametrize("mode", ["follow", "main"])
 @settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(scenario=scenarios(), items=ITEMS)
 def test_property_detection_only_inserts_language_changes(env, mode, scenario, items):
@@ -1417,7 +1417,7 @@ def plain_scenario(installed, base):
 @settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(scenario=scenarios(), items=ITEMS)
 @example(scenario=plain_scenario(("en_US", "zh_TW"), "en_US"), items=[L("de_DE"), "hallo"])
-@pytest.mark.parametrize("mode", ["follow", "assumed"])
+@pytest.mark.parametrize("mode", ["follow", "main"])
 def test_property_letters_go_to_installed_languages(env, mode, scenario, items):
 	switching(env)["sharedCharactersMode"] = mode
 	items = materialize(env, items)
@@ -1502,7 +1502,7 @@ def test_property_the_modes_differ_only_where_a_reading_switched_language_gives_
 		switching(env)[config_keys[script]] = assumed
 	detector = make_detector(env, installed)
 	results = {}
-	for mode in ("follow", "assumed"):
+	for mode in ("follow", "main"):
 		switching(env)["sharedCharactersMode"] = mode
 		results[mode] = detector.find_language_for_script(script, current, base_language=base)
 	primary = env.module.primary_language
@@ -1514,7 +1514,7 @@ def test_property_the_modes_differ_only_where_a_reading_switched_language_gives_
 		and detector._covers(assumed, script)
 		and primary(assumed) != primary(current)
 	)
-	assert (results["assumed"] != results["follow"]) == gives_way, results
+	assert (results["main"] != results["follow"]) == gives_way, results
 
 
 @settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
@@ -1674,7 +1674,7 @@ def inserted_languages(items, result):
 	number_language="default",
 )
 @example(scenario=plain_scenario(HI_NE, "en_US"), items=['"', L("hi_IN"), "नेपाल"], number_language="default")
-@pytest.mark.parametrize("mode", ["follow", "assumed"])
+@pytest.mark.parametrize("mode", ["follow", "main"])
 def test_property_never_more_language_changes_than_today(env, mode, scenario, items, number_language):
 	# master_detection reads the same settings, so under "assumed" the oracle is the per-character
 	# rule of that mode.

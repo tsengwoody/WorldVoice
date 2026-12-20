@@ -77,26 +77,28 @@ def test_get_reads_the_detection_keys(env):
 
 def test_shared_characters_modes_and_their_default(env):
 	modes = env.module.SHARED_CHARACTERS_MODES
-	assert modes == ("follow", "assumed")
+	assert modes == ("follow", "main")
 	assert env.module.DETECTION_CONFSPEC["sharedCharactersMode"] == f"string(default={modes[0]})"
 
 
 def test_update_stores_the_shared_characters_mode_and_names_its_field(env):
 	seen = []
 	env.service.subscribe(lambda settings, changed: seen.append(changed))
-	assert env.service.update(shared_characters_mode="assumed").shared_characters_mode == "assumed"
+	assert env.service.update(shared_characters_mode="main").shared_characters_mode == "main"
 	assert env.section.writes == ["sharedCharactersMode"]
 	assert seen == [frozenset({"shared_characters_mode"})]
 
 
-def test_unknown_shared_characters_mode_is_rejected_before_any_write(env):
-	with pytest.raises(ValueError, match="'nearest'"):
-		env.service.update(timing="before", shared_characters_mode="nearest")
+# "assumed" was the unreleased mode that "main" replaced (spec feat/shared-characters-main §3).
+@pytest.mark.parametrize("mode", ["nearest", "assumed"])
+def test_unknown_shared_characters_mode_is_rejected_before_any_write(env, mode):
+	with pytest.raises(ValueError, match=f"'{mode}'"):
+		env.service.update(timing="before", shared_characters_mode=mode)
 	assert env.section.writes == []
 
 
 # A value a newer WorldVoice or a hand edit stored reads as today's rule (spec §5).
-@pytest.mark.parametrize("stored", ["nearest", "", "Assumed"])
+@pytest.mark.parametrize("stored", ["nearest", "", "Assumed", "assumed", "Main"])
 def test_an_unknown_stored_mode_reads_as_follow(env, stored):
 	env.section["sharedCharactersMode"] = stored
 	assert env.service.get().shared_characters_mode == "follow"
@@ -234,7 +236,7 @@ def test_the_shared_service_reads_nvda_config(monkeypatch):
 				"cyrillicCharactersLanguage": "bg",
 				"devanagariCharactersLanguage": "ne",
 				"detectLanguageTiming": "before",
-				"sharedCharactersMode": "assumed",
+				"sharedCharactersMode": "main",
 			},
 		},
 	}
@@ -245,4 +247,4 @@ def test_the_shared_service_reads_nvda_config(monkeypatch):
 		"bg",
 		"ne",
 	)
-	assert module.detection_settings.get().shared_characters_mode == "assumed"
+	assert module.detection_settings.get().shared_characters_mode == "main"

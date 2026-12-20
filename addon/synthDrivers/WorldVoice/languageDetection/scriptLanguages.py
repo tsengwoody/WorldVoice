@@ -120,9 +120,11 @@ DETECTION_SCRIPTS: tuple[DetectionScript, ...] = (
 	DetectionScript("Devanagari", "devanagariCharactersLanguage", "hi"),
 )
 
-# What a character of a script several languages share takes when detection switched the language to
-# another one that also reads it: that language, as before this choice existed (follow), or the
-# language assumed for the script (assumed). In the Unicode Detection panel's order.
+# The order in which a character of a script several languages share tries its languages (spec
+# feat/shared-characters-main §2): the current language first, as before this choice existed (follow),
+# or, when detection switched the current language away from the main language, the main language,
+# then the language assumed for the script, then the current one (main). In the Unicode Detection
+# panel's order.
 SHARED_FOLLOW = "follow"
-SHARED_ASSUMED = "assumed"
-SHARED_CHARACTERS_MODES = (SHARED_FOLLOW, SHARED_ASSUMED)
+SHARED_MAIN = "main"
+SHARED_CHARACTERS_MODES = (SHARED_FOLLOW, SHARED_MAIN)

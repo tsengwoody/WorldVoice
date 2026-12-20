@@ -4,7 +4,7 @@ from ..locales import primary_language
 from ..numberLanguage import FOLLOW, MAIN
 from ..speechCommands import WVLangChangeCommand
 from ..unicodeScripts.lookup import get_script
-from .scriptLanguages import SCRIPT_LANGUAGES, SHARED_ASSUMED
+from .scriptLanguages import SCRIPT_LANGUAGES, SHARED_MAIN
 
 # get_script for a character with no script of its own.
 _NO_SCRIPT = (None, "Common", "Inherited")
@@ -58,7 +58,7 @@ class LanguageDetector:
 		has a voice and another primary language than the current one; in the base language's own form
 		when they share a primary language, as the base is preferred elsewhere.
 		"""
-		if settings.shared_characters_mode != SHARED_ASSUMED or base_language is None:
+		if settings.shared_characters_mode != SHARED_MAIN or base_language is None:
 			return None
 		if not self._covers(current_language, script):
 			return None
