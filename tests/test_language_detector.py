@@ -878,6 +878,26 @@ def test_leading_punctuation_follows_the_main_language_order(
 	assert result == (follow if mode == "follow" else main)
 
 
+def test_leading_punctuation_reads_the_mode_once_per_sequence(env):
+	# The run before 漢 is planned after the mode changed to main; it still keeps Japanese, as follow
+	# does (under main the assumed Chinese would take it, so 「（」 would go Korean).
+	switching(env)["cjkCharactersLanguage"] = "zh"
+	env.state.language = "en_US"
+	result = make_detector(env, EZJK).add_detected_language_commands(
+		["ドラ", UTTERANCE_END, "（", L("ko_KR"), "漢"],
+	)
+	first = [next(result), next(result)]
+	switching(env)["sharedCharactersMode"] = "main"
+	assert shape(env, [*first, *result]) == [
+		("lang", "ja"),
+		"ドラ",
+		UTTERANCE_END,
+		"（",
+		("lang", "ko_KR"),
+		"漢",
+	]
+
+
 # A switched language that cannot read the next character hands it to the base language in both
 # modes, as today, even when the script's assumed language differs from the base (spec
 # feat/shared-characters-main §2: B comes first in both orders then).
