@@ -486,6 +486,7 @@ def test_detection_reads_the_number_language_once_per_sequence(env):
 ZJ = ("zh_TW", "ja_JP")
 ZJK = ("zh_TW", "ja_JP", "ko_KR")
 EZJK = ("en_US", *ZJK)
+EJK = ("en_US", "ja_JP", "ko_KR")
 SHARED_CASES = [
 	# The user's report: Han assumed Korean, yet the main language reads Han, so it comes first.
 	pytest.param(
@@ -667,20 +668,31 @@ def test_spelling_follows_the_shared_characters_mode(env, mode, expected):
 	assert list(make_detector(env).process_for_spelling("ドラ他", "zh_TW")) == expected
 
 
-# The synth language is en_US (the harness's): spelling's main language is its locale.
+# The synth language is en_US (the harness's): spelling's main language is its locale. The rows of
+# spec §2's examples table that spelling can tell apart (rows 7 and 8 make the locale the text's
+# language, A is B).
 @pytest.mark.parametrize(
-	("locale", "mode", "expected"),
+	("text", "languages", "locale", "assumed", "mode", "expected"),
 	[
-		("zh_TW", "follow", [("ドラえもん他很可愛", "ja")]),
-		("zh_TW", "main", [("ドラえもん", "ja"), ("他很可愛", "zh_TW")]),
-		("en_US", "follow", [("ドラえもん他很可愛", "ja")]),
-		("en_US", "main", [("ドラえもん", "ja"), ("他很可愛", "ko")]),
+		("ドラえもん他很可愛", EZJK, "zh_TW", "ko", "follow", [("ドラえもん他很可愛", "ja")]),
+		("ドラえもん他很可愛", EZJK, "zh_TW", "ko", "main", [("ドラえもん", "ja"), ("他很可愛", "zh_TW")]),
+		("ドラえもん他很可愛", EZJK, "en_US", "ko", "follow", [("ドラえもん他很可愛", "ja")]),
+		("ドラえもん他很可愛", EZJK, "en_US", "ko", "main", [("ドラえもん", "ja"), ("他很可愛", "ko")]),
+		# Row 4: no Chinese voice, B and C fail, the switched language stays.
+		("ドラえもん他很可愛", EJK, "en_US", "zh", "follow", [("ドラえもん他很可愛", "ja")]),
+		("ドラえもん他很可愛", EJK, "en_US", "zh", "main", [("ドラえもん他很可愛", "ja")]),
+		# As row 4, but the first installed language (Japanese) differs from A: Korean comes first.
+		("한국漢字", EJK, "en_US", "zh", "follow", [("한국漢字", "ko")]),
+		("한국漢字", EJK, "en_US", "zh", "main", [("한국漢字", "ko")]),
+		# Row 5: a Korean main language reads Han after kana.
+		("かな漢字", ZJK, "ko_KR", "zh", "follow", [("かな漢字", "ja")]),
+		("かな漢字", ZJK, "ko_KR", "zh", "main", [("かな", "ja"), ("漢字", "ko_KR")]),
 	],
 )
-def test_spelling_follows_the_main_language_order(env, locale, mode, expected):
+def test_spelling_follows_the_main_language_order(env, text, languages, locale, assumed, mode, expected):
 	switching(env)["sharedCharactersMode"] = mode
-	switching(env)["cjkCharactersLanguage"] = "ko"
-	assert list(make_detector(env, EZJK).process_for_spelling("ドラえもん他很可愛", locale)) == expected
+	switching(env)["cjkCharactersLanguage"] = assumed
+	assert list(make_detector(env, languages).process_for_spelling(text, locale)) == expected
 
 
 def test_the_mode_is_read_once_per_sequence(env):
