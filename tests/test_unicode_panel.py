@@ -191,7 +191,7 @@ def test_shared_characters_choice_loads_the_stored_mode(env, stored, selection):
 	built = build(env, LANGUAGES, {"sharedCharactersMode": stored})
 	choice = built.added[MODE]
 	assert choice.label == "When a switched language can also read the next characters:"
-	assert choice.choices == ["Follow surrounding text language", "Use the language assumed for the script"]
+	assert choice.choices == ["Follow surrounding text language", "Follow main language"]
 	assert choice.selection == selection
 
 

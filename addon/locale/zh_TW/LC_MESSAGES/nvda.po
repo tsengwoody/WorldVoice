@@ -175,13 +175,6 @@ msgstr "您當前的語音合成器不是 WorldVoice。"
 msgid "Unicode Detection"
 msgstr "Unicode 偵測"
 
-#. Translators: A choice of what a character of a script several languages share takes after
-#. language detection switched to another language that can also read it: the language
-#. chosen below as assumed for its script.
-#: addon/globalPlugins/WorldVoice/panels/detection.py:50
-msgid "Use the language assumed for the script"
-msgstr "使用字元集假設的語言"
-
 #. Translators: Label of the choice of what a character of a script several languages share
 #. (such as a Han character after Japanese kana) takes when language detection has switched
 #. to a language that can also read it.
@@ -392,8 +385,13 @@ msgstr "數字"
 msgid "Follow surrounding text language"
 msgstr "跟隨前後文語言"
 
+#. Translators: A choice of what a character of a script several languages share takes after
+#. language detection switched to another language: the main language (the language the
+#. document marks or the main voice's language) when it can read the character, otherwise
+#. the language chosen below as assumed for its script.
 #. Translators: A number language choice: numbers are read in the main language, the language the
 #. document marks or the main voice's language.
+#: addon/globalPlugins/WorldVoice/panels/detection.py:51
 #: addon/synthDrivers/WorldVoice/pipeline/settings.py:63
 msgid "Follow main language"
 msgstr "跟隨主要語言"

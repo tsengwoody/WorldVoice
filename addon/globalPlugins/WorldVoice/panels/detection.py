@@ -45,9 +45,10 @@ class UnicodeDetectionSettingsPanel(SettingsPanel):
 			# language, as the text around it.
 			_("Follow surrounding text language"),
 			# Translators: A choice of what a character of a script several languages share takes after
-			# language detection switched to another language that can also read it: the language
-			# chosen below as assumed for its script.
-			_("Use the language assumed for the script"),
+			# language detection switched to another language: the main language (the language the
+			# document marks or the main voice's language) when it can read the character, otherwise
+			# the language chosen below as assumed for its script.
+			_("Follow main language"),
 		]
 		self._sharedCharactersChoice = settingsSizerHelper.addLabeledControl(
 			# Translators: Label of the choice of what a character of a script several languages share
