@@ -1579,11 +1579,11 @@ SHARED_LANGUAGES = (
 )
 
 
-# The two modes give a letter different languages exactly when the current language is one detection
-# switched to (another primary language than the base's) that reads the script, and the script's
-# assumed language has a voice and another primary language than the current one (spec
-# feat/shared-characters-mode §3, corrected after review I1 and M4). Random draws find a switched
-# language that cannot read the script in some runs, not all; the examples make every run check it.
+# "main" is the "follow" order with the current language (A) moved after the main (B) and the assumed
+# (C) language whenever A is a language detection switched to (another primary language than B's),
+# and "follow" otherwise (spec feat/shared-characters-main §2, §5). The oracle restates the order;
+# the examples pin a switched language that cannot read the script, the user's report, A before D,
+# C before A and the switched language's own form.
 @settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(
 	installed=st.lists(st.sampled_from(SHARED_LANGUAGES), min_size=1, max_size=8, unique=True),
@@ -1594,14 +1594,11 @@ SHARED_LANGUAGES = (
 )
 @example(installed=["en_US", "hi", "ne_NP"], script="Devanagari", current="en_US", base="hi", assumed="ne")
 @example(installed=["zh_TW", "en_US", "ja_JP"], script="Han", current="en_US", base="zh_TW", assumed="ja")
-def test_property_the_modes_differ_only_where_a_reading_switched_language_gives_way(
-	env,
-	installed,
-	script,
-	current,
-	base,
-	assumed,
-):
+@example(installed=["zh_TW", "ja_JP", "ko_KR"], script="Han", current="ja", base="zh_TW", assumed="ko_KR")
+@example(installed=["en_US", "ja_JP", "ko_KR"], script="Han", current="ja_JP", base="en_US", assumed="zh")
+@example(installed=["en_US", "ja_JP", "ko_KR"], script="Han", current="ja_JP", base="en_US", assumed="ko")
+@example(installed=["en_US", "ja_JP", "zh"], script="Han", current="ja_JP", base="en_US", assumed="ja")
+def test_property_main_moves_a_switched_language_to_third(env, installed, script, current, base, assumed):
 	config_keys = {entry.script: entry.config_key for entry in env.script_languages.DETECTION_SCRIPTS}
 	if script in config_keys:
 		switching(env)[config_keys[script]] = assumed
@@ -1611,15 +1608,21 @@ def test_property_the_modes_differ_only_where_a_reading_switched_language_gives_
 		switching(env)["sharedCharactersMode"] = mode
 		results[mode] = detector.find_language_for_script(script, current, base_language=base)
 	primary = env.module.primary_language
-	gives_way = (
-		base is not None
-		and primary(current) != primary(base)
-		and detector._covers(current, script)
-		and script in config_keys
-		and detector._covers(assumed, script)
-		and primary(assumed) != primary(current)
-	)
-	assert (results["main"] != results["follow"]) == gives_way, results
+	voiced = {primary(language) for language in installed}
+	candidates = env.script_languages.SCRIPT_LANGUAGES[script]
+
+	def pick(order):
+		for language in order:
+			if language is not None and primary(language) in candidates and primary(language) in voiced:
+				return current if primary(language) == primary(current) else language
+		return next((language for language in candidates if language in voiced), current)
+
+	assumed_language = assumed if script in config_keys else None
+	assert results["follow"] == pick((current, base, assumed_language)), results
+	if base is not None and primary(current) != primary(base):
+		assert results["main"] == pick((base, assumed_language, current)), results
+	else:
+		assert results["main"] == results["follow"], results
 
 
 @settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
