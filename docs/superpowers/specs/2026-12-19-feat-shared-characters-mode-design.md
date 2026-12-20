@@ -33,7 +33,7 @@ Step 1 is what keeps Han characters in Japanese after kana.
 
 Mode `follow` (default): today's rule, unchanged.
 
-~~Mode `assumed`: before step 1, if all of these hold, the character takes the assumed language:~~ *Corrected by `feat/shared-characters-main` (spec `2026-12-20-feat-shared-characters-main-design.md`, 2026-12-20): mode `main` tries the base language, the assumed language, then the current language, then the first installed one, when the current language is one detection switched to; it skipped step 2, so a Chinese main voice with Han assumed Korean read 他很可愛 in Korean. The conditions below no longer apply.*
+~~Mode `assumed`: before step 1, if all of these hold, the character takes the assumed language:~~ *Corrected by `feat/shared-characters-main` (spec `2026-12-20-feat-shared-characters-main-design.md`, 2026-12-20): mode `main` tries the base language, the assumed language, then the current language, then the first installed one, when the current language is one detection switched to; the replaced `assumed` mode skipped step 2, so a Chinese main voice with Han assumed Korean read 他很可愛 in Korean. The conditions below no longer apply.*
 
 - ~~the current language's primary language differs from the base language's (detection switched to it);~~
 - ~~the current language can also read the character: it is a candidate of the script and has an installed voice (step 1 would keep it).~~ *Corrected after review (2026-12-19), I1: the user's rule always had this condition ("can also read the next character", §2); this list omitted it, so a switched language that cannot read the character let the assumed language override the base language of step 2;*
