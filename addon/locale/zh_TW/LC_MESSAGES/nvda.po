@@ -178,44 +178,44 @@ msgstr "Unicode 偵測"
 #. Translators: Label of the choice of what a character of a script several languages share
 #. (such as a Han character after Japanese kana) takes when language detection has switched
 #. to a language that can also read it.
-#: addon/globalPlugins/WorldVoice/panels/detection.py:56
+#: addon/globalPlugins/WorldVoice/panels/detection.py:57
 msgid "When a switched language can also read the next characters:"
 msgstr "自動切換語言後遇到共用字元時："
 
-#: addon/globalPlugins/WorldVoice/panels/detection.py:76
+#: addon/globalPlugins/WorldVoice/panels/detection.py:77
 msgid "Before NVDA processes speech commands"
 msgstr "在 NVDA 處理語音指令前"
 
-#: addon/globalPlugins/WorldVoice/panels/detection.py:77
+#: addon/globalPlugins/WorldVoice/panels/detection.py:78
 msgid "After NVDA processes speech commands"
 msgstr "在 NVDA 處理語音指令後"
 
-#: addon/globalPlugins/WorldVoice/panels/detection.py:81
+#: addon/globalPlugins/WorldVoice/panels/detection.py:82
 msgid "Language detection timing:"
 msgstr "語言偵測時間點："
 
 #. Translators: Label of the choice of the language assumed for Latin letters.
-#: addon/globalPlugins/WorldVoice/panels/detection.py:94
+#: addon/globalPlugins/WorldVoice/panels/detection.py:95
 msgid "Language assumed for latin characters:"
 msgstr "拉丁字元假設的語言："
 
 #. Translators: Label of the choice of the language assumed for Han characters (CJK ideographs).
-#: addon/globalPlugins/WorldVoice/panels/detection.py:96
+#: addon/globalPlugins/WorldVoice/panels/detection.py:97
 msgid "Language assumed for CJK characters:"
 msgstr "漢字字元假設的語言："
 
 #. Translators: Label of the choice of the language assumed for Arabic letters.
-#: addon/globalPlugins/WorldVoice/panels/detection.py:98
+#: addon/globalPlugins/WorldVoice/panels/detection.py:99
 msgid "Language assumed for arabic characters:"
 msgstr "阿拉伯字元假設的語言："
 
 #. Translators: Label of the choice of the language assumed for Cyrillic letters.
-#: addon/globalPlugins/WorldVoice/panels/detection.py:100
+#: addon/globalPlugins/WorldVoice/panels/detection.py:101
 msgid "Language assumed for cyrillic characters:"
 msgstr "西里爾字元假設的語言："
 
 #. Translators: Label of the choice of the language assumed for Devanagari letters.
-#: addon/globalPlugins/WorldVoice/panels/detection.py:102
+#: addon/globalPlugins/WorldVoice/panels/detection.py:103
 msgid "Language assumed for devanagari characters:"
 msgstr "天城文字元假設的語言："
 
