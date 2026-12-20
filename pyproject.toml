@@ -1,6 +1,51 @@
+[build-system]
+requires = ["setuptools~=80.9", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "WorldVoice"
+dynamic = ["version"]
+description = "Multilingual synthesizer add-on for NVDA"
+maintainers = [
+	{name = "Tseng Woody", email = "tsengwoody.tw@gmail.com"},
+]
+requires-python = ">=3.13,<3.16"
+classifiers = [
+	"Development Status :: 5 - Production/Stable",
+	"Intended Audience :: End Users/Desktop",
+	"License :: OSI Approved :: GNU General Public License v2 or later (GPLv2+)",
+	"Operating System :: Microsoft :: Windows",
+	"Programming Language :: Python :: 3",
+	"Topic :: Accessibility",
+]
+readme = "readme.md"
+license = {file = "COPYING.txt"}
+# This package is not installed as a library; every dependency is tooling used to
+# build, lint, or test the add-on. They are declared as PEP 735 dependency groups.
+dependencies = []
+[project.urls]
+Repository = "https://github.com/tsengwoody/WorldVoice"
+
+# PEP 735 dependency groups, as in nvaccess/addonTemplate. `uv sync` installs the `dev` group
+# by default: every tool needed to build and lint the add-on. The add-on itself is packaged by scons.
 [dependency-groups]
-# Development only; the add-on itself is packaged by scons. Install with
-# `pip install --group test` (pip 25.1 or later) or `uv sync --group test`.
+# Build the add-on: `uv run scons`, `uv run scons pot`.
+build = [
+	"scons==4.11.1",
+	"Markdown==3.11",
+]
+# Lint: `uv run prek run --all-files`. Keep ruff at the ruff-pre-commit rev in .pre-commit-config.yaml and
+# required-version below.
+lint = [
+	"ruff==0.16.3",
+	"prek==0.4.14",
+]
+dev = [
+	{ include-group = "build" },
+	{ include-group = "lint" },
+]
+# Tests, not in `dev`: `uv run --group test pytest -q tests`, or
+# `pip install --group test` (pip 25.1 or later) for another Python.
 test = [
 	"pytest==9.1.1",
 	"coverage==7.16.2",
@@ -79,9 +124,13 @@ pytest_add_cli_args_test_selection = ["tests/"]
 pytest_add_cli_args = ["--ignore=tests/test_hygiene_guards.py"]
 
 [tool.ruff]
-# Matches the ruff-pre-commit rev in .pre-commit-config.yaml and NVDA's lint group (ref/nvda/pyproject.toml).
+# Matches the ruff-pre-commit rev in .pre-commit-config.yaml, the lint group above and NVDA's lint group (ref/nvda/pyproject.toml).
 # The lint rules are ruff's defaults minus the ignores below, so another ruff version could check other rules.
 required-version = "==0.16.3"
+# The add-on runs on NVDA's Python, not the tooling Python that requires-python in [project]
+# describes; ruff would otherwise take its 3.13 as the target and ask for syntax older NVDA
+# versions cannot run. NVDA 2024.1, the minimum in buildVars.py, runs Python 3.11.
+target-version = "py311"
 line-length = 110
 
 builtins = [
@@ -103,6 +152,8 @@ include = [
 exclude = [
 	".git",
 	"__pycache__",
+	# uv's project environment; this list replaces ruff's defaults, which exclude it.
+	".venv",
 	# When excluding concrete paths relative to a directory,
 	# not matching multiple folders by name e.g. `__pycache__`,
 	# paths are relative to the configuration file.
@@ -284,3 +335,7 @@ reportMissingTypeStubs = false
 
 # Bad rules
 # These are sorted alphabetically and should be enabled and moved to compliant rules section when resolved.
+
+[tool.setuptools]
+# uv sync installs this project into .venv; it has no importable modules of its own.
+py-modules = []
