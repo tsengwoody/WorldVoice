@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 ADDON = Path(__file__).resolve().parents[1] / "addon"
-# Same exclusions as pyproject.toml and .pre-commit-config.yaml.
+# Same exclusions as pyproject.toml and prek.toml.
 EXCLUDED = re.compile(r"^synthDrivers/WorldVoice/(driver/[^/]+/driver/|unicodeScripts/script_data\.py$)")
 GETTEXT_CALL = re.compile(r"\b(_|pgettext|ngettext|npgettext)\(")
 # NVDA's multi-line form places the comment inside the call's parentheses.

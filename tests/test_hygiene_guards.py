@@ -4,6 +4,7 @@ import ast
 import re
 import shutil
 import subprocess
+import tomllib
 import warnings
 from pathlib import Path
 
@@ -32,13 +33,18 @@ def test_every_blind_except_says_where_the_error_goes():
 	assert missing == []
 
 
+def _prek_hooks():
+	config = tomllib.loads((ROOT / "prek.toml").read_text(encoding="utf-8"))
+	return [(repo, hook) for repo in config["repos"] for hook in repo["hooks"]]
+
+
 def test_ruff_version_matches_the_pre_commit_hook():
-	pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-	config = (ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
-	required = re.search(r'^required-version = "==(\S+)"$', pyproject, re.MULTILINE)
-	hook = re.search(r"ruff-pre-commit\n(?:\s*#.*\n)*\s*rev: v(\S+)", config)
-	assert required and hook
-	assert required.group(1) == hook.group(1)
+	pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+	required = pyproject["tool"]["ruff"]["required-version"]
+	revs = {repo["rev"] for repo, hook in _prek_hooks() if repo["repo"].endswith("/ruff-pre-commit")}
+	assert required.startswith("==")
+	assert revs == {"v" + required.removeprefix("==")}
+	assert "ruff" + required in pyproject["dependency-groups"]["lint"]
 
 
 @pytest.mark.skipif(shutil.which("ruff") is None, reason="ruff is not installed")
@@ -64,14 +70,13 @@ def test_deprecation_warnings_fail_the_suite():
 
 
 def test_pre_commit_runs_the_ruff_lint_hook():
-	config = (ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
-	lint = config.index("- id: ruff\n")
-	assert "args: [ --fix ]" in config[lint : config.index("- id: ruff-format")]
+	lint = [hook for _, hook in _prek_hooks() if hook["id"] == "ruff"]
+	assert len(lint) == 1
+	assert lint[0].get("args") == ["--fix"]
 
 
 def test_pre_commit_hooks_cover_the_addon_and_the_tests():
-	config = (ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
-	scopes = re.findall(r"^\s*files: (\S+)$", config, re.MULTILINE)
+	scopes = [hook["files"] for _, hook in _prek_hooks() if "files" in hook]
 	assert scopes
 	assert set(scopes) == {"^(addon|tests)/"}
 

@@ -34,7 +34,7 @@ build = [
 	"scons==4.11.1",
 	"Markdown==3.11",
 ]
-# Lint: `uv run prek run --all-files`. Keep ruff at the ruff-pre-commit rev in .pre-commit-config.yaml and
+# Lint: `uv run prek run --all-files`. Keep ruff at the ruff-pre-commit rev in prek.toml and
 # required-version below.
 lint = [
 	"ruff==0.16.3",
@@ -117,14 +117,14 @@ source_paths = [
 mutate_only_covered_lines = true
 # tools/ for tests/test_generate_unicode_scripts.py and tests/test_generate_unspaced_common.py,
 # which load the generators.
-also_copy = ["addon/", ".pre-commit-config.yaml", "buildVars.py", "tools/"]
+also_copy = ["addon/", "prek.toml", "buildVars.py", "tools/"]
 pytest_add_cli_args_test_selection = ["tests/"]
 # The hygiene guards lint and scan the source; on mutmut's rewritten copy they judge the
 # rewrite, not behaviour. tests/mutation_support.py matches the alias-loaded modules.
 pytest_add_cli_args = ["--ignore=tests/test_hygiene_guards.py"]
 
 [tool.ruff]
-# Matches the ruff-pre-commit rev in .pre-commit-config.yaml, the lint group above and NVDA's lint group (ref/nvda/pyproject.toml).
+# Matches the ruff-pre-commit rev in prek.toml, the lint group above and NVDA's lint group (ref/nvda/pyproject.toml).
 # The lint rules are ruff's defaults minus the ignores below, so another ruff version could check other rules.
 required-version = "==0.16.3"
 # The add-on runs on NVDA's Python, not the tooling Python that requires-python in [project]
