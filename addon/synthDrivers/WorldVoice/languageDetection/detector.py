@@ -39,59 +39,40 @@ class LanguageDetector:
 		primary = primary_language(language)
 		return primary in SCRIPT_LANGUAGES.get(script, ()) and primary in self.available_languages
 
-	def _assumed_language(self, script, settings):
-		"""The language assumed for script (Unicode Detection panel) when it is a language of script
-		with an installed voice; otherwise None."""
+	def _candidate_order(self, script, current_language, base_language, settings):
+		"""The current language (A), the base language (B) and the language assumed for script (C) in
+		the order the shared characters mode tries them (spec feat/shared-characters-main §2): A B C, or
+		B C A under "Follow main language" when A is a language detection switched to (another primary
+		language than B's). A missing base or assumed language is left out, so with no base nothing
+		counts as switched."""
+		current = (current_language,)
+		base = () if base_language is None else (base_language,)
 		configured = settings.script_language.get(script)
-		if configured is not None and self._covers(configured, script):
-			return configured
-		return None
-
-	def _assumed_after_switch(self, script, current_language, base_language, settings):
-		"""What a letter of script takes instead of the current language under "Use the language
-		assumed for the script" (spec feat/shared-characters-mode §3), or None.
-
-		Only a current language detection switched to, and that can also read script (step 1 would keep
-		it), gives way: its primary language differs from the base language's. One that cannot read
-		script gives way to nothing here, so the letter goes on to the base language as in "Follow
-		surrounding text language". The letter then takes the language assumed for script when that one
-		has a voice and another primary language than the current one; in the base language's own form
-		when they share a primary language, as the base is preferred elsewhere.
-		"""
-		if settings.shared_characters_mode != SHARED_MAIN or base_language is None:
-			return None
-		if not self._covers(current_language, script):
-			return None
-		current_primary = primary_language(current_language)
-		base_primary = primary_language(base_language)
-		if current_primary == base_primary:
-			return None
-		assumed = self._assumed_language(script, settings)
-		if assumed is None or primary_language(assumed) == current_primary:
-			return None
-		return base_language if primary_language(assumed) == base_primary else assumed
+		assumed = () if configured is None else (configured,)
+		switched = base_language is not None and (
+			primary_language(current_language) != primary_language(base_language)
+		)
+		if settings.shared_characters_mode == SHARED_MAIN and switched:
+			return (*base, *assumed, *current)
+		return (*current, *base, *assumed)
 
 	def find_language_for_script(self, script, current_language, settings=None, base_language=None):
-		"""The language for a letter of script: the current language, the base language, the
-		configured language, then the first installed one; the current language if none has a voice.
+		"""The language for a letter of script: the first language of _candidate_order written in
+		script with an installed voice, then the first installed language of script (D); the current
+		language if none has a voice.
 
-		Under "Use the language assumed for the script", a current language detection switched to that
-		also reads script first gives way to the configured language (_assumed_after_switch)."""
+		A language of the current language's primary language gives the current language itself, so
+		its own form stays and the voice does not change (the assumed "ja" after a switch to "ja_JP")."""
 		candidates = SCRIPT_LANGUAGES.get(script, ())
 		if not candidates:
 			return current_language
 		if settings is None:
 			settings = self._settings.get()
-		assumed_after_switch = self._assumed_after_switch(script, current_language, base_language, settings)
-		if assumed_after_switch is not None:
-			return assumed_after_switch
-		if self._covers(current_language, script):
-			return current_language
-		if base_language is not None and self._covers(base_language, script):
-			return base_language
-		configured = self._assumed_language(script, settings)
-		if configured is not None:
-			return configured
+		for language in self._candidate_order(script, current_language, base_language, settings):
+			if self._covers(language, script):
+				if primary_language(language) == primary_language(current_language):
+					return current_language
+				return language
 		for candidate in candidates:
 			if candidate in self.available_languages:
 				return candidate
@@ -226,11 +207,14 @@ class _SequenceDetection:
 
 	def keeps(self, language, base_language, script):
 		"""Whether a stretch in language, with base_language as its base, keeps its language before a
-		letter of script: language covers the script and, under "Use the language assumed for the
-		script", is not one detection switched to that gives way (spec feat/shared-characters-mode §3)."""
-		return self.detector._covers(language, script) and (
-			self.detector._assumed_after_switch(script, language, base_language, self.settings) is None
-		)
+		letter of script: language covers the script and a letter of script met in that state would
+		stay in it. Under "Follow main language" a language detection switched to keeps it only when the
+		base and the assumed language cannot read script (spec feat/shared-characters-main §2); asking
+		find_language_for_script keeps reading and leading punctuation in one order."""
+		if not self.detector._covers(language, script):
+			return False
+		kept = self.detector.find_language_for_script(script, language, self.settings, base_language)
+		return primary_language(kept) == primary_language(language)
 
 	def stretch_targets(self, character, stretch_states, tmp_lang, cur_lang):
 		"""The target of each stretch of a run that the deciding character ends (spec D2, D10).

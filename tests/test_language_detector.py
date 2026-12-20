@@ -479,33 +479,86 @@ def test_detection_reads_the_number_language_once_per_sequence(env):
 	assert reads == [1]
 
 
-# Shared characters after a switch (spec feat/shared-characters-mode §3): main voice Chinese, Han
-# assumed Chinese; "assumed" sends Han after a detected switch to the assumed language, in the base's
-# own form when they share a primary language.
+# Shared characters after a switch (spec feat/shared-characters-main §2): candidates A the current
+# language, B the main language, C the language assumed for the script, D the first installed one.
+# "follow" tries A B C D; "main" tries B C A D when A is a language detection switched to (another
+# primary language than B's), and A B C D otherwise.
 ZJ = ("zh_TW", "ja_JP")
+ZJK = ("zh_TW", "ja_JP", "ko_KR")
+EZJK = ("en_US", *ZJK)
 SHARED_CASES = [
+	# The user's report: Han assumed Korean, yet the main language reads Han, so it comes first.
 	pytest.param(
 		["我喜歡ドラえもん，他很可愛"],
-		ZJ,
+		ZJK,
+		"zh_TW",
+		"ko",
+		["我喜歡", ("lang", "ja"), "ドラえもん，他很可愛"],
+		["我喜歡", ("lang", "ja"), "ドラえもん，", ("lang", "zh_TW"), "他很可愛"],
+		id="kana-then-han-assumed-ko",
+	),
+	# The main voice's own form, not the assumed "zh".
+	pytest.param(
+		["我喜歡ドラえもん，他很可愛"],
+		ZJK,
 		"zh_TW",
 		"zh",
 		["我喜歡", ("lang", "ja"), "ドラえもん，他很可愛"],
 		["我喜歡", ("lang", "ja"), "ドラえもん，", ("lang", "zh_TW"), "他很可愛"],
-		id="kana-then-han",
+		id="kana-then-han-assumed-zh",
 	),
-	pytest.param(["他很可愛"], ZJ, "zh_TW", "zh", ["他很可愛"], ["他很可愛"], id="han-alone"),
+	# English cannot read Han: the assumed language comes next.
+	pytest.param(
+		["ドラえもん，他很可愛"],
+		EZJK,
+		"en_US",
+		"ko",
+		[("lang", "ja"), "ドラえもん，他很可愛"],
+		[("lang", "ja"), "ドラえもん，", ("lang", "ko"), "他很可愛"],
+		id="english-main-assumed-ko",
+	),
+	# B and C fail: the switched language before the first installed one (Korean).
+	pytest.param(
+		["ドラえもん，他很可愛"],
+		("en_US", "ja_JP", "ko_KR"),
+		"en_US",
+		"zh",
+		[("lang", "ja"), "ドラえもん，他很可愛"],
+		[("lang", "ja"), "ドラえもん，他很可愛"],
+		id="no-zh-voice",
+	),
+	pytest.param(
+		["かな漢字"],
+		ZJK,
+		"ko_KR",
+		"zh",
+		[("lang", "ja"), "かな漢字"],
+		[("lang", "ja"), "かな", ("lang", "ko_KR"), "漢字"],
+		id="korean-main",
+	),
+	# A switched language that cannot read Han hands it to the main language in both modes.
+	pytest.param(
+		["我用iPhone手機"],
+		EZJK,
+		"zh_TW",
+		"ko",
+		["我用", ("lang", "en"), "iPhone", ("lang", "zh_TW"), "手機"],
+		["我用", ("lang", "en"), "iPhone", ("lang", "zh_TW"), "手機"],
+		id="han-after-latin",
+	),
 	pytest.param(
 		[L("ja_JP"), "東京に"],
-		ZJ,
+		ZJK,
 		"zh_TW",
 		"zh",
 		[("lang", "ja_JP"), "東京に"],
 		[("lang", "ja_JP"), "東京に"],
 		id="declared-ja",
 	),
+	pytest.param(["他很可愛"], ZJK, "zh_TW", "ko", ["他很可愛"], ["他很可愛"], id="han-alone"),
 	pytest.param(
 		["東京に行きます"],
-		ZJ,
+		ZJK,
 		"zh_TW",
 		"zh",
 		["東京", ("lang", "ja"), "に行きます"],
@@ -514,52 +567,36 @@ SHARED_CASES = [
 	),
 	pytest.param(
 		["ここは東京です"],
-		ZJ,
+		ZJK,
 		"zh_TW",
 		"zh",
 		[("lang", "ja"), "ここは東京です"],
 		[("lang", "ja"), "ここは", ("lang", "zh_TW"), "東京", ("lang", "ja"), "です"],
 		id="starts-with-kana",
 	),
-	pytest.param(
-		["ドラ他"],
-		("en_US", "ja_JP"),
-		"en_US",
-		"zh",
-		[("lang", "ja"), "ドラ他"],
-		[("lang", "ja"), "ドラ他"],
-		id="no-zh-voice",
-	),
-	pytest.param(
-		["ドラ他"],
-		("en_US", "zh_TW", "ja_JP"),
-		"en_US",
-		"zh",
-		[("lang", "ja"), "ドラ他"],
-		[("lang", "ja"), "ドラ", ("lang", "zh"), "他"],
-		id="english-main",
-	),
+	# Han assumed Japanese, which has no voice here; the main language reads Han.
 	pytest.param(
 		["한국漢字"],
 		("zh_TW", "ko_KR"),
 		"zh_TW",
-		"zh",
+		"ja",
 		[("lang", "ko"), "한국漢字"],
 		[("lang", "ko"), "한국", ("lang", "zh_TW"), "漢字"],
 		id="hangul-then-han",
 	),
+	# The assumed language is the switched one; the main language still comes first.
 	pytest.param(
 		["我ドラ他"],
-		ZJ,
+		ZJK,
 		"zh_TW",
 		"ja",
 		["我", ("lang", "ja"), "ドラ他"],
-		["我", ("lang", "ja"), "ドラ他"],
-		id="assumed-is-current",
+		["我", ("lang", "ja"), "ドラ", ("lang", "zh_TW"), "他"],
+		id="assumed-is-the-switched-language",
 	),
 	pytest.param(
 		["ドラ", L("ja_JP"), "他"],
-		ZJ,
+		ZJK,
 		"zh_TW",
 		"zh",
 		[("lang", "ja"), "ドラ", ("lang", "ja_JP"), "他"],
@@ -568,7 +605,7 @@ SHARED_CASES = [
 	),
 	pytest.param(
 		[L("ja_JP"), "東京", L("zh_TW"), "ドラ他"],
-		ZJ,
+		ZJK,
 		"zh_TW",
 		"zh",
 		[("lang", "ja_JP"), "東京", ("lang", "zh_TW"), ("lang", "ja"), "ドラ他"],
@@ -579,10 +616,10 @@ SHARED_CASES = [
 
 
 @pytest.mark.parametrize("mode", ["follow", "main"])
-@pytest.mark.parametrize(("sequence", "languages", "base", "cjk", "follow", "assumed"), SHARED_CASES)
-def test_shared_characters_by_mode(env, mode, sequence, languages, base, cjk, follow, assumed):
+@pytest.mark.parametrize(("sequence", "languages", "base", "cjk", "follow", "main"), SHARED_CASES)
+def test_shared_characters_by_mode(env, mode, sequence, languages, base, cjk, follow, main):
 	result = detect(env, sequence, languages=languages, base=base, cjk=cjk, shared=mode)
-	assert result == (follow if mode == "follow" else assumed)
+	assert result == (follow if mode == "follow" else main)
 
 
 @pytest.mark.parametrize(
@@ -593,6 +630,7 @@ def test_shared_characters_by_mode(env, mode, sequence, languages, base, cjk, fo
 		("ja", None, "main", "ja"),
 		("ja", "zh_TW", "follow", "ja"),
 		("ja_JP", "ja", "main", "ja_JP"),
+		("en_US", "zh_TW", "main", "zh_TW"),
 	],
 )
 def test_find_language_for_script_gives_way_only_after_a_switch(env, current, base, mode, expected):
@@ -602,10 +640,11 @@ def test_find_language_for_script_gives_way_only_after_a_switch(env, current, ba
 
 
 def test_a_switched_language_assumed_for_the_script_keeps_its_own_form(env):
-	# Han assumed "ja" after a switch to "ja_JP": the current language string stays, as in "follow".
+	# English cannot read Han and Han is assumed "ja", the switched "ja_JP"'s primary language: the
+	# current language string stays, so no voice changes.
 	switching(env)["sharedCharactersMode"] = "main"
 	switching(env)["cjkCharactersLanguage"] = "ja"
-	assert make_detector(env).find_language_for_script("Han", "ja_JP", base_language="zh_TW") == "ja_JP"
+	assert make_detector(env).find_language_for_script("Han", "ja_JP", base_language="en_US") == "ja_JP"
 
 
 @pytest.mark.parametrize(
@@ -617,8 +656,24 @@ def test_spelling_follows_the_shared_characters_mode(env, mode, expected):
 	assert list(make_detector(env).process_for_spelling("ドラ他", "zh_TW")) == expected
 
 
+# The synth language is en_US (the harness's): spelling's main language is its locale.
+@pytest.mark.parametrize(
+	("locale", "mode", "expected"),
+	[
+		("zh_TW", "follow", [("ドラえもん他很可愛", "ja")]),
+		("zh_TW", "main", [("ドラえもん", "ja"), ("他很可愛", "zh_TW")]),
+		("en_US", "follow", [("ドラえもん他很可愛", "ja")]),
+		("en_US", "main", [("ドラえもん", "ja"), ("他很可愛", "ko")]),
+	],
+)
+def test_spelling_follows_the_main_language_order(env, locale, mode, expected):
+	switching(env)["sharedCharactersMode"] = mode
+	switching(env)["cjkCharactersLanguage"] = "ko"
+	assert list(make_detector(env, EZJK).process_for_spelling("ドラえもん他很可愛", locale)) == expected
+
+
 def test_the_mode_is_read_once_per_sequence(env):
-	# Base en_US (the harness default): the first next() reads the settings; switching to assumed
+	# Base en_US (the harness default): the first next() reads the settings; switching to main
 	# afterwards would send 他 to zh, and changes nothing.
 	result = make_detector(env).add_detected_language_commands(["ドラ", BREAK, "他"])
 	first = next(result)
@@ -693,12 +748,12 @@ def test_detection_keeps_these_as_today(env, sequence, languages, base, number_l
 UTTERANCE_END = EndUtteranceCommand()
 
 
-# Under "assumed", a stretch in a language detection switched to gives way like one whose language
-# does not read the script: the item's leading punctuation goes with its first Han character
-# (spec feat/shared-characters-mode §3).
+# Under "main", a stretch in a language detection switched to keeps it only when the main and the
+# assumed languages cannot read the script: otherwise the item's leading punctuation goes with its
+# first Han character (spec feat/shared-characters-main §2).
 @pytest.mark.parametrize("mode", ["follow", "main"])
 @pytest.mark.parametrize(
-	("sequence", "languages", "base", "follow", "assumed"),
+	("sequence", "languages", "base", "follow", "main"),
 	[
 		pytest.param(
 			["ドラえもん", BREAK, "（他很可愛）"],
@@ -767,15 +822,65 @@ UTTERANCE_END = EndUtteranceCommand()
 		),
 	],
 )
-def test_leading_punctuation_by_mode(env, mode, sequence, languages, base, follow, assumed):
+def test_leading_punctuation_by_mode(env, mode, sequence, languages, base, follow, main):
 	result = detect(env, sequence, languages=languages, base=base, cjk="zh", shared=mode)
-	assert result == (follow if mode == "follow" else assumed)
+	assert result == (follow if mode == "follow" else main)
 
 
-# A switched language gives way only when it can also read the next character (spec
-# feat/shared-characters-mode §3, corrected after review I1): one that cannot read it hands the
-# character to the base language in both modes, as today, even when the script's assumed language
-# differs from the base.
+@pytest.mark.parametrize("mode", ["follow", "main"])
+@pytest.mark.parametrize(
+	("sequence", "languages", "base", "cjk", "follow", "main"),
+	[
+		# Spec §5: wholly Chinese with a Chinese main voice, whatever Han is assumed to be.
+		pytest.param(
+			["ドラえもん", BREAK, "（他很可愛）"],
+			ZJK,
+			"zh_TW",
+			"ko",
+			[("lang", "ja"), "ドラえもん", BREAK, "（他很可愛）"],
+			[("lang", "ja"), "ドラえもん", BREAK, ("lang", "zh_TW"), "（他很可愛）"],
+			id="new-item-after-kana-assumed-ko",
+		),
+		# The Japanese stretch's main language (English) and assumed language (Chinese, no voice)
+		# cannot read Han, so it keeps Japanese before the Korean the document marks.
+		pytest.param(
+			["ドラ", UTTERANCE_END, "（", L("ko_KR"), "漢"],
+			("en_US", "ja_JP", "ko_KR"),
+			"en_US",
+			"zh",
+			[("lang", "ja"), "ドラ", UTTERANCE_END, "（", ("lang", "ko_KR"), "漢"],
+			[("lang", "ja"), "ドラ", UTTERANCE_END, "（", ("lang", "ko_KR"), "漢"],
+			id="switched-run-whose-main-and-assumed-fail-keeps-it",
+		),
+		# With a Chinese voice the assumed language reads Han, so the Japanese stretch gives way.
+		pytest.param(
+			["ドラ", UTTERANCE_END, "（", L("ko_KR"), "漢"],
+			EZJK,
+			"en_US",
+			"zh",
+			[("lang", "ja"), "ドラ", UTTERANCE_END, "（", ("lang", "ko_KR"), "漢"],
+			[("lang", "ja"), "ドラ", UTTERANCE_END, ("lang", "ko_KR"), "（", ("lang", "ko_KR"), "漢"],
+			id="switched-run-gives-way-to-the-assumed-language",
+		),
+	],
+)
+def test_leading_punctuation_follows_the_main_language_order(
+	env,
+	mode,
+	sequence,
+	languages,
+	base,
+	cjk,
+	follow,
+	main,
+):
+	result = detect(env, sequence, languages=languages, base=base, cjk=cjk, shared=mode)
+	assert result == (follow if mode == "follow" else main)
+
+
+# A switched language that cannot read the next character hands it to the base language in both
+# modes, as today, even when the script's assumed language differs from the base (spec
+# feat/shared-characters-main §2: B comes first in both orders then).
 @pytest.mark.parametrize("mode", ["follow", "main"])
 @pytest.mark.parametrize(
 	("sequence", "languages", "base", "preferences", "expected"),
