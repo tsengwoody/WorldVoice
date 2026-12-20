@@ -12,7 +12,7 @@ from typing import Final
 
 # While names imported below are available by default in every SConscript
 # Linters aren't aware about them.
-# To avoid PyRight `reportUndefinedVariable` errors about them they are imported explicitly.
+# To avoid undefined name errors about them, they are imported explicitly.
 # When using other  Scons functions please add them to the line below.
 from SCons.Script import EnsurePythonVersion, Variables, BoolVariable, Environment, Copy
 
@@ -61,6 +61,7 @@ env.Append(
 	addon_info=buildVars.addon_info,
 	brailleTables=buildVars.brailleTables,
 	symbolDictionaries=buildVars.symbolDictionaries,
+	speechDictionaries=buildVars.speechDictionaries,
 )
 
 if env["dev"]:
