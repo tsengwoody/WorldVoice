@@ -209,8 +209,9 @@ class _SequenceDetection:
 		"""Whether a stretch in language, with base_language as its base, keeps its language before a
 		letter of script: language covers the script and a letter of script met in that state would
 		stay in it. Under "Follow main language" a language detection switched to keeps it only when the
-		base and the assumed language cannot read script (spec feat/shared-characters-main §2); asking
-		find_language_for_script keeps reading and leading punctuation in one order."""
+		base language cannot read script and the assumed language cannot either or is of language's own
+		primary language (spec feat/shared-characters-main §2); asking find_language_for_script keeps
+		reading and leading punctuation in one order."""
 		if not self.detector._covers(language, script):
 			return False
 		kept = self.detector.find_language_for_script(script, language, self.settings, base_language)
