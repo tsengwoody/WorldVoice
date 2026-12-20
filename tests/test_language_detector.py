@@ -517,7 +517,7 @@ SHARED_CASES = [
 		[("lang", "ja"), "ドラえもん，", ("lang", "ko"), "他很可愛"],
 		id="english-main-assumed-ko",
 	),
-	# B and C fail: the switched language before the first installed one (Korean).
+	# B and C fail: the switched language stays; the first installed one is Japanese here, as A.
 	pytest.param(
 		["ドラえもん，他很可愛"],
 		("en_US", "ja_JP", "ko_KR"),
@@ -526,6 +526,17 @@ SHARED_CASES = [
 		[("lang", "ja"), "ドラえもん，他很可愛"],
 		[("lang", "ja"), "ドラえもん，他很可愛"],
 		id="no-zh-voice",
+	),
+	# B and C fail and the first installed one (Japanese) differs from A: the switched Korean comes
+	# before it.
+	pytest.param(
+		["한국漢字"],
+		("en_US", "ja_JP", "ko_KR"),
+		"en_US",
+		"zh",
+		[("lang", "ko"), "한국漢字"],
+		[("lang", "ko"), "한국漢字"],
+		id="no-zh-voice-after-hangul",
 	),
 	pytest.param(
 		["かな漢字"],
