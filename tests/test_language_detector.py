@@ -1827,7 +1827,7 @@ def inserted_languages(items, result):
 @example(scenario=plain_scenario(HI_NE, "en_US"), items=['"', L("hi_IN"), "नेपाल"], number_language="default")
 @pytest.mark.parametrize("mode", ["follow", "main"])
 def test_property_never_more_language_changes_than_today(env, mode, scenario, items, number_language):
-	# master_detection reads the same settings, so under "assumed" the oracle is the per-character
+	# master_detection reads the same settings, so under "main" the oracle is the per-character
 	# rule of that mode.
 	switching(env)["sharedCharactersMode"] = mode
 	items = materialize(env, items)

@@ -97,7 +97,8 @@ def test_unknown_shared_characters_mode_is_rejected_before_any_write(env, mode):
 	assert env.section.writes == []
 
 
-# A value a newer WorldVoice or a hand edit stored reads as today's rule (spec §5).
+# A value a newer WorldVoice or a hand edit stored, or a tester's "assumed" (spec
+# feat/shared-characters-main §3), reads as today's rule (spec §5).
 @pytest.mark.parametrize("stored", ["nearest", "", "Assumed", "assumed", "Main"])
 def test_an_unknown_stored_mode_reads_as_follow(env, stored):
 	env.section["sharedCharactersMode"] = stored
