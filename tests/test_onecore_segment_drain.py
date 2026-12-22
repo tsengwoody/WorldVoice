@@ -5,7 +5,7 @@ import io
 import sys
 import wave
 import weakref
-from threading import Event, current_thread, get_ident
+from threading import Event, current_thread
 
 import pytest
 from onecore_drain_harness import (
@@ -23,7 +23,6 @@ from onecore_drain_harness import (
 )
 from runtime_harness import (
 	accepted_operations,
-	delivery_thread,
 	lifecycle_terminated,
 	live_operations,
 	segment_host,
@@ -624,40 +623,6 @@ def test_drain_stop_failure_after_sync_failure_latches(env):
 	assert len(env.native.calls) == 1
 
 
-def test_onecore_rejected_segment_uses_async_lifecycle_delivery(env):
-	speak(env)
-	env.native.wait_calls(1)
-	original_stop = env.player.stop
-	env.player.stop = lambda: (_ for _ in ()).throw(OSError("stop failed"))
-	try:
-		with pytest.raises(OSError):
-			env.driver.cancel()
-	finally:
-		env.player.stop = original_stop
-	eventually(lambda: segment_host(env.driver).control_error is not None)
-	caller = get_ident()
-	received, events, threads = Event(), [], []
-	token = env.scheduler.CancellationToken()
-	context = env.rt.models.PlaybackContext(object(), 19)
-
-	def sink(event):
-		events.append(event)
-		threads.append(get_ident())
-		received.set()
-
-	env.driver.speak_segment(("rejected",), token, context=context, on_event=sink)
-	assert received.wait(WAIT_TIMEOUT)
-	# Give a duplicate failure time to arrive before counting.
-	quiet_period()
-	assert len(events) == 1
-	assert events[0].kind is env.rt.models.EventKind.SEGMENT_FAILED
-	assert events[0].source_id is context.source_id
-	assert events[0].segment_id == 19
-	assert threads == [delivery_thread(segment_lifecycle(segment_host(env.driver))).ident]
-	assert threads[0] != caller
-	assert len(env.native.calls) == 1
-
-
 def test_onecore_acceptance_is_atomic_with_terminate(env):
 	entered, release_accept = Event(), Event()
 	original_accept = env.driver._segmentHost._lifecycle.accept
@@ -842,22 +807,6 @@ def test_empty_index_and_break_segments_drain_at_known_end(env, commands, frames
 	assert env.player.idles == 1
 
 
-def test_segment_drain_does_not_wait_for_resume(env):
-	# A pause after the audio played out is the scheduler's to hold (phase 54).
-	_, _, events = speak(env)
-	env.native.wait_calls(1)
-	env.driver.pause(True)
-	env.player.sync_release.set()
-	try:
-		call = in_thread(lambda: env.native.respond(frames=8, markers=""))
-		finish(call)
-		wait_events(events)
-		assert [event.kind for event in events] == [env.rt.models.EventKind.SEGMENT_DRAINED]
-		assert env.driver._segmentPaused
-	finally:
-		env.driver.pause(False)
-
-
 def test_pause_before_first_wav_also_pauses_new_player(env):
 	env.driver._player = None
 	speak(env)
@@ -968,7 +917,6 @@ def test_drain_reports_while_a_resume_is_in_flight(env):
 	_, _, events = speak(env)
 	env.native.wait_calls(1)
 	env.driver.pause(True)
-	env.player.sync_release.set()
 	call = in_thread(lambda: env.native.respond(frames=0, markers=""))
 	assert env.player.sync_entered.wait(WAIT_TIMEOUT)
 	resumed = Event()
@@ -985,10 +933,14 @@ def test_drain_reports_while_a_resume_is_in_flight(env):
 	resume = in_thread(lambda: env.driver.pause(False))
 	try:
 		assert resumed.wait(WAIT_TIMEOUT)
+		# The audio plays out only now: a pause after that is the scheduler's to hold.
+		env.player.sync_release.set()
 		finish(call)
 		wait_events(events)
 		assert [event.kind for event in events] == [env.rt.models.EventKind.SEGMENT_DRAINED]
+		assert env.driver._segmentPaused
 	finally:
+		env.player.sync_release.set()
 		release.set()
 	finish(resume)
 

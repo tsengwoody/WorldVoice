@@ -194,6 +194,7 @@ def test_segment_after_player_stop_failure_fails(engine):
 	# Cancel reports the failed stop to its caller, and the failure stays latched.
 	with pytest.raises(OSError, match="^player stop failed$"):
 		engine.core.cancel()
+	native_calls = engine.native_call_count()
 	context = engine.PlaybackContext(object(), 25)
 	events = Events(engine)
 	caller, errors = _start_speak(engine, engine.new_token(), context, events)
@@ -203,9 +204,13 @@ def test_segment_after_player_stop_failure_fails(engine):
 
 	assert not caller.is_alive() and errors == []
 	assert event.kind is engine.EventKind.SEGMENT_FAILED
+	assert event.source_id is context.source_id
 	assert event.segment_id == 25
+	assert events.on_delivery_thread == [True]
+	assert events.threads[0] != caller.ident
 	# Failed because of the latched stop failure, not for another reason.
 	assert str(event.error) == "player stop failed"
+	assert engine.native_call_count() == native_calls
 
 
 @pytest.mark.parametrize("engine", _engines(), indirect=True)

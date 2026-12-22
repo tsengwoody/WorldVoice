@@ -1284,21 +1284,6 @@ def test_zero_audio_segments_still_wait_for_real_idle(env, monkeypatch, kind):
 		assert calls == []
 
 
-def test_segment_drain_does_not_wait_for_resume(env, monkeypatch):
-	# A pause after the real idle returned is the scheduler's to hold (phase 54).
-	env.core.pause(True)
-	entered = Event()
-	real_player(env.core).idle = entered.set
-	monkeypatch.setattr(env.native, "processText2Speech", lambda *args: None)
-	_, _, call = speak(env)
-	try:
-		assert entered.wait(WAIT_TIMEOUT)
-		finish(call)
-		assert len(env.events) == 1
-	finally:
-		env.core.pause(False)
-
-
 @pytest.mark.parametrize("status", [0x80000807, 0xFFFFFFFF])
 def test_raw_status_survives_installed_ctypes_errcheck(env, monkeypatch, status):
 	native_function = env.native.veDll.ve_ttsProcessText2Speech
@@ -1571,7 +1556,8 @@ def test_pause_requested_during_cancel_waits_for_player_stop(env):
 
 
 def test_segment_drain_does_not_wait_for_an_inflight_resume(env, monkeypatch):
-	idle_entered, resume_entered, resume_release = Event(), Event(), Event()
+	# A pause after the real idle returned is the scheduler's to hold.
+	idle_entered, idle_release, resume_entered, resume_release = Event(), Event(), Event(), Event()
 	player = real_player(env.core)
 	pause_player = player.pause
 	env.core.pause(True)
@@ -1582,8 +1568,11 @@ def test_segment_drain_does_not_wait_for_an_inflight_resume(env, monkeypatch):
 			assert resume_release.wait(HOLD_TIMEOUT)
 		pause_player(switch)
 
-	player.pause = pause
-	player.idle = idle_entered.set
+	def idle():
+		idle_entered.set()
+		assert idle_release.wait(HOLD_TIMEOUT)
+
+	player.pause, player.idle = pause, idle
 	monkeypatch.setattr(env.native, "processText2Speech", lambda instance, text: end_process(env, instance))
 	_, _, speech = speak(env)
 	resuming = None
@@ -1591,9 +1580,11 @@ def test_segment_drain_does_not_wait_for_an_inflight_resume(env, monkeypatch):
 		assert idle_entered.wait(WAIT_TIMEOUT)
 		resuming = run_thread(lambda: env.core.pause(False))
 		assert resume_entered.wait(WAIT_TIMEOUT)
+		idle_release.set()
 		finish(speech)
 		assert [event.kind for event in env.events] == [env.rt.models.EventKind.SEGMENT_DRAINED]
 	finally:
+		idle_release.set()
 		resume_release.set()
 		if resuming is not None:
 			resuming[0].join(1)
