@@ -319,6 +319,18 @@ def test_cancel_leaves_an_open_speech_role_panel_its_pending_edits(word_speaks_w
 	panel.close()
 
 
+@pytest.mark.parametrize("consistent", [False, True])
+def test_ok_in_the_speech_role_panel_with_nothing_changed_writes_nothing(
+	word_speaks_with_nvdas_rate,
+	consistent,
+):
+	env = word_speaks_with_nvdas_rate(consistent)
+	panel = env.role_panel()
+	panel.apply()
+	panel.close()
+	assert (voices_section(env.word), env.conf.dirty) == ({}, set())
+
+
 def test_a_variant_chosen_in_the_speech_role_panel_survives_a_profile_switch(start):
 	base = configuration({"VE:a": {"variant": "old"}}, voice="VE:a", variant="old")
 	env = start(base, word={})
@@ -345,12 +357,15 @@ def test_a_main_voice_chosen_in_the_speech_role_panel_keeps_its_own_variant(star
 	assert (env.synth.voice, env.synth.variant) == ("VE:b", own)
 
 
-def test_a_change_after_a_switch_stores_only_that_parameter(start):
+@pytest.mark.parametrize("consistent", [False, True])
+def test_a_change_after_a_switch_stores_only_that_parameter(start, consistent):
 	word = configuration(voice="VE:b", rate="70")
-	env = start(configuration({"VE:b": {"volume": "90"}}, voice="VE:a"), word=word)
+	base = configuration({"VE:b": {"volume": "90"}}, consistent=consistent, voice="VE:a")
+	env = start(base, word=word)
 	env.switch("word")
 	env.ring("pitch", 61)
-	assert voices_section(word) == {"VE:b": {"pitch": 61}}
+	followers = {"VE:a": {"pitch": 61}} if consistent else {}
+	assert voices_section(word) == {"VE:b": {"pitch": 61}, **followers}
 	assert voices_section(env.base) == {"VE:b": {"volume": "90"}}
 
 

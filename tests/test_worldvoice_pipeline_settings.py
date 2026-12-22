@@ -1,11 +1,12 @@
 """The WorldVoice synth exposes pipeline settings stored only in the pipeline config."""
 
+import contextlib
 import sys
 import types
 
 import pytest
 from nvda_stubs import RefusingSection, worldvoice_conf
-from pipeline_harness import load_synth
+from pipeline_harness import Base, load_synth
 from worldvoice_harness import number_language_choice_class
 
 
@@ -138,7 +139,8 @@ def test_an_old_or_unknown_number_mode_is_stored_and_read_as_value(monkeypatch, 
 	assert synth.nummod == "value"
 
 
-def test_load_settings_reapplies_waitfactor_without_writing_pipeline(monkeypatch):
+@pytest.mark.parametrize("aborted", [False, True])
+def test_load_settings_reapplies_waitfactor_without_writing_pipeline(monkeypatch, aborted):
 	class Section(dict):
 		def __setitem__(self, key, value):
 			raise AssertionError(f"loadSettings wrote {key}")
@@ -165,7 +167,14 @@ def test_load_settings_reapplies_waitfactor_without_writing_pipeline(monkeypatch
 			writes.append(value)
 
 	synth._voiceManager = Manager()
-	synth.loadSettings(onlyChanged=True)
+	if aborted:
+
+		def abort(self, onlyChanged=False):
+			raise KeyError("inflection")
+
+		monkeypatch.setattr(Base, "loadSettings", abort, raising=False)
+	with pytest.raises(KeyError) if aborted else contextlib.nullcontext():
+		synth.loadSettings(onlyChanged=True)
 	# Re-applied even though the value did not change: after the voices reload, and before their
 	# values count as loaded, so a panel's Cancel goes back to this wait factor.
 	assert writes == [0]
