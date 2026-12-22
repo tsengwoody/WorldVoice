@@ -1007,6 +1007,20 @@ def test_a_failing_segment_conversion_fails_the_segment_and_leaks_nothing(env, m
 	assert events.wait_one().kind is env.rt.models.EventKind.SEGMENT_DRAINED
 
 
+def test_speech_the_inner_queue_refuses_leaks_nothing(env, monkeypatch):
+	def refuse(task):
+		raise OSError("queue refused")
+
+	monkeypatch.setattr(env.driver._inner.ttsQueue, "put", refuse)
+	with pytest.raises(OSError, match="queue refused"):
+		env.driver.speak(("bad",))
+	assert tracked_segments(env.driver) == {}
+	monkeypatch.undo()
+	env.native.scripts.append({"auto_return": True})
+	_, _, events = speak(env)
+	assert events.wait_one().kind is env.rt.models.EventKind.SEGMENT_DRAINED
+
+
 def test_a_failing_ordinary_conversion_raises_and_leaks_nothing(env, monkeypatch):
 	monkeypatch.setattr(env.inner.SsmlConverter, "convertToXml", failing_conversion)
 	with pytest.raises(ValueError, match="conversion failed"):

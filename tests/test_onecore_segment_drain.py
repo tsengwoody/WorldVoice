@@ -1040,10 +1040,11 @@ def test_late_pause_retires_before_cancel_handoff_or_native_close(env, mode, ter
 		if terminate:
 			assert not env.native.terminated
 		else:
+			before = len(env.native.calls)
 			_, _, successor_events = speak(env, segment=18)
 			if mode != "legacy":
 				env.native.respond(failure=True)
-			assert len(env.native.calls) == (2 if mode == "legacy_after_segment" else 1)
+			stays_false(env.native.condition, lambda: len(env.native.calls) > before)
 	finally:
 		release_pause.set()
 		finish(pause)
@@ -1059,6 +1060,24 @@ def test_late_pause_retires_before_cancel_handoff_or_native_close(env, mode, ter
 		assert [event.kind for event in successor_events] == [env.rt.models.EventKind.SEGMENT_DRAINED]
 	else:
 		assert env.native.terminated
+
+
+def test_speech_after_a_cancelled_pause_is_not_paused_again(env):
+	speak(env)
+	env.native.wait_calls(1)
+	env.driver.pause(True)
+	env.driver.cancel()
+	env.native.respond(markers="")
+	# WavePlayer.stop() clears the player's own pause; only the driver's flag can bring it back.
+	pauses = []
+	env.player.pause = pauses.append
+	_, _, events = speak(env, segment=18)
+	env.native.wait_calls(2)
+	env.player.sync_release.set()
+	env.native.respond(markers="")
+	wait_events(events)
+	assert [event.kind for event in events] == [env.rt.models.EventKind.SEGMENT_DRAINED]
+	assert pauses == []
 
 
 @pytest.mark.parametrize("mode", ["segment", "legacy", "legacy_after_segment"])

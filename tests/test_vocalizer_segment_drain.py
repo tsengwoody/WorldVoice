@@ -1,12 +1,12 @@
 import ctypes
 import sys
 from io import BytesIO
-from threading import Event, Thread, current_thread
+from threading import Condition, Event, Thread, current_thread
 from types import SimpleNamespace
 
 import pytest
 from runtime_harness import live_operations, pending_records, segment_host, segment_lifecycle
-from waiting import HOLD_TIMEOUT, WAIT_TIMEOUT, eventually, stays_unset
+from waiting import HOLD_TIMEOUT, WAIT_TIMEOUT, eventually, stays_false, stays_unset
 from worldvoice_cancel_wrapper_harness import (
 	Token,
 	background_idle,
@@ -1215,6 +1215,40 @@ def test_callback_lease_holds_bookmark_handler_before_next_call(env, monkeypatch
 	finish(first)
 	finish(second)
 	assert [event.segment_id for event in env.events] == [18]
+
+
+def test_the_next_native_call_waits_for_a_running_callback(env, monkeypatch):
+	entered, release, called = Event(), Event(), Condition()
+
+	def index(**kwargs):
+		entered.set()
+		assert release.wait(HOLD_TIMEOUT)
+
+	monkeypatch.setattr(env.original_driver.synthIndexReached, "notify", index)
+	calls, callbacks = [], []
+
+	def native(instance, text):
+		with called:
+			calls.append(text)
+			called.notify_all()
+		if len(calls) == 1:
+			callbacks.append(run_thread(lambda: emit(env, instance, index=7)))
+			assert entered.wait(WAIT_TIMEOUT)
+		else:
+			emit(env, instance)
+
+	sequence = switching(env, monkeypatch, ["a", "b"])
+	monkeypatch.setattr(env.native, "processText2Speech", native)
+	_, _, speech = speak(env, sequence)
+	try:
+		assert entered.wait(WAIT_TIMEOUT)
+		stays_false(called, lambda: len(calls) > 1)
+	finally:
+		release.set()
+	finish(callbacks[0])
+	finish(speech)
+	assert calls == ["a", "b"]
+	assert [event.kind for event in env.events] == [env.rt.models.EventKind.SEGMENT_DRAINED]
 
 
 @pytest.mark.parametrize("kind", ["empty", "index", "blank"])

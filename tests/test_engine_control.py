@@ -72,9 +72,7 @@ def test_control_fault_latches_once_and_abandons_outside_the_lock(control):
 
 		def abandon(self, record):
 			# abandon waits for consumers that may need the engine lock.
-			acquired = condition.acquire(timeout=WAIT_TIMEOUT)
-			assert acquired, "abandon ran while the engine lock was held by another thread"
-			condition.release()
+			assert not condition._is_owned(), "abandon ran under the engine lock"
 			abandoned.append(record)
 
 	records = [object(), object()]
