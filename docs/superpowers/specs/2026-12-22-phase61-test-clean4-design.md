@@ -112,15 +112,15 @@ The inner drivers and the generated Unicode data are not touched.
 
 ## 9. Corrections
 
-**Counts.** G is 32. Base 3932, step 1 3964, step 2 3856, step 3 2991, step 4 2992. Step 2 is 21 below section 7: merging `test_number_stage_worked_examples` away also takes its 21 rows of the removal list. Step 4 is one above it: the RHVoice test below.
+**Counts.** G is 32. Base 3932, step 1 3964, step 2 3856, step 3 2991, step 4 2992, after the review fixes 2993. Step 2 is 21 below section 7: merging `test_number_stage_worked_examples` away also takes its 21 rows of the removal list. Step 4 is one above it: the RHVoice test below.
 
 **Removals kept.** None. All 837 removals, 88 merges and 49 decisions were carried out.
 
 **Coverage.** Against `d5a1564`, the lost arcs outside deleted code are the ones section 1.3 of the audit lists: `pipeline/punctuation.py` 213 to 218, `bridge/commands.py` 48, the Sonic exits of VE and Cerence and the empty `ui/__init__.py`. Three more arcs of `synthDrivers/WorldVoice/__init__.py` only join the `def` lines of methods a harness no longer loads; the methods still run.
 
-**One test more than planned.** `RHVoice`'s `cancel` drops the records that are still queued. After the removals only thread timing reached that loop, and the removed tests had checked nothing in it. `test_cancel_drops_queued_speech_and_leaks_nothing` reaches it every time and fails when a queued record stays behind.
+**One test more than planned.** `RHVoice`'s `cancel` drops the records that are still queued. After the removals only thread timing reached that loop, and the removed tests had checked nothing in it. `test_cancel_drops_queued_speech_and_leaks_nothing` reaches it every time. `cancel` does two things to each queued record: it forgets it and it abandons it. The test as first written queued ordinary speech only and failed only when the forgetting was missing; since the review (M2) it queues a segment too, and fails when either half is missing.
 
-**Faults.** 37 faults in scratch copies. In 31 of them a removed test failed on the old code, and a remaining test fails now. For A9 (VE ignores an error result), and for a stop gate that forgets nested stops, neither the old nor the remaining tests fail; four others are caught now, though the old tests picked for them did not fail.
+**Faults.** 37 faults in scratch copies. In 31 of them a removed test failed on the old code, and a remaining test fails now. Two others failed no test, old or remaining. A stop gate that opens at the first of several stops is now caught by `test_the_gate_stays_closed_until_every_stop_ends` (review M1). VE's own check of the native result only backs up the installed error check, which raises first, so taking it out changes nothing; four others are caught now, though the old tests picked for them did not fail.
 
 **Rulings.**
 
