@@ -180,6 +180,12 @@ def test_a_space_in_the_list_pauses_at_every_such_space(monkeypatch, characters,
 		(False, ["Hi. ", "there"], ["Hi", ".", " ", ("PunctuationBreakCommand", 0), "there"]),
 		# Rule 4: an existing break suppresses the boundary pause but not boundary removal.
 		(True, ["Hello.", "existing", "World"], ["Hello", ("BreakCommand", 30), "World"]),
+		# Rule 4: a line break after the last mark does not hide a boundary point either.
+		(False, ["Hi.\n", "there"], ["Hi", ".", "\n", ("PunctuationBreakCommand", 0), "there"]),
+		# Rule 1: the digit after the marks counts, whatever stands before them, in any script.
+		(False, ["a ,5"], ["a ,5"]),
+		(False, ["a ,,5"], ["a ,,5"]),
+		(False, ["３.５"], ["３.５"]),
 	],
 )
 def test_zero_wait_keeps_the_pause_point_rules(monkeypatch, remove, sequence, expected):
@@ -190,6 +196,12 @@ def test_zero_wait_keeps_the_pause_point_rules(monkeypatch, remove, sequence, ex
 	sequence = [BreakCommand(30) if item == "existing" else item for item in sequence]
 
 	assert shape(run_punctuation_filters(module, sequence)) == expected
+
+
+def test_a_command_between_the_mark_and_the_next_text_takes_the_boundary_pause_away(monkeypatch):
+	module, _BreakCommand = load_pipeline_module(monkeypatch, punctuation_settings(250))
+	marker = Marker()
+	assert run_punctuation_filters(module, ["Total.", marker, "Next"]) == ["Total", ".", marker, "Next"]
 
 
 @pytest.mark.parametrize(

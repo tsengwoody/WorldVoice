@@ -196,6 +196,7 @@ def test_number_wait_breaks_only_between_whole_numbers(env, sequence, expected):
 		("10²", ["10"]),
 		("①", []),
 		("12.", ["12"]),
+		("1'000_2", ["1'000_2"]),
 	],
 )
 def test_number_re_finds_whole_numbers(env, text, matches):
@@ -366,6 +367,8 @@ NUMBER_MODES = {
 	("value", 0, 0): {
 		"12.5": ["12.5"],
 		"v1.2": ["v1.2"],
+		# Only a dot is set apart from the number before it.
+		"12, Next": ["12, Next"],
 	},
 	# Digit mode: every digit and every symbol, joined with spaces in one item (decided by the user,
 	# 2026-11-01).

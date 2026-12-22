@@ -10,7 +10,7 @@ from itertools import pairwise
 from types import SimpleNamespace
 
 import pytest
-from hypothesis import HealthCheck, given, settings, strategies as st
+from hypothesis import HealthCheck, example, given, settings, strategies as st
 from pipeline_harness import (
 	load_pipeline_module,
 	load_settings_module,
@@ -534,11 +534,20 @@ def without_valid_thousands_separators(text):
 	return re.sub(r"[\d,]+", replace, text)
 
 
+# Text that often holds a valid thousands run: random characters hardly ever make one.
+THOUSANDS_TEXT = st.lists(
+	st.sampled_from(["1", "12", "345", "678", "4567", "٣٤٥", ",", ",", ",", ".", "-", " ", "a", "共"]),
+	max_size=10,
+).map("".join)
+
+
 @SHARED_ENV
 @given(
-	text=st.text(alphabet="0123456789١٢٣,.a -", max_size=20),
+	text=st.one_of(st.text(alphabet="0123456789١٢٣,.a -", max_size=20), THOUSANDS_TEXT),
 	mode=st.sampled_from(["none", "value", "number"]),
 )
+@example(text="There are 1,234 people", mode="value")
+@example(text="共12,345元", mode="value")
 def test_property_thousands_removal_equals_the_whole_run_oracle(env, text, mode):
 	# Every mode but off strips; off leaves the text as it is.
 	stage_settings = punctuation_settings(0)

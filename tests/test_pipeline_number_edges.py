@@ -348,7 +348,7 @@ ROWS = [
 		["3", ("B", 30), "下"],
 		id="45",
 	),
-	pytest.param(["12,345元"], {"mode": "value", "size": 0}, None, ["12345元"], id="46"),
+	pytest.param(["共12,345元"], {"mode": "value", "size": 0}, None, ["共12345元"], id="46"),
 	# Review M1: whole numbers that an edge break leaves at the end and start of two items get the
 	# number pause between them, as ["1", "2"] does.
 	pytest.param(["第1", "2章"], {}, ["第", E, "1", E, "2", E, "章"], "same", id="m1-items"),
@@ -438,6 +438,7 @@ INDEPENDENT_ROWS = [
 	pytest.param(["10 20"], {"size": 3, "wait": 0}, ["1 0 2 0"], "same", id="i25"),
 	pytest.param(["Total. 12"], {"size": 0, "chars": "."}, None, ["Total", ".", PB, "1 2"], id="i26"),
 	pytest.param(["1", M, "2"], {"size": 0}, ["1", E, M, "2"], "same", id="i29"),
+	pytest.param(["10", " 20"], {"size": 0}, None, ["1 0", E, "2 0"], id="blank-before-the-next-number"),
 ]
 ROWS += INDEPENDENT_ROWS
 STAGE_ROWS = [row for row in ROWS if row.values[2] is not None and row.id not in ITEM_WAIT_IDS]

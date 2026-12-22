@@ -40,6 +40,10 @@ def arabic():
 		("aaaaaa", "aaaaaa"),
 		# Presentation forms count as Arabic letters.
 		("ﻉ" * 4, "ﻉ" * 3 + " ﻉ"),
+		# So do Arabic Supplement, Arabic Extended-A and Presentation Forms-A.
+		("\u0750" * 4, "\u0750" * 3 + " \u0750"),
+		("\u08a0" * 4, "\u08a0" * 3 + " \u08a0"),
+		("\ufb50" * 4, "\ufb50" * 3 + " \ufb50"),
 	],
 )
 def test_runs_longer_than_three_identical_arabic_letters_are_broken(arabic, text, expected):
@@ -236,6 +240,9 @@ def test_cut_before_marks_stops_at_its_start(chunker):
 	("text", "attached"),
 	[
 		("a\u0301", True),
+		# Devanagari AA is a spacing mark, and Thai I a mark of combining class 0.
+		("\u0915\u093e", True),
+		("\u0e01\u0e34", True),
 		("a\u0e33", True),
 		("a\u0eb3", True),
 		("a\U0001f3fb", True),
