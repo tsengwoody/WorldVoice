@@ -843,7 +843,10 @@ def test_cancel_drops_queued_speech_and_leaks_nothing(env):
 	call = env.native.wait_call()
 	assert call.done.wait(WAIT_TIMEOUT)
 	env.driver.speak(("queued",))
-	assert len(tracked_segments(env.driver)) == 2
+	# A segment runs on the host's own thread, which waits for its record: if cancel only forgot the
+	# record, that thread would wait for ever and no later segment would speak.
+	_, _, queued = speak(env)
+	eventually(lambda: len(tracked_segments(env.driver)) == 3)
 	stopper = Thread(target=env.driver.cancel)
 	stopper.start()
 	assert env.players[0].stop_entered.wait(WAIT_TIMEOUT)
@@ -852,8 +855,9 @@ def test_cancel_drops_queued_speech_and_leaks_nothing(env):
 	assert not stopper.is_alive()
 	eventually(lambda: tracked_segments(env.driver) == {})
 	env.native.scripts.append({"auto_return": True})
-	_, _, events = speak(env)
+	_, _, events = speak(env, segment=2)
 	assert events.wait_one().kind is env.rt.models.EventKind.SEGMENT_DRAINED
+	assert queued == []
 	assert len(env.native.calls) == 2, "Cancelled queued speech entered native"
 
 
