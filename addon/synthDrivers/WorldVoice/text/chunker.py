@@ -1,6 +1,7 @@
 """The segment cut rule the speech pipeline uses (pipeline/segments.py): where a long run of text is
 cut, never between a letter and what is attached to it. NVDA-free."""
 
+import re
 import unicodedata
 from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
@@ -8,6 +9,11 @@ from collections.abc import Sequence
 _ZWJ = "\u200d"
 # Spacing vowels written after their consonant whose category is Lo, not M: Thai and Lao AM.
 _SPACING_VOWELS = frozenset("\u0e33\u0eb3")
+# A word character, a sign and a digit: the sign is a hyphen, as in "COVID-19", "中-1" or "2026-12", not
+# the number's own. _split_numbers_for_language (pipeline/numberStages.py) reads it the same way, but
+# takes a sign at the start of a string as the number's own; tests/test_pipeline_segment_pause.py checks
+# that the two agree.
+_HYPHEN_RE = re.compile(r"\w[+-]\d")
 
 
 def _attached(token, index):
@@ -53,6 +59,12 @@ def _end_of_marks(token, start):
 	return end
 
 
+def _cut_after_hyphen(token, cut):
+	"""Move a cut right before a hyphen (_HYPHEN_RE) one place later, so the number after it is not
+	read as negative. Moving it back instead would split the word."""
+	return cut + 1 if _HYPHEN_RE.match(token, cut - 1) else cut
+
+
 def segment_cuts(texts: Sequence[str], max_length: int) -> list[tuple[int, int]]:
 	"""Where to cut the text items of one run: (item index, offset), the piece ending after
 	texts[index][:offset], with 0 < offset <= len(texts[index]); in order.
@@ -61,7 +73,9 @@ def segment_cuts(texts: Sequence[str], max_length: int) -> list[tuple[int, int]]
 	whitespace run or at the last item boundary whose spoken text before it fits in *max_length*
 	characters; with none, at *max_length*, moved back so no attached character (_attached) loses
 	the one it belongs to. No cut lands inside a whitespace run (_inseparable). A single letter whose
-	marks pass the limit stays whole. Every cut has non-blank text before and after it, so no piece
+	marks pass the limit stays whole. A cut made at *max_length* that would land between a word and its
+	hyphen (_HYPHEN_RE) goes after the hyphen, so that piece may be one character longer; a cut at an
+	item boundary stays there. Every cut has non-blank text before and after it, so no piece
 	is only whitespace and no cut lands before trailing whitespace: the rest is not cut once its
 	non-blank text fits in *max_length*. Concatenating the pieces gives back the joined text.
 	*max_length* 0 or less: no cut (spec feat/segment-pause §4.1; decided by the user, 2026-11-03,
@@ -107,6 +121,8 @@ def segment_cuts(texts: Sequence[str], max_length: int) -> list[tuple[int, int]]
 			cut = _cut_before_marks(text, limit, piece_start)
 			if cut == piece_start:
 				cut = _end_of_marks(text, piece_start)
+			if cut not in boundaries:
+				cut = _cut_after_hyphen(text, cut)
 			if cut > last:
 				break
 		if cut <= piece_start:

@@ -184,6 +184,22 @@ def test_a_blank_item_is_never_split(env):
 	assert shape(stage(env, ["one two", "  ", "three"], 8)) == ["one two", "  ", SB, "three"]
 
 
+def test_a_cut_moves_exactly_where_it_would_make_a_number_signed(env):
+	# The number stages (_split_numbers_for_language) take a sign at the start of a string as the
+	# number's own; a cut moves when, without the cut, they do not.
+	def agrees(before, sign, after):
+		text = f"{before}{sign}{after}"
+		signed = ("number", sign + after)
+		split = env.module._split_numbers_for_language
+		moved = env.chunker._cut_after_hyphen(text, 1) == 2
+		return moved == (signed in split(sign + after) and signed not in split(text))
+
+	characters = [chr(code) for code in range(0x10000) if not 0xD800 <= code < 0xE000]
+	assert [c for c in characters if not agrees(c, "-", "1")] == []
+	assert [c for c in characters if not agrees("a", "-", c)] == []
+	assert [c for c in characters if not agrees("a", c, "1")] == []
+
+
 # Properties (spec §9.3, P1-P6). Text from the pieces the cut rule's hand-written tests pin; commands
 # that restart the count and commands that do not.
 

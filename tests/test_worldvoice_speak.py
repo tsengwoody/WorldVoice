@@ -7,6 +7,7 @@ test reads the voice, chunks and pauses that would reach the engines, in order.
 """
 
 import importlib
+import re
 import sys
 from itertools import pairwise
 from types import SimpleNamespace
@@ -465,6 +466,50 @@ def test_a_long_sentence_is_spoken_in_segments(monkeypatch):
 	]
 	(synth,) = synth_calls
 	assert [call for call in synth._taskManager.calls if call[0] == "break"] == [("break", 0.01)] * 2
+
+
+# A segment pause leaves a hyphen with the word before it (2026-11-03-feat-segment-pause-design.md §4.1),
+# so the number after it is not read as negative.
+@TIMINGS
+@pytest.mark.parametrize(
+	("text", "length", "numlan", "main", "expected"),
+	[
+		pytest.param("中文中文-12", 4, "main", "en", [(ZH, "中文中文-"), "|", (EN, "12")], id="han-main"),
+		pytest.param("COVID-19", 5, "main", "en", [(EN, "COVID-"), "|", (EN, "19")], id="word-main"),
+		pytest.param("COVID-19", 5, "default", "en", [(EN, "COVID-"), "|", (EN, "19")], id="word-follow"),
+		pytest.param("COVID-19", 5, "zh_TW", "en", [(EN, "COVID-"), "|", (ZH, "19")], id="word-locale"),
+		pytest.param("नेपाल-4", 5, "main", "en", [(NE, "नेपाल-"), "|", (EN, "4")], id="nepali-main"),
+		pytest.param("नेपाल-4", 5, "zh_TW", "zh", [(NE, "नेपाल-"), "|", (ZH, "4")], id="nepali-hidden-wrapper"),
+		pytest.param(
+			"我們用中文-12個",
+			5,
+			"zh_TW",
+			"en",
+			[(ZH, "我們用中文-"), "|", (ZH, "12個")],
+			id="number-language-of-the-text",
+		),
+	],
+)
+def test_a_segment_pause_keeps_a_hyphen_with_its_word(
+	monkeypatch,
+	text,
+	length,
+	numlan,
+	main,
+	expected,
+	timing,
+):
+	monkeypatch.setitem(VOICES, "ne", NE)
+	settings = stage_settings(segment_length=length, segment_wait=10)
+	result = speak_through_stages(
+		monkeypatch,
+		[text],
+		numlan=numlan,
+		main=main,
+		timing=timing,
+		settings=settings,
+	)
+	assert result == expected
 
 
 PUNCTUATION = stage_settings(punctuation=True)
@@ -1358,6 +1403,43 @@ def test_property_pause_settings_do_not_change_voices(
 		**{"punctuation_characters": ',.("', **pauses},
 	)
 	on = heard_for_property(monkeypatch, items, settings=on_settings, **common)
+	assert voiced_characters(on) == voiced_characters(off), (items, on, off)
+
+
+# A number that carries its own sign: no word character before the sign.
+SIGNED_NUMBER_RE = re.compile(r"(?<!\w)[+-]\d")
+# Hyphens are frequent, so that a length often falls right before one.
+HYPHEN_PIECES = ["中文-1", "ab-12", "中+2", "a_-१", "中文", "abc", "12", "-", " ", "."]
+
+
+# Invariant 2 for the segment pause alone, with text made of words, signs and digits: wherever the
+# length falls, a hyphen stays with its word. Left out: numbers that carry a sign, which a short
+# segment length may cut after the sign, as it may cut any number
+# (2026-11-03-feat-segment-pause-design.md §3).
+@TIMINGS
+@settings(suppress_health_check=list(HealthCheck), deadline=None, max_examples=40)
+@given(
+	items=st.lists(
+		st.lists(st.sampled_from(HYPHEN_PIECES), min_size=1, max_size=4)
+		.map("".join)
+		.filter(lambda text: not SIGNED_NUMBER_RE.search(text)),
+		min_size=1,
+		max_size=2,
+	),
+	numlan=st.sampled_from(["default", "main", "zh_TW", "en"]),
+	main=st.sampled_from(["en", "zh"]),
+	length=st.integers(1, 7),
+)
+@example(items=["中文中文-12"], numlan="main", main="en", length=4)
+def test_property_segments_keep_the_voices(monkeypatch, timing, items, numlan, main, length):
+	common = {"numlan": numlan, "main": main, "timing": timing}
+	off = heard_for_property(monkeypatch, items, settings=stage_settings(item_wait=10), **common)
+	on = heard_for_property(
+		monkeypatch,
+		items,
+		settings=stage_settings(item_wait=10, segment_length=length, segment_wait=10),
+		**common,
+	)
 	assert voiced_characters(on) == voiced_characters(off), (items, on, off)
 
 
