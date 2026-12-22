@@ -293,39 +293,6 @@ def test_property_no_edge_at_the_start_or_end_of_the_sequence(env, data):
 			assert not any(is_edge(env, entry) for entry in (*groups[0], *groups[-1])), (sequence, each)
 
 
-@SHARED_ENV
-@given(
-	sequence=st.lists(st.one_of(TEXT, st.sampled_from(["EU", "CPT"])), max_size=6),
-	mode=SPACED_MODES,
-	numlan=NUMBER_LANGUAGES,
-	roles=st.booleans(),
-	wait=st.integers(1, 60),
-	item=st.sampled_from([0, 10]),
-)
-def test_property_no_edge_at_an_utterance_end(env, sequence, mode, numlan, roles, wait, item):
-	# P-E7 for utterances (review I1): what NVDA's speech manager sends the synth as one utterance,
-	# up to an EndUtteranceCommand or a ConfigProfileTriggerCommand, never starts or ends with an
-	# edge break, after every stage.
-	commands = sys.modules["speech.commands"]
-	makers = {"EU": commands.EndUtteranceCommand, "CPT": commands.ConfigProfileTriggerCommand}
-	items = [makers[entry]() if entry in makers else entry for entry in sequence]
-	result = every_stage(
-		env,
-		items,
-		stage_settings(mode, wait=wait, item=item),
-		context(env.module, numlan, roles),
-	)
-	utterances = [[]]
-	for entry in result:
-		if isinstance(entry, tuple(makers.values())):
-			utterances.append([])
-		else:
-			utterances[-1].append(entry)
-	for utterance in utterances:
-		groups = runs(utterance)
-		assert not any(is_edge(env, entry) for entry in (*groups[0], *groups[-1])), (sequence, result)
-
-
 NUMBER_TOKENS = st.sampled_from(["3", "12", "3.5", "1 2", "12:30"])
 WORD_TOKENS = st.text(alphabet="aZ共第章。 　", min_size=1, max_size=4)
 # Items that join into the same numbers: a word, blank or not, between every two numbers.

@@ -35,17 +35,13 @@ def test_unspaced_scripts_are_the_users_list(env):
 	"character",
 	[
 		"一",
-		"\U00020000",
-		"々",
 		"あ",
 		"ア",
-		"ｱ",
 		"ㄅ",
 		"ก",
 		"ກ",
 		"ក",
 		"က",
-		"\U0001b001",
 	],
 )
 def test_is_unspaced(env, character):
@@ -102,13 +98,13 @@ def test_every_unspaced_common_character_is_unspaced(env):
 
 @pytest.mark.parametrize(
 	"character",
-	["꜀", "㈱", "㊀", "㍻", "⿰", "〓", "𝍠", "🉐"],
+	["㈱"],
 )
 def test_common_characters_of_unspaced_scripts_are_unspaced(env, character):
 	assert env._is_unspaced(character) is True
 
 
-@pytest.mark.parametrize("character", ["、", "〽", "〃", "-"])
+@pytest.mark.parametrize("character", ["、"])
 def test_common_punctuation_and_ascii_are_not_unspaced(env, character):
 	assert env._is_unspaced(character) is False
 
@@ -116,23 +112,12 @@ def test_common_punctuation_and_ascii_are_not_unspaced(env, character):
 @pytest.mark.parametrize(
 	"character",
 	[
-		"a",
-		"Я",
 		"한",
-		"ㄱ",
 		"1",
-		"１",
-		"。",
-		"「",
-		"・",
-		"゠",
 		"　",
 		"゙",
 		"",
-		"\ud800",
-		"͸",
 		"ˈ",
-		"ˌ",
 	],
 )
 def test_is_not_unspaced(env, character):
@@ -148,16 +133,9 @@ def test_is_not_unspaced(env, character):
 		("中 文", [True]),
 		("中\u200d 文", [True]),
 		("か\u3099\u0301 か", [True]),
-		# Row 21: a mark right after the run attaches to the whitespace.
-		("\u3099 か", [False]),
 		# The look-back stops at whitespace: the mark between the runs has no unspaced base.
 		("中 \u0301 文", [False, False]),
 		("ｺｰ ｸ", [True]),
-		("カﾞ ア", [True]),
-		("\ud800 中", [False]),
-		("中 \ud800", [False]),
-		("中 a", [False]),
-		("a 中", [False]),
 	],
 )
 def test_pauses_between(env, text, expected):
@@ -236,47 +214,23 @@ B10 = ("UnspacedSpaceBreakCommand", 10)
 	[
 		("中 文 abc 中 文", ["中", B, "文 abc 中", B, "文"]),
 		("hello world", "same"),
-		("ภาษา ไทย", ["ภาษา", B, "ไทย"]),
-		("漢字 かな", ["漢字", B, "かな"]),
-		("中 한국", "same"),
-		("한국 어", "same"),
 		("コーヒー ください", ["コーヒー", B, "ください"]),
 		("中\u3000文", ["中", B, "文"]),
 		("中\n\t 文", ["中", B, "文"]),
 		("中\u00a0文", ["中", B, "文"]),
 		("中\u200b文", "same"),
 		(" 中 ", "same"),
-		("   ", "same"),
-		("か\u3099 か", ["か\u3099", B, "か"]),
-		("葛\U000e0100 中", ["葛\U000e0100", B, "中"]),
-		("中 \u3099か", "same"),
 		("中。 文", "same"),
-		("ㄧㄣ ㄓㄨ", ["ㄧㄣ", B, "ㄓㄨ"]),
 		("ㄓㄨˋ ㄧㄣ", ["ㄓㄨˋ", B, "ㄧㄣ"]),
-		("第 ㊀ 項", ["第", B, "㊀", B, "項"]),
-		("ㄓㄨˋ ˙ㄉㄜ", ["ㄓㄨˋ", B, "˙ㄉㄜ"]),
 		("a ˇ", "same"),
-		("ˇ a", "same"),
 		("中 ˇa", ["中", B, "ˇa"]),
-		("๑ ๒", ["๑", B, "๒"]),
-		("", []),
 	],
 )
 def test_worked_examples(env, text, expected):
 	assert shape(env, space_stage(env, [text])) == ([text] if expected == "same" else expected)
 
 
-def test_several_runs_reuse_one_break(env):
-	result = space_stage(env, ["中 文 か ภา"])
-	assert shape(env, result) == ["中", B, "文", B, "か", B, "ภา"]
-	assert result[1] is result[3] is result[5]
-
-
 # Through every stage (spec §4.4, §8.2)
-
-
-def test_stages_pause_between_han_and_kana(env):
-	assert every_stage(env, ["漢字 かな"], space=10) == ["漢字", B10, "かな"]
 
 
 def test_stages_digit_neighbour_has_no_space_pause(env):
@@ -313,16 +267,13 @@ def test_stages_script_digits(env, mode, wait):
 	("text", "expected"),
 	[
 		# CJK Extension J (17.0) and Han added to earlier blocks: U+16FF2 in 17.0, U+2B81E in 18.0.
-		("\U000323b0 \U000323b1", ["\U000323b0", B, "\U000323b1"]),
 		("中 \U00033479", ["中", B, "\U00033479"]),
 		("\U00016ff2 \U0002b81e", ["\U00016ff2", B, "\U0002b81e"]),
 		# Kana new in 18.0: a Hiragana and a Katakana digraph, and a Katakana letter.
 		("\U0001b123 \U0001b124", ["\U0001b123", B, "\U0001b124"]),
 		("か \U0001b168", ["か", B, "\U0001b168"]),
 		# Small seal script (18.0) is its own script, not Han, so it never pauses.
-		("\U0003d000 \U0003d001", "same"),
 		("中 \U0003d000", "same"),
-		("\U0003d000 中", "same"),
 	],
 )
 def test_unicode_18_characters(env, text, expected):

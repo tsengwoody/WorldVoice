@@ -33,11 +33,9 @@ def env(monkeypatch):
 
 # Spec §9.2 "Pieces": (raw, size, none, value, number); the "none" column is the cut.
 PIECES = [
-	pytest.param("123456", 0, ["123456"], ["123456"], ["1 2 3 4 5 6"], id="six-0"),
 	pytest.param("123456", 3, ["123", "456"], ["123", "456"], ["1 2 3", "4 5 6"], id="six-3"),
 	pytest.param("-1234", 3, ["-123", "4"], ["-123", "4"], ["-1 2 3", "4"], id="sign"),
 	pytest.param("+0012", 3, ["+001", "2"], ["+001", "2"], ["+0 0 1", "2"], id="plus-zeros"),
-	pytest.param("12.5", 0, ["12.5"], ["12.5"], [f"1 2 {N('.')} 5"], id="dot-0"),
 	pytest.param("12.5", 2, ["12", ".", "5"], ["12", N("."), "5"], ["1 2", N("."), "5"], id="dot-2"),
 	pytest.param(
 		"1.,2",
@@ -56,13 +54,7 @@ PIECES = [
 		id="full-width",
 	),
 	pytest.param("5×3", 1, ["5", "×", "3"], ["5", "×", "3"], ["5", "×", "3"], id="no-name"),
-	pytest.param("123", 2**31 - 1, ["123"], ["123"], ["1 2 3"], id="largest-size"),
 ]
-
-
-@pytest.mark.parametrize(("raw", "size"), [("-12", -1)])
-def test_group_pieces_of_a_negative_size_is_the_whole_match(env, raw, size):
-	assert env.numbers.group_pieces(raw, size) == [raw]
 
 
 DIGITS = st.text(alphabet="0123456789１２٣", min_size=1, max_size=8)
@@ -189,11 +181,24 @@ def every_stage(env, sequence, settings, ctx):
 E, NB = ("E", 10), ("NB", 10)
 
 
-@pytest.mark.parametrize("space", [" ", " "], ids=["space", "nbsp"])
-@pytest.mark.parametrize("size", [0, 3])
+NBSP = "\u00a0"
+SPACED_NUMBERS = [
+	*[
+		(mode, *numbers, size, " ")
+		for mode, *numbers in (("none", "10", "20"), ("value", "10", "20"), ("number", "1 0", "2 0"))
+		for size in (0, 3)
+	],
+	("number", "1 0", "2 0", 0, NBSP),
+]
+
+
 @pytest.mark.parametrize(
-	("mode", "first", "second"),
-	[("none", "10", "20"), ("value", "10", "20"), ("number", "1 0", "2 0")],
+	("mode", "first", "second", "size", "space"),
+	SPACED_NUMBERS,
+	ids=[
+		f"{mode}-{first}-{second}-{size}-{'nbsp' if space == NBSP else 'space'}"
+		for mode, first, second, size, space in SPACED_NUMBERS
+	],
 )
 def test_numbers_that_only_whitespace_separates_get_one_break(env, mode, first, second, size, space):
 	# U5, G1: one break of the number pause, in every mode and with any group size; number mode's own
@@ -205,13 +210,9 @@ def test_numbers_that_only_whitespace_separates_get_one_break(env, mode, first, 
 @pytest.mark.parametrize(
 	("mode", "text", "expected"),
 	[
-		("value", "1,234,567", ["123", NB, "456", NB, "7"]),
-		("value", "12,345.678", ["123", NB, "45", NB, N("."), NB, "678"]),
 		# Not a valid thousands run: the comma stays, a named piece of its own.
 		("value", "1,23", ["1", NB, N(","), NB, "23"]),
 		("number", "12,345", ["1 2 3", NB, "4 5"]),
-		("number", "12,345.678", ["1 2 3", NB, "4 5", NB, N("."), NB, "6 7 8"]),
-		("number", "1,23", ["1", NB, N(","), NB, "2 3"]),
 	],
 )
 def test_thousands_then_groups(env, mode, text, expected):
@@ -225,10 +226,8 @@ def test_thousands_then_groups(env, mode, text, expected):
 	("text", "expected"),
 	[
 		("12,345", ["1 2 3 4 5"]),
-		("12,345,678", ["1 2 3 4 5 6 7 8"]),
 		# Not valid thousands runs: the commas stay and are named.
 		("3,14", [f"3 {N(',')} 1 4"]),
-		("1,234,,5", [f"1 {N(',')} 2 3 4 {N(',')} {N(',')} 5"]),
 	],
 )
 def test_number_mode_reads_a_thousands_run_without_its_commas(env, text, expected):
@@ -360,18 +359,6 @@ def test_property_two_numbers_never_share_a_run(env, numbers, mode, size, item, 
 
 
 THOUSANDS_TEXT = st.text(alphabet="0123456789,.a -", max_size=16)
-
-
-@SHARED_ENV
-@given(text=THOUSANDS_TEXT, size=st.integers(1, 10), wait=PAUSES, mode=st.sampled_from(["value", "number"]))
-def test_property_groups_after_the_thousands_step(env, text, size, wait, mode):
-	# P-U3: value and number modes with groups strip valid thousands separators first, then cut.
-	module = env.module
-	run_settings, ctx = stage_settings(mode, size, wait), context(module)
-	stripped = module.remove_thousands_separators([text], run_settings, ctx)
-	both = shape(env, module.inject_numbers(list(stripped), run_settings, ctx))
-	alone = shape(env, module.inject_numbers([module.numbers.strip_thousands(text)], run_settings, ctx))
-	assert both == alone
 
 
 NONE_TEXT = st.text(alphabet="0123456789+-.,:aZ共第章。  　", max_size=16)

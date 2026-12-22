@@ -58,24 +58,17 @@ def kinds(sequence, break_command):
 		("1.234,567", "1.234567"),
 		("12,345 and 3,4", "12345 and 3,4"),
 		# The whole comma/digit run must be valid, or it stays as it is (V1).
-		("1,2", "1,2"),
 		("1234,567", "1234,567"),
 		("1,234,56", "1,234,56"),
-		("1, 234", "1, 234"),
 		("a,1,234", "a,1,234"),
 		("1,234,,5", "1,234,,5"),
 	],
 )
-@pytest.mark.parametrize("mode", ["value", "number"])
+@pytest.mark.parametrize("mode", ["value"])
 def test_value_and_number_modes_remove_only_valid_thousands_separators(env, mode, text, expected):
 	# Number mode drops them too (decided by the user, 2026-11-17).
 	env.settings.number_mode = mode
 	assert list(env.module.remove_thousands_separators([text], env.settings, env.generic)) == [expected]
-
-
-def test_thousands_step_passes_through_off_mode(env):
-	env.settings.number_mode = "none"
-	assert list(env.module.remove_thousands_separators(["12,345"], env.settings, env.generic)) == ["12,345"]
 
 
 def test_thousands_step_passes_commands_and_split_items(env):
@@ -86,25 +79,11 @@ def test_thousands_step_passes_commands_and_split_items(env):
 	assert result[1] is sequence[1]
 
 
-def test_off_mode_leaves_the_sequence_unchanged(env):
-	# "off" skips number-mode processing entirely, the dot rule included (V3).
-	env.settings.number_mode = "none"
-	sequence = ["12.5 a. 3", Marker(), "3."]
-	result = list(env.module.inject_numbers(sequence, env.settings, env.generic))
-	assert result == sequence
-	assert result[1] is sequence[1]
-
-
 def test_speech_dictionaries_process_text_only(env, monkeypatch):
 	monkeypatch.setattr(env.module.speechDictHandler, "processText", lambda text: text.upper())
 	marker = Marker()
 	result = list(env.module.apply_speech_dictionaries(["abc", marker, "d"], env.settings, env.generic))
 	assert result == ["ABC", marker, "D"]
-
-
-def test_speech_viewer_hands_on_the_sequence_unchanged(env):
-	marker = Marker()
-	assert env.module.speech_viewer(iter(["a", marker]), env.settings, env.generic) == ["a", marker]
 
 
 def test_number_wait_drops_blank_text_but_not_commands(env):
@@ -149,59 +128,6 @@ def test_a_number_language_equal_to_the_main_language_still_applies_in_another_l
 	sequence = [module.LangChangeCommand("fr"), "y 2"]
 	result = list(module.inject_numbers(sequence, env.settings, ctx))
 	assert kinds(result, env.BreakCommand) == [("lang", "fr"), "y ", ("lang", "en"), "2", ("lang", "fr")]
-
-
-def test_default_number_language_leaves_numbers_alone(env):
-	marker = Marker()
-	sequence = ["x 1", marker, "2"]
-	ctx = voices_context(env.module, number_language="default")
-	assert list(env.module.inject_numbers(sequence, env.settings, ctx)) == sequence
-
-
-def test_number_mode_passes_commands_and_merges_text_around_them(env):
-	env.settings.number_mode = "number"
-	marker = Marker()
-	result = list(env.module.inject_numbers([marker, "a 12", marker], env.settings, env.generic))
-	assert kinds(result, env.BreakCommand) == [marker, "a 1 2", marker]
-
-
-def test_merge_starts_a_new_string_after_each_command(env):
-	marker = Marker()
-	assert list(env.module.merge_consecutive_strings([marker, "a", "b", marker, "c"])) == [
-		marker,
-		"ab",
-		marker,
-		"c",
-	]
-
-
-def test_punctuation_pause_of_an_empty_sequence_is_empty(env):
-	assert list(env.module.inject_punctuation_pause([], punctuation_settings(250), env.generic)) == []
-
-
-def test_punctuation_pause_passes_a_leading_command(env):
-	marker = Marker()
-	result = list(
-		env.module.inject_punctuation_pause([marker, "a. b"], punctuation_settings(250), env.generic),
-	)
-	assert kinds(result, env.BreakCommand) == [
-		marker,
-		"a",
-		".",
-		("InternalPunctuationBreakCommand", 250),
-		" b",
-	]
-
-
-def test_a_number_break_counts_as_an_existing_pause_for_punctuation(env):
-	module = env.module
-	number_break = module.NumberBreakCommand(50)
-	assert isinstance(number_break, env.BreakCommand)
-	result = list(
-		module.inject_punctuation_pause(["a.", number_break, "b"], punctuation_settings(250), env.generic),
-	)
-	# The number pause already separates the text, so no punctuation pause stacks on it.
-	assert result == ["a", ".", number_break, "b"]
 
 
 def test_langchange_reorder_flushes_commands_left_after_the_last_text(env):

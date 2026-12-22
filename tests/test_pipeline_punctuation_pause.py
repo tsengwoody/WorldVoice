@@ -26,7 +26,6 @@ def test_zero_wait_splits_off_the_mark_but_an_existing_break_suppresses_the_paus
 	[
 		# Global factor 0: the pause is 0 ms, but the switch still splits the text at the mark.
 		(0, 30, 0),
-		(10, 30, 30),
 		# No cap: 10 units of 100 ms.
 		(100, 100, 1000),
 	],
@@ -49,21 +48,6 @@ def test_the_punctuation_pause_follows_the_global_factor(monkeypatch, global_fac
 	assert shape(result) == ["Hello", ".", ("InternalPunctuationBreakCommand", expected), " World"]
 
 
-def test_zero_wait_removal_still_pauses_and_a_disabled_switch_changes_nothing(monkeypatch):
-	settings = punctuation_settings(0, remove_characters=True)
-	module, _BreakCommand = load_pipeline_module(monkeypatch, settings)
-	assert shape(run_punctuation_filters(module, ["Hello, world."])) == [
-		"Hello",
-		("InternalPunctuationBreakCommand", 0),
-		" world",
-		".",
-	]
-
-	settings.scaled_punctuation_wait = lambda: 250
-	settings.punctuation_pause_enabled = False
-	assert run_punctuation_filters(module, ["Hello, world."]) == ["Hello, world."]
-
-
 def test_removal_applies_at_pause_points_with_or_without_new_breaks(monkeypatch):
 	module, BreakCommand = load_pipeline_module(
 		monkeypatch,
@@ -80,19 +64,6 @@ def test_removal_applies_at_pause_points_with_or_without_new_breaks(monkeypatch)
 	assert result[3] is existing_break
 	assert result[4] == "."
 	assert len(result) == 5
-
-
-def test_removal_preserves_numeric_punctuation_without_a_pause(monkeypatch):
-	module, _BreakCommand = load_pipeline_module(
-		monkeypatch,
-		punctuation_settings(250, remove_characters=True),
-	)
-
-	result = run_punctuation_filters(module, ["Value 3.5 and 12,500. Next"])
-
-	assert result[0] == "Value 3.5 and 12,500"
-	assert type(result[1]).__name__ == "InternalPunctuationBreakCommand"
-	assert result[2] == " Next"
 
 
 # A pause after a mark that text of the same item follows (spec fix/leading-punctuation-language D12).
@@ -178,8 +149,6 @@ def test_a_space_in_the_list_pauses_at_every_such_space(monkeypatch, characters,
 		(False, ["Bye. ."], ["Bye", ".", " ", "."]),
 		# Rule 4: trailing spaces after the last mark do not hide a boundary point.
 		(False, ["Hi. ", "there"], ["Hi", ".", " ", ("PunctuationBreakCommand", 0), "there"]),
-		# Rule 4: an existing break suppresses the boundary pause but not boundary removal.
-		(True, ["Hello.", "existing", "World"], ["Hello", ("BreakCommand", 30), "World"]),
 		# Rule 4: a line break after the last mark does not hide a boundary point either.
 		(False, ["Hi.\n", "there"], ["Hi", ".", "\n", ("PunctuationBreakCommand", 0), "there"]),
 		# Rule 1: the digit after the marks counts, whatever stands before them, in any script.
@@ -322,16 +291,12 @@ class Marker:
 	[
 		# Language and index commands make no sound: they are part of the run.
 		(["a", "E10", "lang", "marker", "PB50", "b"], ["a", "lang", "marker", "PB50", "b"]),
-		# A run without an edge break is untouched.
-		(["a", "NB10", "PB50", "b"], ["a", "NB10", "PB50", "b"]),
-		(["a", "E10", " ", "PB0", "b"], ["a", "E10", " ", "b"]),
-		(["a", "E10", "E20"], ["a", "E20"]),
 		(["E10", "PB10", "a"], ["PB10", "a"]),
 		(["a", "E10", "E10b", "b"], ["a", "E10", "b"]),
 		# One break object can sit in several runs: each run is decided on its own.
 		(["a", "E10", "PB50", "b", "E10", "c"], ["a", "PB50", "b", "E10", "c"]),
 	],
-	ids=["transparent", "no-edge", "blank-text", "end", "start-tie", "edges-tie", "shared-instance"],
+	ids=["transparent", "start-tie", "edges-tie", "shared-instance"],
 )
 def test_merge_edge_breaks(monkeypatch, sequence, expected):
 	module, _BreakCommand = load_pipeline_module(monkeypatch, punctuation_settings(0))

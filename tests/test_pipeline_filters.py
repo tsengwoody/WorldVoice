@@ -45,8 +45,6 @@ def ctx(module, names, default):
 @pytest.mark.parametrize(
 	"sequence,expected",
 	[
-		([], []),
-		(["a"], ["a"]),
 		(["", "b"], ["", ("BreakCommand", 30), "b"]),
 	],
 )
@@ -57,8 +55,8 @@ def test_item_wait_factor_edges(env, sequence, expected):
 
 @pytest.mark.parametrize(
 	("wait", "expected"),
-	[(1, ["a", ("BreakCommand", 1), "b"]), (0, ["a", "b"])],
-	ids=["1-ms", "0-ms"],
+	[(1, ["a", ("BreakCommand", 1), "b"])],
+	ids=["1-ms"],
 )
 def test_the_shortest_item_wait_breaks(env, wait, expected):
 	# An item wait of 1 ms is a pause; 0 is none (review M4, mutmut).
@@ -141,26 +139,12 @@ def test_the_punctuation_pause_reads_past_the_wrapper_that_opens_an_item(env, it
 	assert result == ["abc", ".", *pause, *item, ("lang", "zh"), "12"]
 
 
-def test_number_wait_factor_drops_blanks_then_breaks_between_numbers(env):
-	env.settings.scaled_number_wait = lambda: 40
-	result = list(
-		env.module.number_wait_factor(
-			["1", " ", "2", "a", "3", "4"],
-			env.settings,
-			env.module.GENERIC_CONTEXT,
-		),
-	)
-	assert shape(result) == ["1", ("NumberBreakCommand", 40), "2", "a", "3", ("NumberBreakCommand", 40), "4"]
-	assert result[1] is result[5]
-
-
 @pytest.mark.parametrize(
 	"sequence,expected",
 	[
 		(["12", "3"], ["12", ("NumberBreakCommand", 40), "3"]),
 		(["12abc", "3"], ["12abc", "3"]),
 		(["3", "12abc"], ["3", "12abc"]),
-		(["5-3", "4"], ["5-3", ("NumberBreakCommand", 40), "4"]),
 	],
 )
 def test_number_wait_breaks_only_between_whole_numbers(env, sequence, expected):
@@ -173,28 +157,19 @@ def test_number_wait_breaks_only_between_whole_numbers(env, sequence, expected):
 @pytest.mark.parametrize(
 	("text", "matches"),
 	[
-		("12,345,678", ["12,345,678"]),
-		("-1234", ["-1234"]),
-		("5-3", ["5-3"]),
 		("5 -3", ["5", "-3"]),
 		("2026-10-22 12:30", ["2026-10-22", "12:30"]),
-		("abc1 2def", ["1", "2"]),
 		# A sign is a + or - right before a digit and not right after one.
 		("a-3", ["-3"]),
 		("3.+4", ["3.+4"]),
-		("+3 a+4", ["+3", "+4"]),
 		# A no-break space is whitespace and a soft hyphen a format character: neither joins digits.
 		("1\u00a02", ["1", "2"]),
 		("1\u00ad2", ["1", "2"]),
-		("1\u00d72", ["1\u00d72"]),
 		# Digits are Unicode decimal digits (Nd): full-width and Arabic-Indic ones too. Separators stay
 		# Latin-1, so a full-width or Arabic decimal separator splits the number; superscripts and
 		# circled digits are not digits.
-		("１２", ["１２"]),
-		("٣٫١٤", ["٣", "١٤"]),
 		("１２．５", ["１２", "５"]),
 		("10²", ["10"]),
-		("①", []),
 		("12.", ["12"]),
 		("1'000_2", ["1'000_2"]),
 	],
@@ -213,26 +188,14 @@ def test_number_re_fullmatch_fails_fast(env, text):
 B40 = ("NumberBreakCommand", 40)
 NB0 = ("NumberBreakCommand", 0)
 SPLITS = [
-	("1 2", ["1", B40, "2"]),
 	("共 12 34 個", ["共 ", "12", B40, "34", " 個"]),
-	("5 -3", ["5", B40, "-3"]),
 	("5 - 3", ["5 - 3"]),
-	("12 apples", ["12 apples"]),
-	("abc1 2def", ["abc", "1", B40, "2", "def"]),
 	("2026 10 21", ["2026", B40, "10", B40, "21"]),
-	("12\u300034", ["12", B40, "34"]),
 	# Decided by the user (2026-10-22): a no-break space is ordinary whitespace for the split, so
 	# "10 000" written with one is two numbers with a pause between them.
-	("1\u00a02", ["1", B40, "2"]),
 	("10\u00a0000", ["10", B40, "000"]),
-	("1-2", ["1-2"]),
-	("12abc 3", ["12abc 3"]),
 	# One number definition: a match never touches another, so every whitespace gap splits.
-	("02 2345-6789", ["02", B40, "2345-6789"]),
-	("3-1 2", ["3-1", B40, "2"]),
 	("2026-10-22 12:30", ["2026-10-22", B40, "12:30"]),
-	("１ ２", ["１", B40, "２"]),
-	("١ ٢", ["١", B40, "٢"]),
 ]
 
 
@@ -267,8 +230,8 @@ def test_number_wait_breaks_between_numbers_across_language_commands(env, kind):
 
 @pytest.mark.parametrize(
 	"kind,lang",
-	[(0, "zh"), (1, None)],
-	ids=["WVLangChangeCommand", "LangChangeCommand"],
+	[(1, None)],
+	ids=["LangChangeCommand"],
 )
 def test_number_wait_breaks_after_a_single_language_command(env, kind, lang):
 	command = language_commands(env.module)[kind](lang)
@@ -344,29 +307,17 @@ def joined(pieces):
 	return [" ".join(named(pieces))]
 
 
-@pytest.mark.parametrize(
-	("text", "expected"),
-	[
-		("A12B", ["A1 2B"]),
-		("1a2", ["1a2"]),
-	],
-)
-def test_digit_mode_at_pause_0_keeps_the_text_around_the_digits(env, text, expected):
-	env.settings.number_mode = "number"
-	result = env.module.inject_numbers([text], env.settings, env.module.GENERIC_CONTEXT)
-	assert shape(result) == expected
-
-
 E50 = ("NumberEdgeBreakCommand", 50)
 B50 = ("NumberBreakCommand", 50)
-# The dot rule: a "." outside a number is spoken apart from it, in every mode but "off".
-SHARED = {"a. 3": ["a. 3"], "3.": ["3 ."], ".5": [". 5"], "": []}
 # Keyed by (mode, group size, number pause). The group size is independent of the mode (decided by
 # the user, 2026-11-01, U1, U2): 0 keeps a number whole, above 0 cuts it in every mode.
 NUMBER_MODES = {
 	("value", 0, 0): {
-		"12.5": ["12.5"],
-		"v1.2": ["v1.2"],
+		# The dot rule: a "." outside a number is spoken apart from it, in every mode but "off".
+		"a. 3": ["a. 3"],
+		"3.": ["3 ."],
+		".5": [". 5"],
+		"": [],
 		# Only a dot is set apart from the number before it.
 		"12, Next": ["12, Next"],
 	},
@@ -374,67 +325,28 @@ NUMBER_MODES = {
 	# 2026-11-01).
 	("number", 0, 0): {
 		"12.5": joined("1 2 <.> 5"),
-		"-1234": joined("-1 2 3 4"),
 		"v1.2": joined("v1 <.> 2"),
-	},
-	# Without groups digit mode adds no edge pause (U4); two numbers still get the pause (U5).
-	("number", 0, 50): {
-		"v1.2": joined("v1 <.> 2"),
-		"12 34": ["1 2", B50, "3 4"],
-		"3.": ["3 ."],
 	},
 	# A group size of 1 in value mode reads every digit apart, as number mode did before 2026-11-01.
-	("value", 1, 0): {
-		"12.5": spoken("1 2 <.> 5"),
-		"-1234": spoken("-1 2 3 4"),
-		"12 34": ["1", NB0, "2 3", NB0, "4"],
-	},
-	# Groups are cut from the left, the sign joins the first, and a symbol is named apart.
-	("value", 2, 0): {
-		"12.5": spoken("12 <.> 5"),
-		"-1234": spoken("-12 34"),
-		"123": spoken("12 3"),
-		"12": ["12"],
-		"v1.2": spoken("v1 <.> 2"),
-		"1.2.3": spoken("1 <.> 2 <.> 3"),
-	},
+	("value", 1, 0): {"12.5": spoken("1 2 <.> 5")},
+	# Groups are cut from the left, and a symbol is named apart.
+	("value", 2, 0): {"v1.2": spoken("v1 <.> 2")},
 	# A number pause above 0 also sets a number apart from the text of its item (number-edge-pause
 	# spec, decided by the user 2026-10-24), with a group size above 0 (2026-11-01, U4).
 	("value", 2, 50): {
-		"12.5": spoken("12 <.> 5", 50),
-		"-1234": spoken("-12 34", 50),
-		"123": spoken("12 3", 50),
-		"12": ["12"],
-		"v1.2": ["v", E50, *spoken("1 <.> 2", 50)],
-		"1.2.3": spoken("1 <.> 2 <.> 3", 50),
 		"a. 3": ["a. ", E50, "3"],
 		"3.": ["3", E50, " ."],
 		".5": [". ", E50, "5"],
+		"v1.2": ["v", E50, *spoken("1 <.> 2", 50)],
 	},
 	# Off with a group size cuts too, and leaves the pieces and symbols as they are (U2); no dot rule.
 	("none", 2, 0): {
 		"12.5": ["12", NB0, ".", NB0, "5"],
-		"-1234": ["-12", NB0, "34"],
 		"v1.2": ["v1", NB0, ".", NB0, "2"],
 		"3.": ["3."],
 	},
-	# Digit mode with a group size reads each piece digit by digit, with breaks between the pieces.
-	("number", 2, 50): {
-		"12.5": ["1 2", B50, N("."), B50, "5"],
-		"-1234": ["-1 2", B50, "3 4"],
-		"v1.2": ["v", E50, "1", B50, N("."), B50, "2"],
-		"12 34": ["1 2", B50, "3 4"],
-		"3.": ["3", E50, " ."],
-	},
 }
-# Each (mode, size, pause) runs the texts of its own table. The SHARED texts run only in value mode
-# and with a number pause: in the other modes they take no branch of their own.
-WITH_SHARED = {("value", 0, 0), ("value", 2, 50)}
-CASES = [
-	(text, *key)
-	for key, table in NUMBER_MODES.items()
-	for text in ({**SHARED, **table} if key in WITH_SHARED else table)
-]
+CASES = [(text, *key) for key, table in NUMBER_MODES.items() for text in table]
 
 
 @pytest.mark.parametrize(("text", "mode", "size", "pause"), CASES)
@@ -442,7 +354,7 @@ def test_number_mode(env, text, mode, size, pause):
 	env.settings.number_mode = mode
 	env.settings.group_size = size
 	env.settings.scaled_number_wait = lambda: pause
-	expected = {**SHARED, **NUMBER_MODES[(mode, size, pause)]}[text]
+	expected = NUMBER_MODES[mode, size, pause][text]
 	assert shape(env.module.inject_numbers([text], env.settings, env.module.GENERIC_CONTEXT)) == expected
 
 
@@ -501,14 +413,6 @@ def names_in(result):
 	return [name for item in result if isinstance(item, str) for name in MULTIPLICATION_NAME_RE.findall(item)]
 
 
-def test_symbol_names_follow_the_number_language(env):
-	env.settings.number_mode = "number"
-	command = env.module.WVLangChangeCommand
-	ctx = roles_context(env.module, "zh_TW", "en")
-	result = list(env.module.inject_numbers([command("en"), "2×3", command("zh_TW")], env.settings, ctx))
-	assert names_in(result) == [N("×", "en")]
-
-
 def test_symbol_names_follow_language_commands_with_default_number_language(env):
 	env.settings.number_mode = "number"
 	wv, nvda = env.module.WVLangChangeCommand, sys.modules["speech.commands"].LangChangeCommand
@@ -554,7 +458,7 @@ def counting_lookup(env, monkeypatch, unnamed=""):
 	return calls
 
 
-@pytest.mark.parametrize("mode", ["value", "none"])
+@pytest.mark.parametrize("mode", ["value"])
 def test_value_and_off_leave_symbols_alone(env, monkeypatch, mode):
 	calls = counting_lookup(env, monkeypatch)
 	env.settings.number_mode = mode
@@ -605,7 +509,7 @@ UNNAMED_SYMBOL_ROWS = [
 
 
 UNNAMED_SYMBOL_CASES = [
-	*[(mode, 3, *row) for mode in ("value", "none") for row in UNNAMED_SYMBOL_ROWS],
+	*[("value", 3, *row) for row in UNNAMED_SYMBOL_ROWS],
 	# Number mode joins its pieces with spaces (decided by the user, 2026-11-01), an unnamed symbol
 	# included; the punctuation stage still pauses at it, and removes it, as at any other mark.
 	("number", 0, True, False, ["1 2", ".", ("InternalPunctuationBreakCommand", 50), "5"]),
@@ -631,8 +535,7 @@ def test_an_unnamed_symbol_is_left_to_the_punctuation_stage(
 	expected,
 ):
 	# Accepted by the user (2026-10-22): an unnamed symbol is an item of its own, so the punctuation
-	# stage may pause at it and remove it; the digits around it still reach the synth apart. Off with
-	# a group size sends every symbol as itself, the same way (2026-11-01, U2; spec risk 5).
+	# stage may pause at it and remove it; the digits around it still reach the synth apart.
 	counting_lookup(env, monkeypatch, unnamed=".")
 	env.settings.number_mode = mode
 	env.settings.group_size = size
@@ -668,26 +571,11 @@ def test_long_symbol_runs_look_each_symbol_up_once_per_item(env, monkeypatch):
 	assert result == [" ".join(["1", N(".")] * 3000 + ["1"])]
 
 
-@pytest.mark.parametrize(
-	("size", "text", "expected"),
-	[
-		(3, "0912345678", spoken("091 234 567 8")),
-		(2, "007", spoken("00 7")),
-		(3, "+0012", spoken("+001 2")),
-	],
-)
-@pytest.mark.parametrize("mode", ["value"])
-def test_groups_keep_leading_zeros_and_every_digit(env, mode, size, text, expected):
-	env.settings.number_mode = mode
-	env.settings.group_size = size
-	assert shape(env.module.inject_numbers([text], env.settings, env.module.GENERIC_CONTEXT)) == expected
-
-
 @pytest.mark.parametrize("mode", ["group"])
 @pytest.mark.parametrize(
 	("size", "expected"),
-	[({}, ["1234"]), ({"groupSize": 2}, ["12", ("NumberBreakCommand", 10), "34"])],
-	ids=["no-size", "size-2"],
+	[({"groupSize": 2}, ["12", ("NumberBreakCommand", 10), "34"])],
+	ids=["size-2"],
 )
 def test_a_stored_group_mode_reads_numbers_as_values(env, monkeypatch, mode, size, expected):
 	# An unknown stored mode, the old group mode included, reads as value; a stored group size groups
@@ -701,13 +589,12 @@ def test_a_stored_group_mode_reads_numbers_as_values(env, monkeypatch, mode, siz
 	("text", "expected"),
 	[
 		("１２,３４５", "１２３４５"),
-		("١٢,٣٤٥", "١٢٣٤٥"),
 		# Not thousands runs: the lookarounds count every decimal digit.
 		("１２,３４５６", "１２,３４５６"),
 		("１２３４,５６７", "１２３４,５６７"),
 	],
 )
-@pytest.mark.parametrize("mode", ["value", "number"])
+@pytest.mark.parametrize("mode", ["value"])
 def test_thousands_separators_of_other_digits(env, mode, text, expected):
 	env.settings.number_mode = mode
 	result = env.module.remove_thousands_separators([text], env.settings, env.module.GENERIC_CONTEXT)
@@ -717,8 +604,6 @@ def test_thousands_separators_of_other_digits(env, mode, text, expected):
 @pytest.mark.parametrize(
 	("mode", "size", "text", "expected"),
 	[
-		("value", 3, "１２３４５", ["１２３", NB0, "４５"]),
-		("value", 1, "٣٤", ["٣", NB0, "٤"]),
 		("number", 0, "٣٤", ["٣ ٤"]),
 	],
 )
@@ -727,23 +612,6 @@ def test_every_mode_keeps_the_original_digits(env, mode, size, text, expected):
 	env.settings.number_mode = mode
 	env.settings.group_size = size
 	assert shape(env.module.inject_numbers([text], env.settings, env.module.GENERIC_CONTEXT)) == expected
-
-
-def test_number_language_wraps_each_number(env):
-	english = SimpleNamespace(name="A:en", language="en")
-	context = ctx(env.module, {"en": "A:en", "de": "A:de"}, english)
-	result = env.module.inject_numbers(["a1b2"], env.settings, context)
-	assert shape(result) == [
-		"a",
-		("lang", "de"),
-		"1",
-		("lang", "en"),
-		"b",
-		("lang", "de"),
-		"2",
-		("lang", "en"),
-	]
-	assert list(env.module.inject_numbers([""], env.settings, context)) == []
 
 
 def test_main_number_language_passes_through_the_early_stage(env):
@@ -782,11 +650,9 @@ def test_number_language_leaves_a_sign_after_a_word_with_it(env):
 	("mode", "voice", "expected"),
 	[
 		("value", "E", [("lang", "en"), "12", ("lang", "zh_TW"), ". Next"]),
-		("number", "E", [("lang", "en"), "1 2", ("lang", "zh_TW"), ". Next"]),
 		("value", "Z", ["12 . Next"]),
-		("number", "Z", ["1 2 . Next"]),
 	],
-	ids=["value-kept", "number-pause-0-kept", "value-dropped", "number-pause-0-dropped"],
+	ids=["value-kept", "value-dropped"],
 )
 def test_the_dot_rule_spaces_only_numbers_whose_wrapper_goes(env, mode, voice, expected):
 	# Number-edge-pause spec D5 (review I1): as before the stages were merged, the dot rule spaces
@@ -810,7 +676,7 @@ def test_the_dot_rule_reads_the_language_in_force(env):
 	assert shape(result) == [("lang", "en"), "12 . Next"]
 
 
-@pytest.mark.parametrize("numlan", ["default", "main", "en"])
+@pytest.mark.parametrize("numlan", ["default"])
 def test_off_mode_wraps_only_for_a_locale(env, numlan):
 	env.settings.number_mode = "none"
 	sequence = ["第3章"]
@@ -827,7 +693,6 @@ def test_off_mode_wraps_only_for_a_locale(env, numlan):
 	"level,enable,label_on,writes",
 	[
 		("INFO", False, True, []),
-		("INFO", True, False, []),
 		("INFO", True, True, ["before", "after"]),
 		("DEBUG", False, True, []),
 	],

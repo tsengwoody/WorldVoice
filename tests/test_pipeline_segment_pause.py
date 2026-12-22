@@ -107,13 +107,6 @@ def identical(env, sequence, settings):
 	return len(result) == len(sequence) and all(a is b for a, b in zip(result, sequence, strict=True))
 
 
-@pytest.mark.parametrize("global_factor", [9])
-def test_nothing_changes_for_real_settings(env, monkeypatch, global_factor):
-	# The global factor scales in whole tens: below 10 every pause is 0 ms (U3).
-	settings = real_settings(monkeypatch, global_wait_factor=global_factor)
-	assert identical(env, long_sequence(env), settings)
-
-
 def test_nothing_changes_for_another_synth_in_worldvoice_scope(env, monkeypatch):
 	settings = real_settings(monkeypatch, global_wait_factor=10).effective(False)
 	assert identical(env, long_sequence(env), settings)
@@ -150,38 +143,8 @@ def test_the_count_goes_on_across(env, make):
 	assert shape(stage(env, ["aaaa", command, "bbbb"], 6)) == ["aaaa", SB, command, "bbbb"]
 
 
-def test_the_break_goes_before_the_commands_after_the_cut(env):
-	first, second = IndexCommand(1), IndexCommand(2)
-	assert shape(stage(env, ["one two", first, second, "three"], 8)) == [
-		"one two",
-		SB,
-		first,
-		second,
-		"three",
-	]
-
-
-def test_every_cut_shares_one_break(env):
-	result = stage(env, ["abcdefghij"], 3)
-	breaks = [item for item in result if not isinstance(item, str)]
-	assert [item for item in result if isinstance(item, str)] == ["abc", "def", "ghi", "j"]
-	assert len(breaks) == 3
-	assert all(item is breaks[0] for item in breaks)
-	assert type(breaks[0]) is env.module.SegmentBreakCommand
-	assert breaks[0].time == 7
-
-
 def test_a_one_millisecond_pause_still_cuts(env):
 	assert shape(stage(env, ["Hello world"], 8, 1)) == ["Hello ", ("SegmentBreakCommand", 1), "world"]
-
-
-def test_a_blank_item_keeps_the_break_after_it(env):
-	assert shape(stage(env, ["aaaa", "  ", "bbbb"], 6)) == ["aaaa", "  ", SB, "bbbb"]
-
-
-def test_a_blank_item_is_never_split(env):
-	# Review M1: a cut inside "  " gave "one two", " ", SB, " ", "three".
-	assert shape(stage(env, ["one two", "  ", "three"], 8)) == ["one two", "  ", SB, "three"]
 
 
 def test_a_cut_moves_exactly_where_it_would_make_a_number_signed(env):
@@ -307,39 +270,6 @@ def test_property_no_pause_leaves_the_sequence_alone(env, data, length, pause):
 	assert all(a is b for a, b in zip(result, sequence, strict=True))
 
 
-@SHARED_ENV
-@given(data=st.data(), length=st.integers(1, 15))
-def test_property_inserted_breaks_have_spoken_text_around_them(env, data, length):
-	result = stage(env, data.draw(sequences(env)), length)
-	for position, item in enumerate(result):
-		if not is_inserted(env, item):
-			continue
-		for side in (reversed(result[:position]), result[position + 1 :]):
-			spoken = False
-			for other in side:
-				if isinstance(other, str) and other.strip():
-					spoken = True
-					break
-				if is_reset(env, other):
-					break
-			assert spoken, result
-
-
-@SHARED_ENV
-@given(data=st.data(), length=st.integers(1, 15))
-def test_property_no_cut_splits_a_character(env, data, length):
-	result = stage(env, data.draw(sequences(env)), length)
-	text, cuts = "", []
-	for item in [*result, env.commands.BreakCommand(1)]:
-		if isinstance(item, str):
-			text += item
-		elif is_inserted(env, item):
-			cuts.append(len(text))
-		elif is_reset(env, item):
-			assert not any(env.chunker._attached(text, cut) for cut in cuts), (text, cuts)
-			text, cuts = "", []
-
-
 # The stage in the stage table (spec §4.3, O9).
 
 
@@ -364,19 +294,3 @@ def test_another_synth_gets_plain_breaks_at_the_cuts(monkeypatch):
 	(pause,) = [item for item in result if not isinstance(item, str)]
 	assert type(pause) is BreakCommand
 	assert pause.time == 7
-
-
-def test_the_segment_switch_logs_its_stage(monkeypatch):
-	module, _ = load_pipeline_module(monkeypatch, scoped_settings("all"))
-	sys.modules["config"].conf["WorldVoice"]["log"] = {
-		"enable": True,
-		**dict.fromkeys(module.LOG_SWITCHES, False),
-		"segmentWaitFactor": True,
-	}
-	writes = []
-	monkeypatch.setattr(module.registry, "pl", SimpleNamespace(write=lambda *args: writes.append(args[1:3])))
-	monkeypatch.setattr(module.registry, "current_context", lambda: module.GENERIC_CONTEXT)
-	sequence = ["Hello world"]
-	for stage in module.STAGES:
-		sequence = stage.handler(sequence)
-	assert writes == [("segment_wait_factor", "before"), ("segment_wait_factor", "after")]

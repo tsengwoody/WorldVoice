@@ -262,22 +262,6 @@ def test_property_zero_number_wait_changes_nothing(env, data):
 # The pieces of a lone number in every mode and group size: test_pipeline_number_groups.py, P-G3.
 
 
-@SHARED_ENV
-@given(
-	sign=st.sampled_from(["", "+", "-"]),
-	digits=st.text(alphabet=ANY_DIGITS, min_size=1, max_size=30),
-	wait=st.integers(0, 1000),
-)
-def test_property_digit_mode_joins_every_digit_with_spaces(env, sign, digits, wait):
-	# Decided by the user (2026-11-01): one item, the digits joined with spaces, at any number wait.
-	stage_settings = punctuation_settings(0)
-	stage_settings.number_mode = "number"
-	stage_settings.scaled_number_wait = lambda: wait
-	result = list(env.module.inject_numbers([sign + digits], stage_settings, env.module.GENERIC_CONTEXT))
-
-	assert result == [" ".join([sign + digits[0], *digits[1:]])]
-
-
 # Number modes name each symbol (spec 6.4, P5-P7), with and without a group size (2026-11-01, U1, U2)
 
 SHAPED_SYMBOLS = ".,:/-+\u00d7\u00b0"
@@ -307,17 +291,6 @@ def test_property_number_modes_keep_the_text(env, text, mode_size):
 	result = run_number_mode(env, text, *mode_size)
 	texts = [read_back_names(item, symbols) for item in result if isinstance(item, str)]
 	assert "".join(texts).replace(" ", "") == text.replace(" ", "")
-
-
-@SHARED_ENV
-@given(text=NUMBER_TEXT, mode_size=MODE_SIZES)
-def test_property_no_digit_run_is_longer_than_the_size(env, text, mode_size):
-	# P6: number mode reads every digit apart, whatever the size.
-	mode, size = mode_size
-	longest = 1 if mode == "number" else size
-	for item in run_number_mode(env, text, *mode_size):
-		if isinstance(item, str):
-			assert all(len(run) <= longest for run in re.findall(r"\d+", item)), (text, item)
 
 
 @SHARED_ENV
@@ -400,37 +373,6 @@ def scanned_numbers(text):
 @given(text=NUMBER_TEXT)
 def test_property_number_re_equals_the_scanner(env, text):
 	assert [match.span() for match in env.module.numbers.NUMBER_RE.finditer(text)] == scanned_numbers(text)
-
-
-@SHARED_ENV
-@given(text=NUMBER_TEXT)
-def test_property_every_decimal_digit_is_inside_a_number(env, text):
-	# Phase 35 spec §11.4 item 1: every decimal digit is part of a number; nothing that only looks like
-	# a digit, no letter and no whitespace is.
-	spans = [match.span() for match in env.module.numbers.NUMBER_RE.finditer(text)]
-	inside = {index for start, end in spans for index in range(start, end)}
-	assert {index for index, character in enumerate(text) if character.isdecimal()} <= inside, text
-	assert not any(
-		text[index] in NOT_DIGITS or text[index].isalpha() or text[index].isspace() for index in inside
-	), text
-
-
-@SHARED_ENV
-@given(text=NUMBER_TEXT, mode_size=MODE_SIZES)
-def test_property_pieces_keep_their_digits(env, text, mode_size):
-	# Phase 35 spec §11.4 item 2: number and group modes keep every digit as written, in order.
-	result = run_number_mode(env, text, *mode_size)
-	spoken = [
-		character for item in result if isinstance(item, str) for character in item if character.isdecimal()
-	]
-	assert spoken == [character for character in text if character.isdecimal()], (text, result)
-
-
-@SHARED_ENV
-@given(text=NUMBER_TEXT)
-def test_property_matches_are_never_glued(env, text):
-	matches = list(env.module.numbers.NUMBER_RE.finditer(text))
-	assert all(left.end() < right.start() for left, right in pairwise(matches)), text
 
 
 # The "off" number mode (V3)

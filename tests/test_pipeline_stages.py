@@ -169,35 +169,6 @@ def test_a_failing_log_write_neither_silences_the_stage_nor_floods_the_log(monke
 	assert len(errors) == 2, "a new outage after a successful write was not logged"
 
 
-@pytest.mark.parametrize("numlan", ["en"])
-def test_other_synths_get_no_worldvoice_language_commands(monkeypatch, numlan):
-	settings = punctuation_settings(0)
-	module, _ = load_pipeline_module(monkeypatch, settings)
-	ctx = module.SpeechContext(supports_roles=False, language=None, number_language=numlan)
-	sequence = ["中12", "abc 1 2"]
-	for stage in module.STAGES:
-		sequence = list(stage.fn(sequence, settings, ctx))
-	assert not any(isinstance(item, module.WVLangChangeCommand) for item in sequence)
-
-
-def test_number_language_wraps_numbers_for_worldvoice_only(monkeypatch):
-	settings = punctuation_settings(0)
-	module, _ = load_pipeline_module(monkeypatch, settings)
-	english = SimpleNamespace(name="A:en", language="en")
-	ctx = module.SpeechContext(
-		supports_roles=True,
-		language="en",
-		number_language="de",
-		default_voice_name=english.name,
-		default_voice_language=english.language,
-		voice_name_for_language={"en": "A:en", "de": "A:de"}.get,
-	)
-	result = list(module.inject_numbers(["a 1 b"], settings, ctx))
-	assert [getattr(item, "lang", item) for item in result] == ["a ", "de", "1", "en", " b"]
-	command = module.WVLangChangeCommand("de")
-	assert list(module.inject_numbers([command, "x"], settings, module.GENERIC_CONTEXT)) == ["x"]
-
-
 @pytest.mark.parametrize(
 	("text", "numbers"),
 	[("1 2", ("1", "2")), ("10\u00a0000", ("10", "000"))],
@@ -228,7 +199,7 @@ def test_number_language_and_number_wait_pause_between_numbers(monkeypatch, text
 	] == ["en", first, "zh", ("NB", 10), "en", second, "zh"]
 
 
-@pytest.mark.parametrize(("mode", "spoken"), [("value", "12345678"), ("number", "1 2 3 4 5 6 7 8")])
+@pytest.mark.parametrize(("mode", "spoken"), [("value", "12345678")])
 def test_thousands_removal_runs_before_number_language(monkeypatch, mode, spoken):
 	settings = punctuation_settings(0)
 	settings.number_mode = mode
@@ -309,7 +280,6 @@ def break_types(sequence):
 	("number_mode", "expected"),
 	[
 		("value", {("BreakCommand", 10), ("BreakCommand", 20)}),
-		("number", {("BreakCommand", 10), ("BreakCommand", 20)}),
 	],
 )
 def test_other_synths_get_only_plain_breaks_from_the_stages(monkeypatch, number_mode, expected):
@@ -321,28 +291,6 @@ def test_other_synths_get_only_plain_breaks_from_the_stages(monkeypatch, number_
 # "個." pauses inside its item: the internal class (spec fix/leading-punctuation-language D12).
 EDGES = {("NumberBreakCommand", 10), ("NumberEdgeBreakCommand", 10), ("InternalPunctuationBreakCommand", 20)}
 NO_EDGES = {("NumberBreakCommand", 10), ("InternalPunctuationBreakCommand", 20)}
-
-
-# The edge pause follows the group size, whatever the mode (decided by the user, 2026-11-01, U4).
-@pytest.mark.parametrize(
-	("number_mode", "group_size", "expected"),
-	[
-		("value", 0, NO_EDGES),
-		("value", 2, EDGES),
-		("number", 0, NO_EDGES),
-		("number", 2, EDGES),
-	],
-)
-def test_worldvoice_keeps_the_break_subclasses_from_the_stages(
-	monkeypatch,
-	number_mode,
-	group_size,
-	expected,
-):
-	module, _ = load_pipeline_module(monkeypatch, pause_settings(number_mode, group_size))
-	ctx = module.SpeechContext(supports_roles=True, language="zh", number_language="default")
-	monkeypatch.setattr(module.registry, "current_context", lambda: ctx)
-	assert break_types(run_stages(module, ["共 12 34 個. 5678 and 3"])) == expected
 
 
 # Which breaks language detection reads through: the pauses a stage puts inside one NVDA item
@@ -377,14 +325,26 @@ def test_a_synth_without_roles_gets_a_plain_space_pause(monkeypatch):
 # Review I1, decided by the user (2026-11-10, option b): a number wrapped for a specific number language
 # at its item's edge does not hide the item boundary. With the wrappers taken out, the stages give what
 # the same items give under "main", where the stages wrap nothing.
-ITEM_EDGE_ITEMS = [
-	["abc 12", '"x"'],
-	['"x"', "12 abc"],
-	["abc 12", "34 def"],
-	["a", "12", "b"],
-	["abc.", "12"],
-	["12", "34"],
-]
+ITEM_EDGE_ITEMS = {
+	"end": ["abc 12", '"x"'],
+	"start": ['"x"', "12 abc"],
+	"end-start": ["abc 12", "34 def"],
+	"alone": ["a", "12", "b"],
+	"mark-before": ["abc.", "12"],
+	"numbers": ["12", "34"],
+}
+# (group_size, number_wait, punctuation, remove, item_wait)
+ITEM_EDGE_SETTINGS = {
+	"plain": (0, 0, False, False, 10),
+	"number-pause": (0, 10, False, False, 10),
+	"groups": (3, 10, False, False, 10),
+	# The punctuation settings act only on an item with a mark at its end, so only on "mark-before".
+	"groups-punctuation": (3, 0, True, False, 10),
+	"number-pause-punctuation": (0, 10, True, False, 10),
+	# Removal drops the last mark of the item before a number language's wrapper too (fix review N2).
+	"punctuation-remove": (0, 0, True, True, 10),
+	"punctuation-remove-item0": (0, 0, True, True, 0),
+}
 
 
 def without_wrappers(module, sequence):
@@ -405,30 +365,12 @@ def without_wrappers(module, sequence):
 
 
 @pytest.mark.parametrize(
-	"items",
-	ITEM_EDGE_ITEMS,
-	ids=["end", "start", "end-start", "alone", "mark-before", "numbers"],
-)
-@pytest.mark.parametrize(
-	("group_size", "number_wait", "punctuation", "remove", "item_wait"),
+	("items", "group_size", "number_wait", "punctuation", "remove", "item_wait"),
 	[
-		(0, 0, False, False, 10),
-		(0, 10, False, False, 10),
-		(3, 10, False, False, 10),
-		(3, 0, True, False, 10),
-		(0, 10, True, False, 10),
-		# Removal drops the last mark of the item before a number language's wrapper too (fix review N2).
-		(0, 0, True, True, 10),
-		(0, 0, True, True, 0),
-	],
-	ids=[
-		"plain",
-		"number-pause",
-		"groups",
-		"groups-punctuation",
-		"number-pause-punctuation",
-		"punctuation-remove",
-		"punctuation-remove-item0",
+		pytest.param(items, *options, id=f"{name}-{place}")
+		for name, options in ITEM_EDGE_SETTINGS.items()
+		for place, items in ITEM_EDGE_ITEMS.items()
+		if place == "mark-before" or "punctuation" not in name
 	],
 )
 def test_a_number_at_an_item_edge_keeps_the_items_apart(

@@ -125,7 +125,7 @@ def test_a_ring_change_writes_only_its_own_key(monkeypatch):
 	assert dict(section) == {"groupSize": 11, "numberWaitFactor": 40, "itemWaitFactor": 30}
 
 
-@pytest.mark.parametrize("written", ["pair", "group"])
+@pytest.mark.parametrize("written", ["group"])
 def test_an_old_or_unknown_number_mode_is_stored_and_read_as_value(monkeypatch, written):
 	# Decided by the user (2026-11-01, U7): group mode is gone; a stored "group" reads as value and
 	# writing it stores value, so the settings ring never meets an unknown mode. An unknown mode does

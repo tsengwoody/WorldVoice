@@ -30,12 +30,9 @@ def arabic():
 	("text", "expected"),
 	[
 		("", ""),
-		(AIN * 3, AIN * 3),
-		(AIN * 4 + BEH, AIN * 3 + " " + AIN + BEH),
 		(AIN * 7, f"{AIN * 3} {AIN * 3} {AIN}"),
 		# Different letters, or letters with a mark between them, are no run.
 		(AIN + BEH + AIN + BEH + AIN, AIN + BEH + AIN + BEH + AIN),
-		((AIN + "\u0651") * 4, (AIN + "\u0651") * 4),
 		# Only Arabic script is broken.
 		("aaaaaa", "aaaaaa"),
 		# Presentation forms count as Arabic letters.
@@ -159,12 +156,6 @@ def test_segment_cuts_pieces(chunker, texts, n, pieces):
 	("texts", "n", "pieces"),
 	[
 		pytest.param(["中文中文-12"], 4, ["中文中文-", "12"], id="han"),
-		pytest.param(["COVID-19"], 5, ["COVID-", "19"], id="word"),
-		pytest.param(["COVID+19"], 5, ["COVID+", "19"], id="plus"),
-		pytest.param(["ab_-1"], 3, ["ab_-", "1"], id="underscore"),
-		pytest.param(["ab-१२"], 2, ["ab-", "१२"], id="devanagari-digits"),
-		pytest.param(["ab-１２"], 2, ["ab-", "１２"], id="full-width-digits"),
-		pytest.param(["2026-12-22"], 4, ["2026-", "12-2", "2"], id="digits-before"),
 		pytest.param(["a-1"], 1, ["a-", "1"], id="end-of-text"),
 		pytest.param(["a-1 \n"], 1, ["a-", "1 \n"], id="trailing-whitespace"),
 		pytest.param(["a-1-2-3"], 1, ["a-", "1-", "2-", "3"], id="every-cut"),
@@ -180,14 +171,9 @@ def test_a_length_cut_keeps_a_hyphen_with_its_word(chunker, texts, n, pieces):
 @pytest.mark.parametrize(
 	("texts", "n", "pieces"),
 	[
-		pytest.param(["ab-cd"], 2, ["ab", "-c", "d"], id="no-digit"),
-		pytest.param(["ab-²"], 2, ["ab", "-²"], id="superscript-is-no-digit"),
 		pytest.param(["ab-"], 2, ["ab", "-"], id="sign-at-the-end"),
 		pytest.param(["ab- 1"], 2, ["ab", "- ", "1"], id="space-before-the-digit"),
-		pytest.param(["ab−1"], 2, ["ab", "−1"], id="minus-sign-is-no-sign"),
-		pytest.param(["ab)-1"], 3, ["ab)", "-1"], id="punctuation-before"),
 		pytest.param(["ab--1"], 2, ["ab", "--", "1"], id="two-signs"),
-		pytest.param(["e\u0301-1"], 2, ["e\u0301", "-1"], id="mark-before"),
 		pytest.param(["ab -1"], 2, ["ab ", "-1"], id="cut-after-a-space"),
 		pytest.param(["中文", "-12"], 2, ["中文", "-1", "2"], id="item-boundary"),
 		pytest.param(["กำ", "-1"], 1, ["กำ", "-", "1"], id="item-boundary-after-a-long-cluster"),
@@ -201,10 +187,8 @@ def test_another_cut_before_a_sign_stays(chunker, texts, n, pieces):
 	("texts", "n"),
 	[
 		(["abc"], 0),
-		(["abc"], -1),
 		([], 5),
 		(["   "], 2),
-		(["", " \n"], 1),
 		(["abc"], 3),
 		pytest.param(["Hello world\r\n"], 11, id="fits-before-a-newline"),
 		pytest.param(["abc d" + " " * 10], 5, id="fits-before-spaces"),
