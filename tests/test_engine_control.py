@@ -40,6 +40,18 @@ def test_stop_gate_blocks_until_every_stop_returns(control):
 	assert woke.wait(WAIT_TIMEOUT)
 
 
+def test_the_gate_stays_closed_until_every_stop_ends(control):
+	condition = Condition()
+	gate = control.StopGate(condition)
+	with gate.hold():
+		with gate.hold():
+			pass
+		with condition:
+			assert not gate.clear, "The first stop to end opened the gate"
+	with condition:
+		assert gate.clear
+
+
 def test_stop_gate_releases_after_an_error(control):
 	gate = control.StopGate(Condition())
 	with pytest.raises(OSError), gate.hold():
