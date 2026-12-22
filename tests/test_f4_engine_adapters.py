@@ -138,7 +138,10 @@ def test_variant_metadata_read_preserves_playback_state(monkeypatch, engine):
 		lambda language, voice_id: ["plain", "bright"],
 	)
 	adapter.id = "b"
-	assert [variant["id"] for variant in adapter.variants] == ["plain", "bright"]
+	assert list(adapter.variants) == [
+		{"id": "plain", "name": "plain"},
+		{"id": "bright", "name": "bright"},
+	]
 	assert (core.voice, core.rate, core.pitch, core.waitfactor) == ("a", 71, 63, 2)
 
 

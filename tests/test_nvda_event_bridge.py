@@ -293,18 +293,6 @@ def start_marker(env, batch_handler=None):
 	return env.ledger.prepare(env.context, (42, 7))
 
 
-def test_marker_decodes_to_segment_events(marker_env):
-	env = marker_setup(marker_env)
-	allocation = start_marker(env, lambda load: env.received.extend(load()))
-	env.index.notify(synth=env.source, index=allocation.endIndex)
-	assert [(e.kind, e.index, e.segment_id) for e in env.received] == [
-		(env.models.EventKind.INDEX, 42, 9),
-		(env.models.EventKind.INDEX, 7, 9),
-		(env.models.EventKind.SEGMENT_END, None, 9),
-	]
-	assert all(e.source_id is env.source_id for e in env.received)
-
-
 def test_marker_mode_ignores_unidentified_done(marker_env):
 	env = marker_setup(marker_env)
 	env.contract = env.models.CompletionContract(
@@ -319,12 +307,15 @@ def test_marker_mode_ignores_unidentified_done(marker_env):
 def test_marker_batch_is_decoded_when_consumer_serializes_it(marker_env):
 	env = marker_setup(marker_env)
 	allocation = start_marker(env)
-	env.bridge._onIndex(env.source, allocation.endIndex)
+	env.index.notify(synth=env.source, index=allocation.endIndex)
 	assert len(env.suppliers) == 1 and env.received == []
 	events = env.suppliers[0]()
-	assert [e.index for e in events] == [42, 7, None]
-	assert events[-1].kind is env.models.EventKind.SEGMENT_END
-	assert events[-1].segment_id == env.context.segment_id
+	assert [(e.kind, e.index, e.segment_id) for e in events] == [
+		(env.models.EventKind.INDEX, 42, 9),
+		(env.models.EventKind.INDEX, 7, 9),
+		(env.models.EventKind.SEGMENT_END, None, 9),
+	]
+	assert all(e.source_id is env.source_id for e in events)
 	assert env.suppliers[0]() == ()
 
 

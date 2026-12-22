@@ -157,13 +157,6 @@ def test_same_source_rebind_preserves_high_water(env):
 	assert env.ledger.receiveIndex(rebound_id, 502) == ()
 
 
-def test_alias_same_binding_does_not_reset(env):
-	env.ledger.prepare(env.context, ())
-	env.ledger.bind(env.source, env.source_id, env.contract)
-	assert env.ledger.prepare(env.models.PlaybackContext(env.source_id, 2), ()).endIndex == 502
-	assert [e.segment_id for e in env.ledger.receiveIndex(env.source_id, 501)] == [1]
-
-
 def test_equal_but_distinct_source_uses_identity(env):
 	class EqualSource:
 		def __eq__(self, other):
@@ -548,9 +541,14 @@ def test_decode_binding_token_cannot_consume_replacement_segment(env, same_sourc
 def test_duplicate_bind_token_still_decodes_existing_segment(env):
 	token = env.ledger.bind(env.source, env.source_id, env.contract)
 	allocation = env.ledger.prepare(env.context, (42,))
-	env.ledger.bind(env.source, env.source_id, env.contract)
+	assert env.ledger.bind(env.source, env.source_id, env.contract) is token
 	events = env.ledger.receiveIndex(env.source_id, allocation.endIndex, bindingToken=token)
 	assert [(e.index, e.segment_id) for e in events] == [(42, 1), (None, 1)]
+	# Once the range is free, another bind must not send the cursor back to its start either.
+	env.ledger.retireSegment(env.context)
+	env.ledger.bind(env.source, env.source_id, env.contract)
+	following = env.ledger.prepare(env.models.PlaybackContext(env.source_id, 2), ())
+	assert following.endIndex == allocation.endIndex + 1
 
 
 @pytest.fixture

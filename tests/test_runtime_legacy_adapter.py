@@ -5,7 +5,6 @@ from addon_loader import load_definitions
 from hypothesis import HealthCheck, example, given, settings, strategies as st
 from legacy_adapter_harness import Core, legacy_class
 from runtime_harness import RUNTIME, MemoryRepository, load_index_support, make_spec
-from worldvoice_cancel_wrapper_harness import load_real_driver_with_native_stubs
 
 
 def test_lifecycle_metadata_and_apply_order(bridge_modules, rt):
@@ -334,52 +333,6 @@ def test_onecore_cached_a_b_a_restores_language(bridge_modules, rt):
 	assert session.activate("OneCore:a") is True
 	assert (core.voice, core.language, core.rate) == ("a", "en", 72)
 	assert session.activate("OneCore:a") is False
-
-
-@pytest.mark.parametrize("engine", ["VE", "Cerence"])
-def test_real_variant_and_waitfactor_hooks(bridge_modules, rt, monkeypatch, engine):
-	harness = load_real_driver_with_native_stubs(monkeypatch, engine)
-
-	class LegacyVoice(harness.module.Voice):
-		extraCapabilities = frozenset({"variant", "waitfactor"})
-
-	cls = LegacyVoice
-	core = Core()
-	# VE queues inner settings on its BgThread; this fake runs them at once.
-	core._bgQueue = SimpleNamespace(put=lambda task: task())
-	core.getVoiceInstance = lambda key: "native:" + key
-	core.getParameter = lambda *args, **kwargs: "plain"
-	core.availableVariants = {"plain": object(), "bright": object()}
-	writes = []
-	monkeypatch.setattr(
-		harness.module,
-		"TtsSetParamList",
-		lambda instance, pair: lambda: writes.append((instance, pair[1])),
-	)
-	monkeypatch.setattr(
-		harness.module.ve2 if engine == "VE" else harness.module.ttsapi,
-		"getSpeechDBList",
-		lambda language, key: ["plain", "bright"],
-	)
-	monkeypatch.setattr(cls, "createCore", classmethod(lambda cls: core), raising=False)
-	monkeypatch.setattr(cls, "supportedSettings", classmethod(lambda cls: ["rate"]), raising=False)
-	voice = object.__new__(cls)
-	voice.id = "a"
-	# The harness's Voice base is a plain object; a bound facade exposes core.
-	voice.core = core
-	adapter = bridge_modules.adapter.VoiceClassAdapter(cls, lambda key: voice)
-	adapter.open()
-	core.writes.clear()
-	assert adapter.capabilities.supports_waitfactor is True
-	assert adapter.variants(engine + ":a") == (
-		{"id": "plain", "name": "plain"},
-		{"id": "bright", "name": "bright"},
-	)
-	assert core.writes == []
-	state = rt.voice_settings.VoiceState(make_spec(engine + ":a"), {"variant": "bright", "waitfactor": 4})
-	adapter.apply(state.spec, state.snapshot())
-	assert (core.voice, core.rate, core.waitfactor) == ("a", 50, 4)
-	assert writes == [("native:a", "bright")]
 
 
 @pytest.fixture

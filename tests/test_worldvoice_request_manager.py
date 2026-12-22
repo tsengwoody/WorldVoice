@@ -617,29 +617,6 @@ def test_cancel_during_active_skips_core_speak(manager, voice):
 	assert voice.core.spoken == []
 
 
-def test_cancel_during_speak_stops_core_again_after_speak_returns(manager, voice):
-	entered = threading.Event()
-	release_speak = threading.Event()
-
-	def blocking_speak(text):
-		entered.set()
-		assert release_speak.wait(HOLD_TIMEOUT)
-		voice.core.spoken.append(text)
-
-	voice.core.speak = blocking_speak
-	request = manager.new_request()
-	append_speech(manager, request, voice, lambda: voice.core.speak(["old"]))
-	completed = threading.Event()
-	request.tasks[0].future.add_done_callback(lambda _: completed.set())
-	assert manager.submit_request(request)
-	assert entered.wait(WAIT_TIMEOUT)
-	cancel(manager, [voice])
-	release_speak.set()
-	assert completed.wait(WAIT_TIMEOUT)
-	assert request.tasks[0].future.cancelled()
-	assert voice.core.cancel_count == 2
-
-
 def test_pending_speech_is_cancelled_but_new_request_runs(manager, voice, buses):
 	first_entered = threading.Event()
 	old_entered = threading.Event()

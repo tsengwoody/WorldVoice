@@ -499,8 +499,9 @@ def test_cancel_during_speak_stops_again_and_discards_synchronous_done(manager, 
 		release.set()
 	with pytest.raises(CancelledError):
 		future.result(WAIT_TIMEOUT)
-	manager._q.join()
+	# Before the join: the future completes only after the engine was stopped again.
 	assert port.cancel_count == cancels + 1
+	manager._q.join()
 	assert output.done_count == 0
 
 
