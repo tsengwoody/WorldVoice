@@ -291,10 +291,6 @@ def test_a_voice_switch_after_a_settings_ring_toggle_matches_the_controls_to_the
 	assert pause_controls_enabled(panel) == (enabled, enabled, enabled)
 
 
-def group_size_enabled(panel):
-	return panel.groupSizeSpin.enabled
-
-
 OTHER_SETTINGS = (DriverSetting("voice"), NumericDriverSetting("rate"))
 
 
@@ -377,7 +373,7 @@ def test_a_rebuild_for_worldvoice_from_worldvoice_places_the_controls_again(monk
 	assert names.index("Punctuation pause characters:") == names.index("punctuationWaitFactor") + 1
 	assert panel.groupSizeSpin is not oldSpin and panel.nummodList is not oldList
 	assert oldSpin.destroyed and not panel.groupSizeSpin.destroyed
-	assert group_size_enabled(panel) is True
+	assert panel.groupSizeSpin.enabled is True
 	spin = panel.groupSizeSpin
 	assert before(panel.children, spin) is before(panel.tab_order, spin) is panel.nummodList
 

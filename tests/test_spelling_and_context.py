@@ -1,4 +1,4 @@
-"""Behavior of code rewritten for lint, pinned before the rewrite."""
+"""The driver's patched speakSpelling and the speech context of the current synth."""
 
 import types
 

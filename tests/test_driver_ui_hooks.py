@@ -43,17 +43,11 @@ def test_voice_manager_is_the_private_manager_or_none(synth):
 	assert synth.synth.voiceManager is None
 
 
-@pytest.mark.parametrize(
-	"timing,expected",
-	[
-		("after", ["unregister"]),
-	],
-)
-def test_refresh_registers_only_for_detection_before_nvda(synth, timing, expected):
-	synth.detection.timing = timing
+def test_refresh_unregisters_for_detection_after_nvda(synth):
+	synth.detection.timing = "after"
 	synth.synth.uwv = True
 	synth.synth.refreshLanguageDetection()
-	assert [call[0] for call in synth.calls] == expected
+	assert [call[0] for call in synth.calls] == ["unregister"]
 
 
 def test_setting_uwv_refreshes_language_detection(synth, monkeypatch):

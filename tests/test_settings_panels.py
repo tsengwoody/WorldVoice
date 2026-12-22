@@ -618,10 +618,8 @@ def test_log_panel_save_fixes_an_invalid_enable_flag(monkeypatch, ticked):
 	assert dict(section)["enable"] is ticked
 
 
-@pytest.mark.parametrize("stored", ["maybe"])
-def test_log_panel_declined_enable_never_stores_logging_on(monkeypatch, stored):
-	refused = ["enable"] if stored == "maybe" else []
-	env, section = real_log_env(monkeypatch, refused=refused, enable=stored)
+def test_log_panel_declined_enable_never_stores_logging_on(monkeypatch):
+	env, section = real_log_env(monkeypatch, refused=["enable"], enable="maybe")
 	env.confirm_answer[0] = env.wx.NO
 	panel, _sizer = build(env, "LogSettingsPanel")
 	panel._enableCheckbox.SetValue(True)

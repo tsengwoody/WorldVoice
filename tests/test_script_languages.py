@@ -9,15 +9,6 @@ from mutation_support import running_under_mutmut
 
 SCRIPT_LANGUAGES_PATH = WORLDVOICE / "languageDetection/scriptLanguages.py"
 
-# What config["WorldVoice"]["autoLanguageSwitching"] stores, so these never change.
-STORED_ROWS = [
-	("Latin", "latinCharactersLanguage", "en"),
-	("Han", "cjkCharactersLanguage", "ja"),
-	("Arabic", "arabicCharactersLanguage", "ar"),
-	("Cyrillic", "cyrillicCharactersLanguage", "ru"),
-	("Devanagari", "devanagariCharactersLanguage", "hi"),
-]
-
 
 @pytest.fixture
 def module(monkeypatch):

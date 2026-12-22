@@ -70,24 +70,6 @@ def detect(env, sequence, *, languages, base, number_language=None, **preference
 	return shape(env, detector.add_detected_language_commands(sequence))
 
 
-# Outputs that phase 33 must not change (its spec §10.1).
-@pytest.mark.parametrize(
-	"languages,base,preferences,sequence,expected",
-	[
-		pytest.param(
-			("zh_TW",),
-			"zh_TW",
-			{},
-			[L("de_DE"), "hallo 你好"],
-			[("lang", "de_DE"), "hallo ", ("lang", "zh"), "你好"],
-			id="no-latin-voice",
-		),
-	],
-)
-def test_detection_characterization(env, languages, base, preferences, sequence, expected):
-	assert detect(env, sequence, languages=languages, base=base, **preferences) == expected
-
-
 # Cyrillic and Devanagari have an assumed-language choice like Latin, Han and Arabic (2026-10-23).
 @pytest.mark.parametrize(
 	"languages,preferences,sequence,expected",
@@ -155,6 +137,14 @@ def test_configured_cyrillic_and_devanagari_languages(env, languages, preference
 			[L("en_GB"), "hello"],
 			[("lang", "en_GB"), "hello"],
 			id="installed-primary",
+		),
+		pytest.param(
+			("zh_TW",),
+			"zh_TW",
+			{},
+			[L("de_DE"), "hallo 你好"],
+			[("lang", "de_DE"), "hallo ", ("lang", "zh"), "你好"],
+			id="no-latin-voice",
 		),
 	],
 )
@@ -614,57 +604,29 @@ def test_leading_punctuation_reads_the_mode_once_per_sequence(env):
 # modes, as today, even when the script's assumed language differs from the base (spec
 # feat/shared-characters-main §2: B comes first in both orders then).
 @pytest.mark.parametrize("mode", ["follow", "main"])
-@pytest.mark.parametrize(
-	("sequence", "languages", "base", "preferences", "expected"),
-	[
-		pytest.param(
-			["我用iPhone", BREAK, "（手機）"],
-			("zh_TW", "en_US", "ja_JP"),
-			"zh_TW",
-			{"cjk": "ja"},
-			["我用", ("lang", "en"), "iPhone", BREAK, ("lang", "zh_TW"), "（手機）"],
-			id="new-item-han-after-latin",
-		),
-	],
-)
-def test_a_switched_language_that_cannot_read_the_script_gives_the_base(
-	env,
-	mode,
-	sequence,
-	languages,
-	base,
-	preferences,
-	expected,
-):
-	assert detect(env, sequence, languages=languages, base=base, shared=mode, **preferences) == expected
-
-
-INTERNAL_BREAKS = [
-	"InternalPunctuationBreakCommand",
-]
+def test_a_switched_language_that_cannot_read_the_script_gives_the_base(env, mode):
+	result = detect(
+		env,
+		["我用iPhone", BREAK, "（手機）"],
+		languages=("zh_TW", "en_US", "ja_JP"),
+		base="zh_TW",
+		cjk="ja",
+		shared=mode,
+	)
+	assert result == ["我用", ("lang", "en"), "iPhone", BREAK, ("lang", "zh_TW"), "（手機）"]
 
 
 # Option H (spec U5): a pause a stage puts inside an item does not end it, so ' "' stays mid-line.
-@pytest.mark.parametrize("name", INTERNAL_BREAKS)
-def test_internal_breaks_continue_the_item(env, name):
-	pause = getattr(env.breaks, name)(0)
+def test_a_punctuation_pause_continues_the_item(env):
+	pause = env.breaks.InternalPunctuationBreakCommand(0)
 	result = detect(env, ["abc", ",", pause, ' "नेपाल"'], languages=NE, base="en_US")
 	assert result == ["abc", ",", pause, ' "', ("lang", "ne"), 'नेपाल"']
 
 
-@pytest.mark.parametrize(
-	"name",
-	["IndexCommand"],
-)
-def test_boundaries_end_the_item(env, name):
-	if name == "plain":
-		boundary = BreakCommand(10)
-	elif name == "IndexCommand":
-		boundary = env.IndexCommand(1)
-	else:
-		boundary = getattr(env.breaks, name)(0)
-	result = detect(env, ["abc", ",", boundary, ' "नेपाल"'], languages=NE, base="en_US")
-	assert result == ["abc", ",", boundary, ("lang", "ne"), ' "नेपाल"']
+def test_an_index_ends_the_item(env):
+	index = env.IndexCommand(1)
+	result = detect(env, ["abc", ",", index, ' "नेपाल"'], languages=NE, base="en_US")
+	assert result == ["abc", ",", index, ("lang", "ne"), ' "नेपाल"']
 
 
 def test_adjacent_strings_are_one_item(env):

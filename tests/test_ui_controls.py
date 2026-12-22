@@ -162,11 +162,10 @@ def test_read_control_without_a_control_is_absent(monkeypatch):
 	)
 
 
-@pytest.mark.parametrize(("current", "value"), [(1, "WorldVoice")])
-def test_read_control_reads_a_table_choice_by_its_current_selection(monkeypatch, current, value):
+def test_read_control_reads_a_table_choice_by_its_current_selection(monkeypatch):
 	env = helpers(monkeypatch)
-	control = Recorder(selection=1 - current, current=current)
-	assert env.controls.readControl(env.spec("scope"), control) == value
+	control = Recorder(selection=0, current=1)
+	assert env.controls.readControl(env.spec("scope"), control) == "WorldVoice"
 	assert "GetSelection" not in names(control.calls)
 
 
@@ -213,11 +212,9 @@ def test_apply_dependencies_skips_a_dependent_without_a_control(monkeypatch):
 
 
 def test_apply_dependencies_only_enables_dependents(monkeypatch):
-	# Disabled controls keep their values because nothing but Enable is called on them; the group
-	# size is not a dependent any more (decided by the user, 2026-11-01, U1).
+	# Disabled controls keep their values because nothing but Enable is called on them.
 	env = helpers(monkeypatch)
-	apply(env, {"number_mode": "number", "punctuation_pause_enabled": True}.__getitem__)
-	assert env.recorders["group_size"].calls == []
+	apply(env, {"punctuation_pause_enabled": True}.__getitem__)
 	for key, recorder in env.recorders.items():
 		if key in PAUSE_DEPENDENTS:
 			assert recorder.calls == [("Enable", True)], key

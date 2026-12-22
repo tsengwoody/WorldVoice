@@ -213,9 +213,8 @@ def test_save_skips_a_default_nobody_stored(repository, conf):
 	assert conf["WorldVoice"]["voices"] == {}
 
 
-@pytest.mark.parametrize("stored", ["abc"])
-def test_save_stores_a_default_over_a_stored_value(repository, conf, stored):
-	conf["WorldVoice"]["voices"]["Fake:a"] = {"rate": stored}
+def test_save_stores_a_default_over_a_stored_value(repository, conf):
+	conf["WorldVoice"]["voices"]["Fake:a"] = {"rate": "abc"}
 	repository.save(make_spec(), {"rate": 50, "pitch": 50})
 	assert conf["WorldVoice"]["voices"] == {"Fake:a": {"rate": 50}}
 

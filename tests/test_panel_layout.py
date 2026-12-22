@@ -13,29 +13,6 @@ from pipeline_harness import load_settings_module
 
 layout = load_source(None, "panel_layout_under_test", WORLDVOICE / "ui/panelLayout.py", register=False)
 
-Q1 = [
-	"scope",
-	"global_wait_factor",
-	"number_language",
-	"number_mode",
-	"group_size",
-	"number_wait_factor",
-	"item_wait_factor",
-	"sayall_wait_factor",
-	"unspaced_script_space_wait_factor",
-	"punctuation_pause_enabled",
-	"remove_punctuation_characters",
-	"punctuation_wait_factor",
-	"punctuation_pause_characters",
-	"segment_wait_factor",
-	"segment_length",
-]
-PAUSE_DEPENDENTS = (
-	"remove_punctuation_characters",
-	"punctuation_wait_factor",
-	"punctuation_pause_characters",
-)
-
 
 @pytest.fixture
 def table(monkeypatch):

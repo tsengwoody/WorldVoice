@@ -190,11 +190,6 @@ def voice_binding(voice):
 	return voice._binding
 
 
-def consistency_roles(voice_consistency):
-	"""The role repository the voice consistency policy reads."""
-	return voice_consistency._roles
-
-
 def bridge_bindings(bridge):
 	"""The sources the NVDA event bridge still binds, by id."""
 	return dict(bridge._sources)

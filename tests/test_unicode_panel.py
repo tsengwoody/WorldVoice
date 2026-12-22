@@ -195,25 +195,20 @@ def test_shared_characters_choice_loads_the_stored_mode(env, stored, selection):
 	assert choice.selection == selection
 
 
-@pytest.mark.parametrize(("selection", "stored", "notified"), [(1, "main", True)])
-def test_saving_the_shared_characters_choice(env, selection, stored, notified):
+def test_saving_the_shared_characters_choice(env):
 	built = build(env, LANGUAGES, {})
-	built.added[MODE].Select(selection)
+	built.added[MODE].Select(1)
 	built.panel.onSave()
-	assert built.switching["sharedCharactersMode"] == stored
-	assert any("shared_characters_mode" in changed for changed in built.notified) is notified
+	assert built.switching["sharedCharactersMode"] == "main"
+	assert any("shared_characters_mode" in changed for changed in built.notified)
 
 
-# A tester's "assumed", the unreleased mode "main" replaced, is unknown too (spec
-# feat/shared-characters-main §3).
-@pytest.mark.parametrize("stored", ["nearest"])
-def test_saving_follow_keeps_an_unknown_stored_mode(env, stored):
+def test_saving_follow_keeps_an_unknown_stored_mode(env):
 	# An unknown stored mode reads as follow, so saving follow writes nothing and the value stays for
-	# a later version that knows it; unknown script and timing values are rewritten (ledger Ruling,
-	# review M6).
-	built = build(env, LANGUAGES, {"sharedCharactersMode": stored})
+	# a later version that knows it; unknown script and timing values are rewritten.
+	built = build(env, LANGUAGES, {"sharedCharactersMode": "nearest"})
 	built.panel.onSave()
-	assert built.switching["sharedCharactersMode"] == stored
+	assert built.switching["sharedCharactersMode"] == "nearest"
 	assert not any("shared_characters_mode" in changed for changed in built.notified)
 
 

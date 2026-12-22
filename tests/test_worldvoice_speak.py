@@ -9,7 +9,6 @@ test reads the voice, chunks and pauses that would reach the engines, in order.
 import importlib
 import re
 import sys
-from itertools import pairwise
 from types import SimpleNamespace
 
 import pytest
@@ -1304,12 +1303,6 @@ def voiced_characters(result):
 	return [
 		(character, voice) for character, voice in voice_of_each_character(result) if not character.isspace()
 	]
-
-
-def voice_change_count(result):
-	"""How often the voice changes, a voice given only whitespace included (spec §3)."""
-	voices = [voice for voice, _text in result]
-	return sum(1 for before, after in pairwise(voices) if before != after)
 
 
 def heard_for_property(monkeypatch, items, **options):

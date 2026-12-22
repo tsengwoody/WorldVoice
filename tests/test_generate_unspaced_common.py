@@ -367,23 +367,17 @@ def test_download_reads_the_response_into_memory(tool, monkeypatch):
 	assert requested == ["https://example.invalid/ScriptExtensions.txt"]
 
 
-@pytest.mark.parametrize(
-	("name", "option", "error"),
-	[
-		("UnicodeData.txt", "--unicode-data", TimeoutError("timed out")),
-	],
-)
-def test_network_errors_name_the_url_and_suggest_a_local_file(tool, monkeypatch, error, name, option):
+def test_a_network_timeout_names_the_url_and_suggests_a_local_file(tool, monkeypatch):
 	def urlopen(url, timeout):
-		raise error
+		raise TimeoutError("timed out")
 
 	monkeypatch.setattr(tool, "urlopen", urlopen)
-	url = tool.ucd_url("16.0.0", name)
+	url = tool.ucd_url("16.0.0", "UnicodeData.txt")
 	with pytest.raises(SystemExit) as raised:
-		tool.download(url, option)
+		tool.download(url, "--unicode-data")
 	message = str(raised.value.code)
 	assert url in message
-	assert f"Pass a local copy of {name} with {option} PATH" in message
+	assert "Pass a local copy of UnicodeData.txt with --unicode-data PATH" in message
 
 
 def test_main_reports_a_download_failure(tool, script_data, monkeypatch, tmp_path):

@@ -70,12 +70,8 @@ def test_exact_language_comes_before_primary_language(pick, specs):
 	assert pick(specs, "A", "zh_TW", None) == "A:tw"
 
 
-@pytest.mark.parametrize(
-	("language", "engine", "expected"),
-	[("pt_BR", "B", "B:br")],
-)
-def test_exact_match_folds_separator_and_case(pick, specs, language, engine, expected):
-	assert pick(specs, engine, language, None) == expected
+def test_exact_match_folds_separator_and_case(pick, specs):
+	assert pick(specs, "B", "pt_BR", None) == "B:br"
 
 
 @pytest.mark.parametrize(
@@ -123,10 +119,9 @@ def test_mandarin_and_cantonese_are_chinese_in_the_primary_language_step(modules
 	assert modules[0].pick_voice(voices, "zh_TW").name == "chinese"
 
 
-@pytest.mark.parametrize("language", ["zh_CN"])
-def test_a_voice_of_the_exact_chinese_code_comes_before_mandarin(modules, language):
-	voices = _chinese(modules, ("mandarin", "cmn"), ("exact", language))
-	assert modules[0].pick_voice(voices, language).name == "exact"
+def test_a_voice_of_the_exact_chinese_code_comes_before_mandarin(modules):
+	voices = _chinese(modules, ("mandarin", "cmn"), ("exact", "zh_CN"))
+	assert modules[0].pick_voice(voices, "zh_CN").name == "exact"
 
 
 def test_an_engine_without_voices_raises(pick, specs):

@@ -132,15 +132,9 @@ def test_download_reads_the_response_into_memory(tool, monkeypatch):
 	assert requested == ["https://example.invalid/Scripts.txt"]
 
 
-@pytest.mark.parametrize(
-	"error",
-	[
-		TimeoutError("timed out"),
-	],
-)
-def test_network_errors_name_the_url_and_suggest_a_local_file(tool, monkeypatch, error):
+def test_a_network_timeout_names_the_url_and_suggests_a_local_file(tool, monkeypatch):
 	def urlopen(url, timeout):
-		raise error
+		raise TimeoutError("timed out")
 
 	monkeypatch.setattr(tool, "urlopen", urlopen)
 	url = tool.source_url("16.0.0")

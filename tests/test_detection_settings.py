@@ -22,11 +22,9 @@ class RecordingSection(dict):
 		super().__setitem__(key, value)
 
 
-def load_settings_module(monkeypatch, conf=None, errors=None, *, table=None):
+def load_settings_module(monkeypatch, conf=None, errors=None):
 	"""settings.py in an alias of its package, so it loads alone: not the detector (detector.py),
 	nor the package's __init__.py, which stays empty, nor the rest of the synth package.
-
-	table, given the script table module, returns the DETECTION_SCRIPTS the settings derive from.
 	"""
 	stubs = StubModules(monkeypatch)
 	stubs.module("config", conf=conf if conf is not None else {})
@@ -40,9 +38,7 @@ def load_settings_module(monkeypatch, conf=None, errors=None, *, table=None):
 	alias_package(monkeypatch, PACKAGE)
 	load_source(monkeypatch, PACKAGE + ".listeners", WORLDVOICE / "listeners.py")
 	alias_package(monkeypatch, DETECTION, WORLDVOICE / "languageDetection")
-	script_languages = load_source(monkeypatch, DETECTION + ".scriptLanguages", SCRIPT_LANGUAGES)
-	if table is not None:
-		monkeypatch.setattr(script_languages, "DETECTION_SCRIPTS", table(script_languages))
+	load_source(monkeypatch, DETECTION + ".scriptLanguages", SCRIPT_LANGUAGES)
 	return load_source(monkeypatch, DETECTION + ".settings", SETTINGS)
 
 
@@ -83,11 +79,9 @@ def test_update_stores_the_shared_characters_mode_and_names_its_field(env):
 	assert seen == [frozenset({"shared_characters_mode"})]
 
 
-# "assumed" was the unreleased mode that "main" replaced (spec feat/shared-characters-main §3).
-@pytest.mark.parametrize("mode", ["nearest"])
-def test_unknown_shared_characters_mode_is_rejected_before_any_write(env, mode):
-	with pytest.raises(ValueError, match=f"'{mode}'"):
-		env.service.update(timing="before", shared_characters_mode=mode)
+def test_unknown_shared_characters_mode_is_rejected_before_any_write(env):
+	with pytest.raises(ValueError, match="'nearest'"):
+		env.service.update(timing="before", shared_characters_mode="nearest")
 	assert env.section.writes == []
 
 
