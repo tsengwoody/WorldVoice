@@ -189,7 +189,8 @@ def composition(monkeypatch):
 		def cancel(self):
 			self.cancels += 1
 
-	def engine(name, *, fail=False, empty=False, locales=None):
+	def engine(name, *, fail=False, empty=False, locales=None, voices=None):
+		# voices maps the ids of the engine's voices to their languages, instead of a (en) and b (zh).
 		# locales maps a voice id to the locale the engine reports for it; by default the
 		# locale is the voice's language, as driver.Voice.voiceInfoToMetadata reports it.
 		locales = dict(locales or {})
@@ -203,6 +204,11 @@ def composition(monkeypatch):
 				if fail:
 					raise RuntimeError("partial open")
 				cls.opened = cls.synthDriverClass()
+				if voices is not None:
+					cls.opened.availableVoices = {
+						key: SimpleNamespace(id=key, language=language, displayName=key)
+						for key, language in voices.items()
+					}
 				return cls.opened
 
 			@classmethod
@@ -240,6 +246,7 @@ def composition(monkeypatch):
 		completion_for=lambda cls, core: models.CompletionContract(),
 		engine_classes=None,
 		get_language=lambda: "en",
+		get_windows_language=lambda: "en_US",
 		parameter_consistency=None,
 		roles=None,
 	):
@@ -252,6 +259,7 @@ def composition(monkeypatch):
 			engine_classes=engines if engine_classes is None else engine_classes,
 			conf_provider=lambda: config.conf,
 			get_language=get_language,
+			get_windows_language=get_windows_language,
 			parameter_consistency=parameter_consistency,
 			roles=roles,
 		)

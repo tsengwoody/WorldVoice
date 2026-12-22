@@ -8,13 +8,14 @@ from ..bridge.engineAdapter import VoiceClassAdapter
 from ..bridge.indexLedger import IndexLedger
 from ..bridge.nvdaEvents import NvdaEventBridge
 from ..bridge.voiceFacade import VoiceBinding
+from ..locales import with_region
 from ..runtime.completion import rule_for
 from ..runtime.models import CompletionContract, EngineCapabilities, VoiceSpec
 from ..runtime.scheduler import TaskManager
 from ..runtime.session import EngineSession, PlaybackPort
 from ..runtime.voiceSettings import VoiceEditSession, VoiceSettingsStore
 from .catalog import EMPTY_CATALOG, VoiceCatalog, group_by_primary_locale
-from .engineFilter import pick_engine_voice
+from .engineFilter import pick_engine_voice, pick_voice
 from .mainLocalePolicy import EngineConsistency, ParameterConsistency, VoiceConsistency
 from .roles import ConfigRoleRepository
 
@@ -44,6 +45,7 @@ class VoiceManager:
 		engine_classes: Mapping[str, type],
 		conf_provider: Callable[[], Any],
 		get_language: Callable[[], str],
+		get_windows_language: Callable[[], str],
 		parameter_consistency: ParameterConsistency | None = None,
 		roles: ConfigRoleRepository | None = None,
 	):
@@ -52,6 +54,7 @@ class VoiceManager:
 		self._bridge = bridge
 		self._index_ledger = index_ledger
 		self._completion_for = completion_for
+		self._get_windows_language = get_windows_language
 		self._resources: dict[str, EngineResource] = {}
 		self.catalog = EMPTY_CATALOG
 		self._instance_cache = {}
@@ -206,11 +209,14 @@ class VoiceManager:
 				self.settings.ensure(self.get_voice_spec(key)).update(waitfactor=value)
 
 	def _get_default_voice_spec(self) -> VoiceSpec:
-		lang = self._get_language()
-		try:
-			return next(v for v in self.table if v.language == lang)
-		except StopIteration:
-			return self.table[0]
+		return pick_voice(self.table, self._voice_language(self._get_language()))
+
+	def _voice_language(self, language: str) -> str:
+		"""language as voices are compared with it: with the region Windows uses, when it has none.
+
+		NVDA's interface language is often a bare en or fr, which fits the voices of every region.
+		"""
+		return with_region(language, self._get_windows_language())
 
 	def get_voice_instance(self, voice_name):
 		try:
@@ -302,14 +308,16 @@ class VoiceManager:
 		"""The voice a switch to engine picks for language: its role voice, else by language.
 
 		As in the lookup, a full locale's role of another engine counts as unassigned, so the
-		primary language's role is tried next.
+		primary language's role is tried next. The region Windows adds only helps to compare voice
+		languages: a role stored under a full locale NVDA does not use stays hidden.
 		"""
 
 		def of_engine(name: str) -> bool:
 			spec = self.catalog.by_name.get(name)
 			return spec is not None and spec.engine == engine
 
-		return pick_engine_voice(self.table, engine, language, self.roles.voice_for(language, of_engine))
+		role_voice = self.roles.voice_for(language, of_engine)
+		return pick_engine_voice(self.table, engine, self._voice_language(language), role_voice)
 
 	@property
 	def all_languages(self):

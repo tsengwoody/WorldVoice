@@ -262,6 +262,7 @@ class SynthDriver(BaseSynthDriver):
 					engine_classes=ready_engine_classes(config.conf["WorldVoice"]["engine"]),
 					conf_provider=lambda: config.conf,
 					get_language=languageHandler.getLanguage,
+					get_windows_language=languageHandler.getWindowsLanguage,
 				)
 				manager = self._voiceManager
 				self._teardown.add(

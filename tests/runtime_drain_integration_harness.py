@@ -375,6 +375,7 @@ def assemble(monkeypatch, tmp_path, *, supported=True, index_range=(1, 9999)):
 		engine_classes=engine_classes,
 		conf_provider=lambda: config.conf,
 		get_language=lambda: "en",
+		get_windows_language=lambda: "en_US",
 	)
 	builder = importlib.import_module(PACKAGE + ".runtime.requestBuilder")
 	for name, control in controls.items():

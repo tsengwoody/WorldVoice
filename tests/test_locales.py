@@ -1,4 +1,4 @@
-"""One primary-language helper, shared by the voice roles and the language detector."""
+"""The locale helpers shared by the voice roles, the language detector and the voice picked for a language."""
 
 import ast
 import re
@@ -27,6 +27,31 @@ def locales(monkeypatch):
 )
 def test_primary_language_is_the_first_subtag(locales, locale, primary):
 	assert locales.primary_language(locale) == primary
+
+
+@pytest.mark.parametrize(
+	("language", "windows", "expected"),
+	[
+		("en", "en_US", "en_US"),
+		("en", "en-US", "en-US"),
+		("EN", "en_US", "en_US"),
+		("sr", "sr_LATN_RS", "sr_LATN_RS"),
+		("en", "en", "en"),
+		("en", "fr_FR", "en"),
+		# Another language whose code only starts the same way.
+		("es", "est_EE", "es"),
+		("en_GB", "en_US", "en_GB"),
+		("en-GB", "en_US", "en-GB"),
+		("zh_TW", "zh_HK", "zh_TW"),
+		("en", None, "en"),
+		("en", "", "en"),
+		("", "", ""),
+		("", "en_US", ""),
+		(None, None, None),
+	],
+)
+def test_a_language_without_a_region_takes_the_one_windows_uses(locales, language, windows, expected):
+	assert locales.with_region(language, windows) == expected
 
 
 @given(st.text(alphabet=st.sampled_from("aZ-_ßİ"), max_size=8))

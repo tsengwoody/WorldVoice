@@ -56,12 +56,14 @@ def _construction_environment(failure, changes, close_error=None):
 			engine_classes,
 			conf_provider,
 			get_language,
+			get_windows_language,
 		):
 			assert index_ledger is bridge.ledger
 			assert callable(completion_for)
 			assert engine_classes == {"A": object}
 			assert conf_provider() is environment["config"].conf
 			assert get_language() == "en"
+			assert get_windows_language() == "en_US"
 			if failure == "manager":
 				raise RuntimeError("no voices")
 			changes.append("engine started")
@@ -175,7 +177,10 @@ def _construction_environment(failure, changes, close_error=None):
 		"VoiceSettingsStore": lambda repository: object(),
 		"config": types.SimpleNamespace(conf=worldvoice_conf()),
 		"getSynth": unavailable_synth,
-		"languageHandler": types.SimpleNamespace(getLanguage=lambda: "en"),
+		"languageHandler": types.SimpleNamespace(
+			getLanguage=lambda: "en",
+			getWindowsLanguage=lambda: "en_US",
+		),
 		"FOLLOW": "default",
 		"MAIN": "main",
 		"NumberLanguageChoice": number_language_choice_class(),
@@ -335,7 +340,11 @@ def test_stages_register_after_the_detector():
 
 def manager_providers():
 	config = sys.modules["config"]
-	return {"conf_provider": lambda: config.conf, "get_language": lambda: "en"}
+	return {
+		"conf_provider": lambda: config.conf,
+		"get_language": lambda: "en",
+		"get_windows_language": lambda: "en_US",
+	}
 
 
 def test_voice_manager_logs_close_failures_under_the_published_engine_name(monkeypatch):

@@ -1,4 +1,4 @@
-"""pick_engine_voice: the voice a speech engine switch picks (spec §3.3)."""
+"""The voice picked for a language: pick_engine_voice for an engine switch, and the pick_voice it uses."""
 
 import importlib
 import sys
@@ -107,6 +107,26 @@ def test_a_voice_without_language_never_matches_an_empty_request(pick, modules):
 		for voice_id, language in (("a", "en"), ("x", ""))
 	)
 	assert pick(specs, "C", "", None) == "C:a"
+
+
+def _chinese(modules, *voices):
+	models = modules[1]
+	return [
+		models.VoiceSpec(id=name, name=name, description="", language=language, engine="C", locale=language)
+		for name, language in voices
+	]
+
+
+@pytest.mark.parametrize("code", ["cmn", "yue", "cmn-latn-pinyin", "YUE"])
+def test_mandarin_and_cantonese_are_chinese_in_the_primary_language_step(modules, code):
+	voices = _chinese(modules, ("first", "af"), ("chinese", code))
+	assert modules[0].pick_voice(voices, "zh_TW").name == "chinese"
+
+
+@pytest.mark.parametrize("language", ["zh", "zh_CN"])
+def test_a_voice_of_the_exact_chinese_code_comes_before_mandarin(modules, language):
+	voices = _chinese(modules, ("mandarin", "cmn"), ("exact", language))
+	assert modules[0].pick_voice(voices, language).name == "exact"
 
 
 def test_an_engine_without_voices_raises(pick, specs):
