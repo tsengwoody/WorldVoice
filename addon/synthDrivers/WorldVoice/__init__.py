@@ -1,5 +1,3 @@
-import os
-import sys
 from collections import OrderedDict
 from typing import Any
 
@@ -66,11 +64,6 @@ from .voices.numberLanguageChoice import NumberLanguageChoice
 from .voices.settingsRepository import ConfigVoiceSettingsRepository
 
 _: Any
-
-# The add-on root stays on sys.path although this package imports nothing from it: the
-# global plugin imports generics.coreArchive after importing this package.
-baseDir = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-sys.path.insert(0, baseDir)
 
 addonHandler.initTranslation()
 

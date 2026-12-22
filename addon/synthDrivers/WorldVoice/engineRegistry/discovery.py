@@ -20,7 +20,8 @@ class EngineSpec:
 	label: str
 	source: str
 	module_name: str
-	import_root: str
+	# The folder a workspace engine is imported from; None for a bundled one, a subpackage of this add-on.
+	import_root: str | None
 	default_enabled: bool
 
 
@@ -92,7 +93,13 @@ def _load_manifest(path: Path, logger: Any = None) -> dict[str, Any] | None:
 	return data
 
 
-def _build_engine_spec(name: str, source: str, module_name: str, import_root: str, manifest: dict[str, Any]):
+def _build_engine_spec(
+	name: str,
+	source: str,
+	module_name: str,
+	import_root: str | None,
+	manifest: dict[str, Any],
+):
 	label = manifest.get("label", name)
 	default_enabled = manifest.get("defaultEnabled")
 	if default_enabled is None:
@@ -107,12 +114,8 @@ def _build_engine_spec(name: str, source: str, module_name: str, import_root: st
 	)
 
 
-def _get_internal_import_root(internal_root: Path, internal_package: str) -> str:
-	return str(internal_root.parents[len(internal_package.split(".")) - 1])
-
-
-def _load_module(module_name: str, import_root: str):
-	if import_root not in sys.path:
+def _load_module(module_name: str, import_root: str | None):
+	if import_root is not None and import_root not in sys.path:
 		sys.path.insert(0, import_root)
 	return importlib.import_module(module_name)
 
@@ -127,7 +130,6 @@ def discover_engine_specs(
 	specs: list[EngineSpec] = []
 	internal_root_path = Path(internal_root)
 	external_root_path = Path(external_root)
-	internal_import_root = _get_internal_import_root(internal_root_path, internal_package)
 
 	for name, manifest_path, source in _iter_internal_candidates(internal_root_path):
 		if not manifest_path.is_file():
@@ -136,9 +138,7 @@ def discover_engine_specs(
 		manifest = _load_manifest(manifest_path, logger=logger)
 		if manifest is None:
 			continue
-		specs.append(
-			_build_engine_spec(name, source, f"{internal_package}.{name}", internal_import_root, manifest),
-		)
+		specs.append(_build_engine_spec(name, source, f"{internal_package}.{name}", None, manifest))
 
 	for name, manifest_path, source in _iter_external_candidates(external_root_path):
 		if not manifest_path.is_file():

@@ -6,6 +6,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
+from addon_loader import alias_package
 
 WORLDVOICE = Path(__file__).resolve().parents[1] / "addon" / "synthDrivers" / "WorldVoice"
 PACKAGE = "discovery_test_worldvoice"
@@ -131,11 +132,11 @@ def test_discovery_reads_internal_then_external_engines_and_their_manifests(disc
 
 	specs = discovery.discover_engine_specs(internal, "pkg.driver", external, logger=log)
 
-	src = str(tmp_path / "src")
 	assert specs == [
-		discovery.EngineSpec("Alpha", "Alpha Engine", "internal", "pkg.driver.Alpha", src, True),
+		# Bundled engines are subpackages of the running add-on: they need no folder on sys.path.
+		discovery.EngineSpec("Alpha", "Alpha Engine", "internal", "pkg.driver.Alpha", None, True),
 		# An empty label falls back to the name; a string flag is read as a boolean.
-		discovery.EngineSpec("Beta", "Beta", "internal", "pkg.driver.Beta", src, False),
+		discovery.EngineSpec("Beta", "Beta", "internal", "pkg.driver.Beta", None, False),
 		# External engines import from their own folder and are off unless they say otherwise.
 		discovery.EngineSpec("Ext", "Ext", "external", "Ext", str(external / "Ext"), False),
 		discovery.EngineSpec("On", "Switched on", "external", "On", str(external / "On"), True),
@@ -147,6 +148,26 @@ def test_discovery_reads_internal_then_external_engines_and_their_manifests(disc
 		level == "warning" and message.startswith("Skipping Broken engine candidate: invalid manifest")
 		for level, message in log.lines
 	)
+
+
+def test_a_bundled_engine_loads_without_a_change_to_sys_path(discovery, monkeypatch, tmp_path, imported):
+	imported.append("bundled_test.driver.Alpha")
+	driver = tmp_path / "bundled_test" / "driver"
+	write_engine(driver / "Alpha", "{}")
+	(driver / "Alpha" / "__init__.py").write_text(
+		"class Voice:\n\t@classmethod\n\tdef ready(cls):\n\t\treturn True\n",
+		encoding="utf-8",
+	)
+	# Imported from a folder that is not on sys.path, as NVDA imports the add-on's synthDrivers package.
+	alias_package(monkeypatch, "bundled_test", driver.parent)
+	alias_package(monkeypatch, "bundled_test.driver", driver)
+	path_before = list(sys.path)
+
+	[alpha] = discovery.discover_engine_specs(driver, "bundled_test.driver", tmp_path / "missing")
+	voice = discovery.load_engine_class(alpha)
+
+	assert voice.__module__ == "bundled_test.driver.Alpha"
+	assert sys.path == path_before
 
 
 def test_discovery_without_engine_folders_finds_nothing(discovery, tmp_path):

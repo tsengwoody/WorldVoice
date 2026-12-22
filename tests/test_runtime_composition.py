@@ -725,14 +725,13 @@ def test_entry_point_imports_real_ledger_and_completion_policy(monkeypatch, nvda
 	stub(package + ".pipeline.scope", pipeline_scope=SimpleNamespace())
 	stub(package + ".engineRegistry", ready_engine_classes=lambda engine_config: {})
 	stub(package + ".ui.voicePanel", WorldVoiceVoiceSettingsPanel=object)
+	path_before = list(sys.path)
 	monkeypatch.setattr(sys, "path", list(sys.path))
 	try:
 		# __init__.py loads as a package, so its relative imports resolve inside the alias.
 		module = load_source(monkeypatch, package, WORLDVOICE / "__init__.py")
-		# The global plugin imports generics.coreArchive from the add-on root right after
-		# importing this package, which must put that root on sys.path although it no longer
-		# imports anything from it itself.
-		assert sys.path[0] == str(WORLDVOICE.parents[1])
+		# sys.path is NVDA's and every other add-on's too.
+		assert sys.path == path_before
 		# Importing the package installs the confspec: the global plugin's import of a submodule
 		# runs this, also when another synth is active and its panels read [WorldVoice].
 		sections = ["autoLanguageSwitching", "pipeline", "role", "engine", "log", "voices"]
