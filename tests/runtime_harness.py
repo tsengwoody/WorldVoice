@@ -96,7 +96,8 @@ class MemoryRepository:
 		if self.fail_next_save:
 			self.fail_next_save = False
 			raise OSError("Save failed")
-		self.values[spec.name] = dict(values)
+		# Like the real repository, keep the stored values it is not given.
+		self.values.setdefault(spec.name, {}).update(values)
 
 
 class FakeAdapter:

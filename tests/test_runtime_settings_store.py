@@ -171,6 +171,61 @@ def test_commit_and_rollback_preserve_saved_values_without_an_edit(store, repo):
 	assert len(repo.saves) == 1
 
 
+def test_commit_saves_only_the_values_changed_since_the_last_save(store, repo):
+	repo.values["Fake:a"] = {"pitch": 61}
+	state = store.ensure(make_spec())
+	state.update(rate=72)
+	store.commit("Fake:a")
+	state.update(rate=81)
+	state.update(rate=72)
+	store.commit("Fake:a")
+	assert repo.saves == [("Fake:a", {"rate": 72}), ("Fake:a", {})]
+	store.reload("Fake:a")
+	store.commit("Fake:a")
+	assert repo.saves[-1] == ("Fake:a", {})
+
+
+def test_a_failed_save_is_saved_by_the_next_commit(store, repo):
+	store.ensure(make_spec()).update(rate=72)
+	repo.fail_next_save = True
+	with pytest.raises(OSError):
+		store.commit("Fake:a")
+	store.commit("Fake:a")
+	assert repo.values["Fake:a"] == {"rate": 72}
+
+
+def test_a_value_pending_before_an_edit_is_still_saved_by_apply(store, repo):
+	# Opening an edit moves the cancel baseline, not what is known to be stored.
+	store.ensure(make_spec()).update(rate=61)
+	store.begin_edit().apply()
+	assert repo.saves == [("Fake:a", {"rate": 61})]
+
+
+def test_commit_everything_saves_the_inherited_values_too(store, repo):
+	store.set_inheritance(lambda spec: {"rate": 83})
+	state = store.ensure(make_spec())
+	state.update(pitch=61)
+	store.commit("Fake:a")
+	assert repo.values["Fake:a"] == {"pitch": 61}
+	edit = store.begin_edit()
+	edit.apply()
+	assert repo.values["Fake:a"] == {"pitch": 61}
+	edit.apply(everything=True)
+	assert (repo.values["Fake:a"]["rate"], repo.values["Fake:a"]["pitch"]) == (83, 61)
+
+
+def test_mark_saved_leaves_the_current_values_out_of_the_next_commit(store, repo):
+	state = store.ensure(make_spec())
+	state.update(rate=72)
+	store.mark_saved("Fake:a")
+	state.update(pitch=61)
+	store.commit("Fake:a")
+	assert repo.saves == [("Fake:a", {"pitch": 61})]
+	state.update(rate=90)
+	store.rollback("Fake:a")
+	assert state.get("rate") == 72
+
+
 def test_reload_updates_shared_state_and_baseline(store, repo):
 	state = store.ensure(make_spec())
 	state.update(rate=72)

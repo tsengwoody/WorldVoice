@@ -102,3 +102,19 @@ def test_a_voice_first_used_in_a_profile_follows_the_normal_configuration(build)
 	env.conf.activate("word")
 	env.store.reload("VE:b")
 	assert env.store.snapshot("VE:b").rate == 80
+
+
+@pytest.mark.parametrize("before", [(), ("word",)])
+def test_ending_the_synth_after_a_switch_writes_nothing(build, before):
+	# A profile with another synthesizer: NVDA switches the configuration, then ends WorldVoice.
+	voices = {"VE:a": {"rate": "40"}, "VE:b": {"rate": "50"}}
+	word = {"WorldVoice": {"voices": {"VE:b": {"rate": "80", "variant": "bright"}}}}
+	other = {"speech": {"synth": "espeak"}, "WorldVoice": {"voices": {"VE:a": {"rate": "60"}}}}
+	env = build({"WorldVoice": {"voices": voices}}, wait_factor=True, word=word, other=other)
+	stored = copy.deepcopy((env.base, word, other))
+	env.conf.activate(*before)
+	env.manager.waitfactor = 3  # Loads every voice of an engine with a wait factor, as VE's.
+	env.store.reload("VE:b")
+	env.conf.activate("other") if not before else env.conf.activate()
+	env.manager.terminate()
+	assert ((env.base, word, other), env.conf.dirty) == (stored, set())

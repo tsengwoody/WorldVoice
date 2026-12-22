@@ -44,6 +44,7 @@ class VoiceState:
 		self._values["waitfactor"] = 0
 		self._values.update(values)
 		self._baseline = self._values.copy()
+		self._saved = self._values.copy()
 		self._revision = 0
 
 	def get(self, name: str) -> SettingValue:
@@ -82,6 +83,17 @@ class VoiceState:
 			else:
 				self._baseline.update(values)
 
+	def mark_saved(self, values: Mapping[str, SettingValue] | None = None) -> None:
+		"""Checkpoint, and leave these values (default: the current ones) out of the next save."""
+		with self._lock:
+			self.checkpoint(values)
+			self._saved.update(self._values if values is None else values)
+
+	def unsaved(self) -> dict[str, SettingValue]:
+		"""The values that differ from those last loaded, inherited or saved."""
+		with self._lock:
+			return {name: value for name, value in self._values.items() if value != self._saved[name]}
+
 	def rollback(self) -> None:
 		with self._lock:
 			self.update(**self._baseline)
@@ -94,7 +106,9 @@ class VoiceState:
 class VoiceSettingsRepository(Protocol):
 	def load(self, spec: VoiceSpec) -> VoiceValues: ...
 
-	def save(self, spec: VoiceSpec, values: Mapping[str, SettingValue]) -> None: ...
+	def save(self, spec: VoiceSpec, values: Mapping[str, SettingValue]) -> None:
+		"""Store values, any subset of the voice's settings, and keep the stored others."""
+		...
 
 
 class VoiceSettingsStore:
@@ -144,13 +158,23 @@ class VoiceSettingsStore:
 	def snapshot(self, key: str) -> VoiceSnapshot:
 		return self.state(key).snapshot()
 
-	def commit(self, key: str) -> None:
+	def commit(self, key: str, *, everything: bool = False) -> None:
+		"""Save the values changed since the voice was loaded or saved; with everything, all of them.
+
+		The other values may come from another configuration, or from the main voice, so saving
+		them would store them in the active configuration profile though nobody changed them there.
+		"""
 		state = self.state(key)
-		snapshot = state.snapshot()
+		with state._lock:
+			snapshot, unsaved = state.snapshot(), state.unsaved()
 		values = {name: getattr(snapshot, name) for name in _SETTING_NAMES}
 		# Repository I/O must not block readers or newer pending edits.
-		self._repository.save(state.spec, values)
-		state.checkpoint(values)
+		self._repository.save(state.spec, values if everything else unsaved)
+		state.mark_saved(values)
+
+	def mark_saved(self, key: str) -> None:
+		"""Take the voice's current values as loaded: a later commit leaves them out."""
+		self.state(key).mark_saved()
 
 	def rollback(self, key: str) -> None:
 		self.state(key).rollback()
@@ -161,7 +185,7 @@ class VoiceSettingsStore:
 			values = self._load(state.spec)
 		with state._lock:
 			state.update(**values)
-			state.checkpoint()
+			state.mark_saved()
 
 	def begin_edit(self) -> "VoiceEditSession":
 		with self._lock:
@@ -185,11 +209,11 @@ class VoiceEditSession:
 				raise RuntimeError("This voice settings edit is closed")
 			return self._store.names()
 
-	def apply(self) -> None:
+	def apply(self, *, everything: bool = False) -> None:
 		# Each successful save advances only that voice's baseline. Exceptions
 		# leave the remaining pending values available for retry or discard.
 		for key in self._keys():
-			self._store.commit(key)
+			self._store.commit(key, everything=everything)
 
 	def discard(self) -> None:
 		for key in self._keys():
