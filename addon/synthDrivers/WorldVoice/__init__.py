@@ -346,7 +346,7 @@ class SynthDriver(BaseSynthDriver):
 	def _applyPipelineSettings(self, settings):
 		manager = self._voiceManager
 		if manager is not None:
-			manager.waitfactor = min(settings.global_wait_factor // 10, 9)
+			manager.waitfactor = min(settings.global_factor_units, 9)
 
 	def speak(self, speechSequence):
 		if self._terminated:

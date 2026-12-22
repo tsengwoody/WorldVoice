@@ -158,7 +158,7 @@ def _construction_environment(failure, changes, close_error=None):
 			worldvoice_ended=clear_pipeline,
 		),
 		"pipeline_settings": types.SimpleNamespace(
-			get=lambda: types.SimpleNamespace(global_wait_factor=10),
+			get=lambda: types.SimpleNamespace(global_factor_units=1),
 			subscribe=lambda listener: changes.append("settings subscribed"),
 			unsubscribe=lambda listener: changes.append("settings unsubscribed"),
 		),
