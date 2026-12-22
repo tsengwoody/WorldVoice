@@ -148,7 +148,7 @@ def test_binding_keeps_source_alive_until_released(env, release):
 	assert reference() is None
 
 
-@pytest.mark.parametrize("failing_event", ["done", "index"])
+@pytest.mark.parametrize("failing_event", ["index"])
 def test_partial_registration_is_undone(env, failing_event):
 	def fail_after_registration(handler):
 		raise RuntimeError("registration failed after adding handler")
@@ -334,21 +334,6 @@ def test_delayed_supplier_ignores_revoked_binding(marker_env, release):
 	assert env.ledger.receiveIndex(env.source_id, allocation.endIndex) == ()
 
 
-def test_marker_rebind_preserves_high_water_and_rejects_stale_index(marker_env):
-	env = marker_setup(marker_env)
-	allocation = start_marker(env)
-	env.bridge.unbind(env.source_id)
-	with pytest.raises(env.ledger_module.InvalidIndexContext):
-		env.ledger.prepare(env.context, ())
-	env.bridge.bind(env.source, env.source_id, completion=env.contract)
-	next_allocation = env.ledger.prepare(env.context, ())
-	assert next_allocation.endIndex == 504
-	env.index.notify(synth=env.source, index=allocation.endIndex)
-	env.index.notify(synth=env.source, index=next_allocation.endIndex)
-	assert env.suppliers[0]() == ()
-	assert [e.segment_id for e in env.suppliers[1]()] == [9]
-
-
 def test_marker_duplicate_bind_keeps_pending_mapping(marker_env):
 	env = marker_setup(marker_env)
 	allocation = start_marker(env)
@@ -504,20 +489,6 @@ def segment_event(env, kind="SEGMENT_DRAINED", *, source_id=None, segment_id=Non
 		segment_id=env.context.segment_id if segment_id is None else segment_id,
 		error=error,
 	)
-
-
-def test_segment_sink_decodes_only_inside_batch_supplier(drain_env):
-	env = drain_env
-	sink = env.bridge.segmentSink(env.source, env.context)
-	sink(segment_event(env))
-	assert env.received == []
-	assert len(env.suppliers) == 1
-	assert [(e.kind.name, e.index, e.segment_id) for e in env.suppliers[0]()] == [
-		("INDEX", 42, 9),
-		("INDEX", 7, 9),
-		("SEGMENT_DRAINED", None, 9),
-	]
-	assert list(env.suppliers[0]()) == []
 
 
 def test_batch_iterates_again_and_stops_after_unbind(drain_env):

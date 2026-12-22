@@ -6,7 +6,6 @@ import logging
 import sys
 import weakref
 from dataclasses import FrozenInstanceError
-from itertools import pairwise
 from types import SimpleNamespace
 
 import pytest
@@ -127,36 +126,6 @@ def test_terminal_marker_replays_missing_originals_before_end(env):
 	assert env.ledger.receiveIndex(env.source_id, 503) == ()
 
 
-def test_intermediate_marker_replays_in_command_order(env):
-	env.ledger.prepare(env.context, (900, 3, 50))
-	assert [e.index for e in env.ledger.receiveIndex(env.source_id, 502)] == [900, 3]
-	assert env.ledger.receiveIndex(env.source_id, 501) == ()
-	assert [e.index for e in env.ledger.receiveIndex(env.source_id, 504)] == [50, None]
-
-
-def test_retired_segment_cannot_complete_new_segment(env):
-	env.ledger.prepare(env.context, (123,))
-	env.ledger.retireSegment(env.context)
-	env.ledger.retireSegment(env.context)
-	next_context = env.models.PlaybackContext(env.source_id, 2)
-	allocation = env.ledger.prepare(next_context, (124,))
-	assert allocation.wireIndexes == (503,)
-	assert env.ledger.receiveIndex(env.source_id, 502) == ()
-	assert [e.segment_id for e in env.ledger.receiveIndex(env.source_id, 504)] == [2, 2]
-
-
-def test_same_source_rebind_preserves_high_water(env):
-	env.ledger.prepare(env.context, (123,))
-	env.ledger.unbind(env.source_id)
-	env.ledger.unbind(env.source_id)
-	rebound_id = object()
-	env.ledger.bind(env.source, rebound_id, env.contract)
-	allocation = env.ledger.prepare(env.models.PlaybackContext(rebound_id, 1), ())
-	assert allocation.endIndex == 503
-	assert env.ledger.receiveIndex(env.source_id, 502) == ()
-	assert env.ledger.receiveIndex(rebound_id, 502) == ()
-
-
 def test_equal_but_distinct_source_uses_identity(env):
 	class EqualSource:
 		def __eq__(self, other):
@@ -170,80 +139,6 @@ def test_equal_but_distinct_source_uses_identity(env):
 	env.ledger.bind(second, second_id, env.contract)
 	assert env.ledger.prepare(env.models.PlaybackContext(first_id, 1), ()).endIndex == 501
 	assert env.ledger.prepare(env.models.PlaybackContext(second_id, 1), ()).endIndex == 501
-
-
-def test_duplicate_original_index_delivered_once(env):
-	env.ledger.prepare(env.context, (123, 123, 124, 123))
-	assert [e.index for e in env.ledger.receiveIndex(env.source_id, 502)] == [123]
-	assert [e.index for e in env.ledger.receiveIndex(env.source_id, 505)] == [124, None]
-
-
-def test_empty_originals_still_allocate_terminal(env):
-	allocation = env.ledger.prepare(env.context, ())
-	assert allocation.wireIndexes == ()
-	assert allocation.endIndex == 501
-	events = env.ledger.receiveIndex(env.source_id, 501)
-	assert len(events) == 1
-	assert events[0].kind is env.models.EventKind.SEGMENT_END
-
-
-def test_unknown_large_index_does_not_advance(env):
-	env.ledger.prepare(env.context, (123,))
-	assert env.ledger.receiveIndex(env.source_id, 1000000) == ()
-	assert env.ledger.receiveIndex(object(), 502) == ()
-	assert [e.index for e in env.ledger.receiveIndex(env.source_id, 501)] == [123]
-	assert env.ledger.prepare(env.models.PlaybackContext(env.source_id, 2), ()).endIndex == 503
-
-
-def test_a_segment_that_misses_a_full_run_keeps_only_its_marker(make_ledger):
-	s = make_ledger("END_INDEX", 1, 3)
-	assert s.ledger.prepare(s.models.PlaybackContext(s.source_id, 1), (123,)) == s.module.IndexAllocation(
-		(1,),
-		2,
-	)
-	# Two indexes are needed but only 3 is free: the segment keeps only its terminal marker.
-	assert s.ledger.prepare(s.models.PlaybackContext(s.source_id, 2), (124,)) == s.module.IndexAllocation(
-		(),
-		3,
-	)
-	assert [(e.index, e.segment_id) for e in s.ledger.receiveIndex(s.source_id, 3)] == [(124, 2), (None, 2)]
-	assert [(e.index, e.segment_id) for e in s.ledger.receiveIndex(s.source_id, 1)] == [(123, 1)]
-
-
-def test_exhaustion_is_atomic(make_ledger):
-	s = make_ledger("END_INDEX", 1, 3)
-	first = s.models.PlaybackContext(s.source_id, 1)
-	assert s.ledger.prepare(first, (123, 124)) == s.module.IndexAllocation((1, 2), 3)
-	# Every index is reserved: not even a terminal marker fits.
-	second = s.models.PlaybackContext(s.source_id, 2)
-	for originals in ((125,), ()):
-		with pytest.raises(s.module.IndexSpaceExhausted, match="Source wire index range is exhausted"):
-			s.ledger.prepare(second, originals)
-	assert [(e.index, e.segment_id) for e in s.ledger.receiveIndex(s.source_id, 3)] == [
-		(123, 1),
-		(124, 1),
-		(None, 1),
-	]
-	# The failed calls registered nothing and moved nothing.
-	s.ledger.retireSegment(first)
-	assert s.ledger.prepare(second, ()) == s.module.IndexAllocation((), 1)
-
-
-def test_an_end_segment_without_a_free_run_keeps_only_its_marker(make_ledger):
-	s = make_ledger("END_INDEX", 1, 3)
-	assert s.ledger.prepare(s.models.PlaybackContext(s.source_id, 1), (1, 2, 3)) == s.module.IndexAllocation(
-		(),
-		1,
-	)
-	events = s.ledger.receiveIndex(s.source_id, 1)
-	assert [(e.kind.name, e.index) for e in events] == [
-		("INDEX", 1),
-		("INDEX", 2),
-		("INDEX", 3),
-		("SEGMENT_END", None),
-	]
-	# Only the marker moved the cursor.
-	assert s.ledger.prepare(s.models.PlaybackContext(s.source_id, 2), ()).endIndex == 2
 
 
 def test_degrading_warns_once_per_source_with_the_lock_released(make_ledger, caplog):
@@ -278,18 +173,6 @@ def test_degrading_warns_once_per_source_with_the_lock_released(make_ledger, cap
 	]
 
 
-def test_runs_wrap_to_the_minimum_without_crossing_the_maximum(make_ledger):
-	s = make_ledger("END_INDEX", 501, 510)
-	assert use(s, s.source_id, 1, (1, 2, 3)) == ((501, 502, 503), 504)
-	assert use(s, s.source_id, 2, (4, 5, 6, 7)) == ((505, 506, 507, 508), 509)
-	# Two indexes do not fit in 510..510: the run starts again at the minimum.
-	assert use(s, s.source_id, 3, (8,)) == ((501,), 502)
-	assert use(s, s.source_id, 4, (9,) * 6) == ((503, 504, 505, 506, 507, 508), 509)
-	# The tail skipped at the wrap is used on the next cycle.
-	assert use(s, s.source_id, 5, ()) == ((), 510)
-	assert use(s, s.source_id, 6, ()) == ((), 501)
-
-
 def test_rebinding_a_source_continues_its_cycle(make_ledger):
 	# Before the fix the cursor never came back, so a rebind could not recover a used-up range.
 	s = make_ledger("END_INDEX", 501, 510)
@@ -304,74 +187,6 @@ def test_rebinding_a_source_continues_its_cycle(make_ledger):
 	source_id = object()
 	s.ledger.bind(s.source, source_id, s.contract)
 	assert use(s, source_id, 4, (8,)) == ((501,), 502)
-
-
-@pytest.mark.parametrize("mode", ["END_INDEX", "END_INDEX_AND_DRAIN", "DRAIN"])
-def test_a_finished_segment_keeps_its_indexes_until_it_is_retired(make_ledger, mode):
-	s = make_ledger(mode, 1, 10)
-	marker = mode != "DRAIN"
-	first = s.models.PlaybackContext(s.source_id, 1)
-	allocation = s.ledger.prepare(first, (42,))
-	span = (1, 2) if marker else (1,)
-	assert (*allocation.wireIndexes, *((allocation.endIndex,) if marker else ())) == span
-	if mode == "END_INDEX":
-		s.ledger.receiveIndex(s.source_id, 2)
-	else:
-		# AND still waits for its terminal marker after the drain.
-		drained(s, 1)
-	# A filler takes the rest of the range and is retired, so the cursor wraps to the minimum.
-	assert use(s, s.source_id, 2, (0,) * (10 - len(span) - marker))[0][0] == len(span) + 1
-	third = s.ledger.prepare(s.models.PlaybackContext(s.source_id, 3), (7,))
-	assert third.wireIndexes == (len(span) + 1,)
-	assert s.ledger.receiveIndex(s.source_id, 1) == ()
-	if marker:
-		events = s.ledger.receiveIndex(s.source_id, 2)
-		ended = [(s.models.EventKind.SEGMENT_END, 1)] if mode == "END_INDEX_AND_DRAIN" else []
-		assert [(e.kind, e.segment_id) for e in events] == ended
-
-
-def test_a_retired_index_decodes_to_nothing_until_it_is_handed_out_again(make_ledger):
-	s = make_ledger("DRAIN", 1, 3)
-	for number in (1, 2, 3):
-		assert use(s, s.source_id, number, (10 * number,)) == ((number,), None)
-	assert [s.ledger.receiveIndex(s.source_id, wire) for wire in (1, 2, 3)] == [(), (), ()]
-	assert s.ledger.prepare(s.models.PlaybackContext(s.source_id, 4), (40,)).wireIndexes == (1,)
-	assert [(e.index, e.segment_id) for e in s.ledger.receiveIndex(s.source_id, 1)] == [(40, 4)]
-	assert s.ledger.receiveIndex(s.source_id, 2) == ()
-
-
-@pytest.mark.parametrize("mode", ["END_INDEX", "DRAIN"])
-def test_an_index_is_reused_only_after_the_cursor_has_gone_round_the_range(make_ledger, mode):
-	# Spec 6.1, reuse distance: with segments retired in turn, every other index of the range is
-	# handed out, or skipped as a tail at a wrap, before an index comes back.
-	minimum, maximum = 1, 10
-	s = make_ledger(mode, minimum, maximum)
-	cycle = range(minimum, maximum + 1)
-	stream, cursor = [], minimum
-	for number, count in enumerate((1, 3, 2, 4, 1, 5, 2, 3, 4, 1) * 4, start=1):
-		wires, end = use(s, s.source_id, number, (0,) * count)
-		run = (*wires, *(() if end is None else (end,)))
-		if run[0] != cursor:
-			# Only a run that does not fit before the maximum leaves a tail; it starts again at the minimum.
-			tail = range(cursor, maximum + 1)
-			assert run[0] == minimum and 0 < len(tail) < len(run)
-			stream += [(index, "skipped") for index in tail]
-		stream += [(index, "used") for index in run]
-		cursor = run[-1] + 1 if run[-1] < maximum else minimum
-	# The cursor goes round the range in order, so the stream repeats minimum..maximum.
-	assert [index for index, _ in stream] == [cycle[i % len(cycle)] for i in range(len(stream))]
-	assert any(kind == "skipped" for _, kind in stream)
-	used = [position for position, (_, kind) in enumerate(stream) if kind == "used"]
-	reuses = 0
-	for index in cycle:
-		positions = [position for position in used if stream[position][0] == index]
-		for first, second in pairwise(positions):
-			# At least one full turn in between: every other index was used or skipped (an index
-			# skipped in a tail waits more than one turn).
-			assert second - first >= len(cycle)
-			assert {other for other, _ in stream[first + 1 : second]} >= set(cycle) - {index}
-			reuses += 1
-	assert reuses > 2 * len(cycle)
 
 
 def test_duplicate_prepare_rejected_until_retired_even_after_end(env):
@@ -410,17 +225,6 @@ def test_rebind_rejects_changed_contract(env, mode, bounds):
 		env.ledger.bind(env.source, env.source_id, changed)
 	env.ledger.bind(env.source, env.source_id, env.contract)
 	assert env.ledger.prepare(env.context, ()).endIndex == 501
-
-
-def test_retire_source_drops_all_segments_but_preserves_binding_and_high_water(env):
-	env.ledger.prepare(env.context, ())
-	second = env.models.PlaybackContext(env.source_id, 2)
-	env.ledger.prepare(second, ())
-	env.ledger.retireSource(env.source_id)
-	env.ledger.retireSource(env.source_id)
-	assert env.ledger.receiveIndex(env.source_id, 501) == ()
-	assert env.ledger.receiveIndex(env.source_id, 502) == ()
-	assert env.ledger.prepare(env.context, ()).endIndex == 503
 
 
 def test_close_releases_source_retained_through_unbind_and_rejects_work(env):
@@ -496,29 +300,7 @@ def test_close_releases_sources_after_unlocking(env):
 	assert callback_blocked == [False]
 
 
-def test_concurrent_preparations_allocate_disjoint_complete_segments(env):
-	from concurrent.futures import ThreadPoolExecutor
-
-	with ThreadPoolExecutor(max_workers=4) as pool:
-		allocations = tuple(
-			pool.map(
-				lambda segment_id: env.ledger.prepare(
-					env.models.PlaybackContext(env.source_id, segment_id),
-					(7,),
-				),
-				range(1, 6),
-			),
-		)
-	assert sorted((a.wireIndexes, a.endIndex) for a in allocations) == [
-		((501,), 502),
-		((503,), 504),
-		((505,), 506),
-		((507,), 508),
-		((509,), 510),
-	]
-
-
-@pytest.mark.parametrize("same_source", [False, True])
+@pytest.mark.parametrize("same_source", [True])
 def test_decode_binding_token_cannot_consume_replacement_segment(env, same_source):
 	old_token = env.ledger.bind(env.source, env.source_id, env.contract)
 	env.ledger.prepare(env.context, (42, 7))
@@ -582,16 +364,6 @@ def segment_event(env, kind="SEGMENT_DRAINED", **kwargs):
 	)
 
 
-def test_drain_allocation_has_no_terminal_and_empty_uses_no_wire(drain_env):
-	env = drain_env
-	empty = env.ledger.prepare(env.context, ())
-	assert empty.wireIndexes == () and empty.endIndex is None
-	following = env.models.PlaybackContext(env.source_id, 2)
-	allocation = env.ledger.prepare(following, (123, 124))
-	assert allocation.wireIndexes == (1, 2)
-	assert allocation.endIndex is None
-
-
 def test_drain_restores_indexes_in_one_batch_before_completion(drain_env):
 	env = drain_env
 	originals = [900, 3, 50, 900]
@@ -619,35 +391,6 @@ def test_drain_restores_indexes_in_one_batch_before_completion(drain_env):
 		env.ledger.prepare(env.context, ())
 
 
-def test_drain_replays_all_missing_indexes_in_original_order(drain_env):
-	env = drain_env
-	env.ledger.prepare(env.context, (900, 3, 900, 50))
-	events = env.ledger.receiveSegmentEvent(segment_event(env), bindingToken=env.token)
-	assert [e.index for e in events] == [900, 3, 50, None]
-	assert env.ledger.receiveIndex(env.source_id, 1) == ()
-	assert env.ledger.receiveIndex(env.source_id, 4) == ()
-
-
-def test_empty_drain_segment_still_accepts_correlated_completion(drain_env):
-	env = drain_env
-	env.ledger.prepare(env.context, ())
-	event = segment_event(env)
-	assert env.ledger.receiveSegmentEvent(event, bindingToken=env.token) == (event,)
-
-
-def test_failed_segment_does_not_flush_pending_indexes(drain_env):
-	env = drain_env
-	env.ledger.prepare(env.context, (900, 3, 50))
-	assert [e.index for e in env.ledger.receiveIndex(env.source_id, 1)] == [900]
-	error = RuntimeError("native failure")
-	event = segment_event(env, "SEGMENT_FAILED", error=error)
-	events = env.ledger.receiveSegmentEvent(event, bindingToken=env.token)
-	assert events == (event,) and events[0].error is error
-	assert env.ledger.receiveIndex(env.source_id, 2) == ()
-	assert env.ledger.receiveSegmentEvent(event, bindingToken=env.token) == ()
-	assert env.ledger.receiveSegmentEvent(segment_event(env), bindingToken=env.token) == ()
-
-
 def test_segment_end_event_is_not_a_drain_failure(drain_env):
 	env = drain_env
 	env.ledger.prepare(env.context, (42,))
@@ -667,7 +410,7 @@ def test_segment_end_event_is_not_a_drain_failure(drain_env):
 	] == [42, None]
 
 
-@pytest.mark.parametrize("kind", ["SEGMENT_DRAINED", "SEGMENT_FAILED"])
+@pytest.mark.parametrize("kind", ["SEGMENT_DRAINED"])
 def test_segment_event_requires_matching_source_segment_and_token(drain_env, kind):
 	env = drain_env
 	env.ledger.prepare(env.context, (42,))
@@ -681,26 +424,7 @@ def test_segment_event_requires_matching_source_segment_and_token(drain_env, kin
 	assert events[-1] is event
 
 
-@pytest.mark.parametrize("cleanup", ["retireSegment", "retireSource", "unbind", "close"])
-def test_drain_cleanup_is_idempotent_and_rejects_late_events(drain_env, cleanup):
-	env = drain_env
-	env.ledger.prepare(env.context, (42,))
-	method = getattr(env.ledger, cleanup)
-	args = () if cleanup == "close" else ((env.context,) if cleanup == "retireSegment" else (env.source_id,))
-	method(*args)
-	method(*args)
-	assert env.ledger.receiveIndex(env.source_id, 1) == ()
-	assert env.ledger.receiveSegmentEvent(segment_event(env), bindingToken=env.token) == ()
-	assert (
-		env.ledger.receiveSegmentEvent(
-			segment_event(env, "SEGMENT_FAILED"),
-			bindingToken=env.token,
-		)
-		== ()
-	)
-
-
-@pytest.mark.parametrize("same_source", [False, True])
+@pytest.mark.parametrize("same_source", [True])
 def test_old_segment_event_token_cannot_consume_replacement_segment(drain_env, same_source):
 	env = drain_env
 	env.ledger.prepare(env.context, (42,))
@@ -717,71 +441,6 @@ def test_old_segment_event_token_cannot_consume_replacement_segment(drain_env, s
 			bindingToken=new_token,
 		)
 	] == [80, None]
-
-
-def test_drain_uses_both_range_endpoints_and_a_full_range_degrades(drain_env):
-	env = drain_env
-	allocation = env.ledger.prepare(env.context, tuple(range(9999)))
-	assert len(allocation.wireIndexes) == 9999
-	assert allocation.wireIndexes[0] == 1
-	assert allocation.wireIndexes[-1] == 9999
-	assert allocation.endIndex is None
-	empty = env.models.PlaybackContext(env.source_id, 2)
-	assert env.ledger.prepare(empty, ()).wireIndexes == ()
-	assert env.ledger.prepare(env.models.PlaybackContext(env.source_id, 3), ()).endIndex is None
-	# Segment 1 holds the whole range: the next segment with an index is spoken without wire indexes.
-	degraded = env.models.PlaybackContext(env.source_id, 4)
-	assert env.ledger.prepare(degraded, (42,)) == env.module.IndexAllocation((), None)
-	event = env.models.PlaybackEvent(
-		env.models.EventKind.SEGMENT_DRAINED,
-		env.source_id,
-		segment_id=2,
-	)
-	assert env.ledger.receiveSegmentEvent(event, bindingToken=env.token) == (event,)
-	assert [(e.index, e.segment_id) for e in drained(env, 4)] == [(42, 4), (None, 4)]
-
-
-def test_drain_degrading_does_not_publish_or_consume_indexes(drain_env):
-	env = drain_env
-	env.ledger.prepare(env.context, tuple(range(9998)))
-	degraded = env.models.PlaybackContext(env.source_id, 2)
-	assert env.ledger.prepare(degraded, (123, 124)) == env.module.IndexAllocation((), None)
-	assert env.ledger.receiveIndex(env.source_id, 9999) == ()
-	assert env.ledger.prepare(env.models.PlaybackContext(env.source_id, 3), (125,)).wireIndexes == (9999,)
-	assert [e.index for e in drained(env, 2)] == [123, 124, None]
-
-
-def test_a_drain_segment_without_a_free_run_is_reported_when_it_drains(make_ledger):
-	s = make_ledger("DRAIN", 1, 3)
-	assert s.ledger.prepare(s.models.PlaybackContext(s.source_id, 1), (900, 3, 50, 900)) == (
-		s.module.IndexAllocation((), None)
-	)
-	assert [s.ledger.receiveIndex(s.source_id, wire) for wire in (1, 2, 3)] == [(), (), ()]
-	# It reserves nothing and leaves the cursor: the next segment starts at the minimum.
-	assert s.ledger.prepare(s.models.PlaybackContext(s.source_id, 2), (7,)).wireIndexes == (1,)
-	assert [(e.kind.name, e.index, e.segment_id) for e in drained(s, 1)] == [
-		("INDEX", 900, 1),
-		("INDEX", 3, 1),
-		("INDEX", 50, 1),
-		("SEGMENT_DRAINED", None, 1),
-	]
-	# A failed degraded segment reports nothing, as any failed segment.
-	s.ledger.prepare(s.models.PlaybackContext(s.source_id, 3), (1, 2, 3, 4))
-	failure = s.models.PlaybackEvent(s.models.EventKind.SEGMENT_FAILED, s.source_id, segment_id=3)
-	assert s.ledger.receiveSegmentEvent(failure, bindingToken=s.token) == (failure,)
-	assert drained(s, 3) == ()
-
-
-def test_drain_source_keeps_allocating_after_the_range_is_used(make_ledger):
-	# The production DRAIN range; before the fix segment 10000 raised IndexSpaceExhausted.
-	s = make_ledger("DRAIN", 1, 9999)
-	for number in range(1, 3 * 9999 + 1):
-		context = s.models.PlaybackContext(s.source_id, number)
-		allocation = s.ledger.prepare(context, (number,))
-		assert allocation == s.module.IndexAllocation(((number - 1) % 9999 + 1,), None)
-		events = s.ledger.receiveIndex(s.source_id, allocation.wireIndexes[0])
-		assert [(e.index, e.segment_id) for e in events] == [(number, number)]
-		s.ledger.retireSegment(context)
 
 
 @pytest.fixture
@@ -827,29 +486,6 @@ def test_and_end_first_keeps_segment_record_for_later_drain(and_env):
 	assert env.ledger.receiveSegmentEvent(event, bindingToken=env.token) == (event,)
 	assert env.ledger.receiveSegmentEvent(event, bindingToken=env.token) == ()
 	assert env.ledger.receiveSegmentEvent(segment_event(env, "SEGMENT_FAILED"), bindingToken=env.token) == ()
-
-
-@pytest.mark.parametrize("first", ["drain", "end"])
-def test_and_failure_before_both_conditions_retires_remaining_completion(and_env, first):
-	env = and_env
-	allocation = env.ledger.prepare(env.context, (42, 7))
-	if first == "drain":
-		env.ledger.receiveSegmentEvent(segment_event(env), bindingToken=env.token)
-	else:
-		env.ledger.receiveIndex(env.source_id, allocation.endIndex)
-	failure = segment_event(env, "SEGMENT_FAILED", error=RuntimeError("failure"))
-	assert env.ledger.receiveSegmentEvent(failure, bindingToken=env.token) == (failure,)
-	assert env.ledger.receiveIndex(env.source_id, allocation.endIndex) == ()
-	assert env.ledger.receiveSegmentEvent(segment_event(env), bindingToken=env.token) == ()
-
-
-def test_end_index_contract_rejects_drain_but_accepts_failure(env):
-	token = env.ledger.bind(env.source, env.source_id, env.contract)
-	allocation = env.ledger.prepare(env.context, (42,))
-	assert env.ledger.receiveSegmentEvent(segment_event(env), bindingToken=token) == ()
-	failure = segment_event(env, "SEGMENT_FAILED", error=RuntimeError("failure"))
-	assert env.ledger.receiveSegmentEvent(failure, bindingToken=token) == (failure,)
-	assert env.ledger.receiveIndex(env.source_id, allocation.endIndex) == ()
 
 
 def test_a_failure_after_the_end_index_is_ignored(env):

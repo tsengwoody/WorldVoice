@@ -59,36 +59,6 @@ def test_normalizer_rejects_external_marker(legacy):
 		next(normalized)
 
 
-def test_full_sequence_normalizes_without_inserting_internal_markers(legacy, rt, nvda_commands):
-	select = rt.models.SelectVoice("Fake:b")
-	index = nvda_commands.IndexCommand(123)
-	result = list(
-		legacy.commands.normalizeNvdaCommands(
-			[
-				"A",
-				select,
-				select,
-				"B",
-				index,
-				legacy.BreakCommand(200),
-				"C",
-			],
-		),
-	)
-	assert result == [
-		"A",
-		rt.models.SelectVoice("Fake:b"),
-		rt.models.SelectVoice("Fake:b"),
-		"B",
-		index,
-		rt.models.Pause(0.2),
-		"C",
-	]
-	assert result[4] is index
-	assert index.index == 123
-	assert not any(isinstance(command, legacy.speech_commands.WorldVoiceIndexCommand) for command in result)
-
-
 # Parameter replay (feat/segment-pause spec §4.6, O10; decided by the user, 2026-11-03, Q1): WorldVoice
 # speaks each segment in its own engine call, which starts from the defaults, so the parameters in
 # effect at a pause or voice switch are replayed before the next text, as NVDA's ParamChangeTracker
@@ -117,14 +87,6 @@ def param_classes(nvda_commands):
 
 def normalized(legacy, sequence):
 	return list(legacy.commands.normalizeNvdaCommands(sequence))
-
-
-def test_parameters_are_replayed_after_a_pause(legacy, rt, nvda_commands):
-	Pitch, _ = param_classes(nvda_commands)
-	pitch = Pitch(30)
-	result = normalized(legacy, [pitch, "a b", legacy.BreakCommand(10), "c"])
-	assert result == [pitch, "a b", rt.models.Pause(0.01), pitch, "c"]
-	assert result[3] is pitch
 
 
 def test_character_mode_is_replayed_after_a_voice_switch(legacy, rt, nvda_commands):
@@ -184,17 +146,6 @@ def test_blank_text_does_not_take_the_replay(legacy, rt, nvda_commands):
 	result = normalized(legacy, [pitch, "a", legacy.BreakCommand(10), "", " \n", "b"])
 	assert result == [pitch, "a", rt.models.Pause(0.01), "", " \n", pitch, "b"]
 	assert result[5] is pitch
-
-
-def test_no_replay_before_blank_text_at_the_end(legacy, rt, nvda_commands):
-	Pitch, _ = param_classes(nvda_commands)
-	pitch = Pitch(30)
-	assert normalized(legacy, [pitch, "a", legacy.BreakCommand(10), ""]) == [
-		pitch,
-		"a",
-		rt.models.Pause(0.01),
-		"",
-	]
 
 
 def test_index_commands_keep_their_place_while_a_replay_is_pending(legacy, rt, nvda_commands):

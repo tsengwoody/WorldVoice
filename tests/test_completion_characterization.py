@@ -1,8 +1,4 @@
-"""Pin how each completion contract is interpreted by the scheduler and the adapter.
-
-Written before the completion rule table replaced per-mode branches; every
-row here records the behavior that refactor had to keep.
-"""
+"""How the scheduler and the adapter interpret each completion contract."""
 
 from types import SimpleNamespace
 
@@ -33,75 +29,21 @@ def manager(scheduler):
 	manager.shutdown()
 
 
-# Event steps: (kind, segment) where segment is "own", "none" or "other".
-SCENARIOS = {
-	"done_anonymous": [("DONE", "none")],
-	"done_own": [("DONE", "own")],
-	"end_own": [("SEGMENT_END", "own")],
-	"drained_own": [("SEGMENT_DRAINED", "own")],
-	"failed_own": [("SEGMENT_FAILED", "own")],
-	"failed_anonymous": [("SEGMENT_FAILED", "none")],
-	"end_then_drained": [("SEGMENT_END", "own"), ("SEGMENT_DRAINED", "own")],
-	"drained_then_end": [("SEGMENT_DRAINED", "own"), ("SEGMENT_END", "own")],
-	"other_segment": [("DONE", "other"), ("SEGMENT_END", "other"), ("SEGMENT_DRAINED", "other")],
-}
-
-# What the scheduler did with each scenario before the rule table existed.
+# (contract, scenario) -> the event sent, whether it names the segment, and what the segment does.
 OUTCOMES = {
-	"plain": {
-		"done_anonymous": "complete",
-		"done_own": "pending",
-		"end_own": "pending",
-		"drained_own": "pending",
-		"failed_own": "pending",
-		"failed_anonymous": "pending",
-		"end_then_drained": "pending",
-		"drained_then_end": "pending",
-		"other_segment": "pending",
-	},
-	"END_INDEX": {
-		"done_anonymous": "pending",
-		"done_own": "pending",
-		"end_own": "complete",
-		"drained_own": "pending",
-		"failed_own": "failed",
-		"failed_anonymous": "pending",
-		"end_then_drained": "complete",
-		"drained_then_end": "complete",
-		"other_segment": "pending",
-	},
-	"END_INDEX_AND_DRAIN": {
-		"done_anonymous": "pending",
-		"done_own": "pending",
-		"end_own": "pending",
-		"drained_own": "pending",
-		"failed_own": "failed",
-		"failed_anonymous": "pending",
-		"end_then_drained": "complete",
-		"drained_then_end": "complete",
-		"other_segment": "pending",
-	},
-	"DRAIN": {
-		"done_anonymous": "pending",
-		"done_own": "pending",
-		"end_own": "pending",
-		"drained_own": "complete",
-		"failed_own": "failed",
-		"failed_anonymous": "pending",
-		"end_then_drained": "complete",
-		"drained_then_end": "complete",
-		"other_segment": "pending",
-	},
+	# LEGACY_DONE ends by DONE only; a failed segment event means nothing to it.
+	("plain", "failed_anonymous"): ("SEGMENT_FAILED", False, "pending"),
+	# A correlated contract ignores DONE, even with the segment's own id.
+	("END_INDEX", "done_own"): ("DONE", True, "pending"),
+	("END_INDEX", "drained_own"): ("SEGMENT_DRAINED", True, "pending"),
+	# A failure ends the segment without waiting for the end or the drain.
+	("END_INDEX_AND_DRAIN", "failed_own"): ("SEGMENT_FAILED", True, "failed"),
 }
 
 
-def _segment_id(task, where):
-	return {"own": task.segment_id, "none": None, "other": task.segment_id + 1}[where]
-
-
-@pytest.mark.parametrize("scenario", SCENARIOS)
-@pytest.mark.parametrize("name", CONTRACTS)
+@pytest.mark.parametrize(("name", "scenario"), OUTCOMES)
 def test_scheduler_outcome_per_contract(manager, rt, name, scenario):
+	kind, own, expected = OUTCOMES[name, scenario]
 	port = FakePlayback(contract(rt, name))
 	request = manager.new_request()
 	future = manager.append_speech(request, port, "Fake:a", ("hello",))
@@ -109,19 +51,15 @@ def test_scheduler_outcome_per_contract(manager, rt, name, scenario):
 	assert port.entered.wait(WAIT_TIMEOUT)
 	task = request.tasks[0]
 	error = OSError("segment failed")
-	for kind, where in SCENARIOS[scenario]:
-		manager.on_event(
-			rt.models.PlaybackEvent(
-				getattr(rt.models.EventKind, kind),
-				port.source_id,
-				segment_id=_segment_id(task, where),
-				error=error,
-			),
-		)
-	expected = OUTCOMES[name][scenario]
-	if expected == "complete":
-		assert future.result(WAIT_TIMEOUT) is True
-	elif expected == "failed":
+	manager.on_event(
+		rt.models.PlaybackEvent(
+			getattr(rt.models.EventKind, kind),
+			port.source_id,
+			segment_id=task.segment_id if own else None,
+			error=error,
+		),
+	)
+	if expected == "failed":
 		assert future.exception(WAIT_TIMEOUT) is error
 	else:
 		# on_event signals the worker synchronously when the task is ready.

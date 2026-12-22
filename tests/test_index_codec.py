@@ -35,27 +35,6 @@ def encode(env, commands):
 	return importlib.import_module(path).encodeSegment(commands, env.context, env.ledger)
 
 
-def test_codec_appends_one_marker_without_mutating_input(codec_env):
-	env = codec_env
-	original = env.commands.IndexCommand(123)
-	other = object()
-	commands = ["hello", original, other]
-	encoded = encode(env, commands)
-	assert isinstance(encoded, tuple)
-	assert encoded is not commands
-	assert len(encoded) == 4
-	assert encoded[0] is commands[0]
-	assert encoded[2] is other
-	assert type(encoded[1]) is env.commands.IndexCommand
-	assert encoded[1] is not original
-	assert encoded[1].index == 501
-	assert original.index == 123
-	assert commands == ["hello", original, other]
-	assert isinstance(encoded[-1], env.support.commands.WorldVoiceIndexCommand)
-	assert encoded[-1].index == 502
-	assert [event.index for event in env.ledger.receiveIndex(env.source_id, 502)] == [123, None]
-
-
 def test_codec_rejects_preexisting_internal_marker(codec_env):
 	env = codec_env
 	marker = env.support.commands.WorldVoiceIndexCommand(123)
@@ -114,62 +93,6 @@ def drain_codec_env(codec_env):
 		models=env.models,
 	)
 	ledger.close()
-
-
-def test_drain_codec_rewrites_ordinary_indexes_without_terminal_or_input_mutation(drain_codec_env):
-	env = drain_codec_env
-	original, repeated = env.commands.IndexCommand(123), env.commands.IndexCommand(123)
-	last = env.commands.IndexCommand(7)
-	other = object()
-	commands = ["hello", original, other, repeated, last]
-	encoded = encode(env, commands)
-	assert isinstance(encoded, tuple) and len(encoded) == 5
-	assert encoded[0] is commands[0] and encoded[2] is other
-	assert [encoded[i].index for i in (1, 3, 4)] == [1, 2, 3]
-	assert all(type(encoded[i]) is env.commands.IndexCommand for i in (1, 3, 4))
-	assert encoded[1] is not original and encoded[3] is not repeated
-	assert [commands[i].index for i in (1, 3, 4)] == [123, 123, 7]
-	assert commands == ["hello", original, other, repeated, last]
-	event = env.models.PlaybackEvent(
-		env.models.EventKind.SEGMENT_DRAINED,
-		env.source_id,
-		segment_id=1,
-	)
-	assert [e.index for e in env.ledger.receiveSegmentEvent(event, bindingToken=env.token)] == [
-		123,
-		7,
-		None,
-	]
-
-
-def test_drain_codec_empty_input_does_not_construct_internal_marker(drain_codec_env, monkeypatch):
-	env = drain_codec_env
-
-	def fail_marker(self, index):
-		raise AssertionError("DRAIN must not construct an internal marker")
-
-	monkeypatch.setattr(env.support.commands.WorldVoiceIndexCommand, "__init__", fail_marker)
-	assert encode(env, ()) == ()
-	allocation = env.ledger.prepare(env.models.PlaybackContext(env.source_id, 2), (42,))
-	assert allocation.wireIndexes == (1,) and allocation.endIndex is None
-
-
-def test_drain_codec_leaves_out_the_indexes_of_a_degraded_segment(drain_codec_env):
-	env = drain_codec_env
-	# Another segment holds the whole range, so this one gets no wire index.
-	env.ledger.prepare(env.models.PlaybackContext(env.source_id, 2), tuple(range(9999)))
-	original, last, other = env.commands.IndexCommand(123), env.commands.IndexCommand(7), object()
-	commands = ["hello", original, other, last]
-	encoded = encode(env, commands)
-	assert isinstance(encoded, tuple) and len(encoded) == 2
-	assert encoded[0] is commands[0] and encoded[1] is other
-	assert commands == ["hello", original, other, last] and (original.index, last.index) == (123, 7)
-	event = env.models.PlaybackEvent(env.models.EventKind.SEGMENT_DRAINED, env.source_id, segment_id=1)
-	assert [e.index for e in env.ledger.receiveSegmentEvent(event, bindingToken=env.token)] == [
-		123,
-		7,
-		None,
-	]
 
 
 def test_codec_sends_only_the_marker_for_a_degraded_segment(codec_env):

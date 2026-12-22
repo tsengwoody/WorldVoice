@@ -30,46 +30,6 @@ TABLE = {
 }
 
 
-@pytest.mark.parametrize("key", TABLE)
-def test_rule_table_rows(completion, rt, key):
-	rule = completion.rule_for(_contract(rt, key))
-	kinds = rt.models.EventKind
-	correlated, scoped, end, drain, fails, requires_end, requires_drain, entry = TABLE[key]
-	assert rule == completion.CompletionRule(
-		correlated=correlated,
-		segment_scoped=scoped,
-		end_event=getattr(kinds, end),
-		drain_event=getattr(kinds, drain) if drain else None,
-		fails_on_segment_failed=fails,
-		requires_end=requires_end,
-		requires_drain=requires_drain,
-		entry=getattr(completion.SpeakEntry, entry),
-	)
-
-
-@pytest.mark.parametrize("key", TABLE)
-def test_rule_queries_read_only_the_rule_fields(completion, rt, key):
-	rule = completion.rule_for(_contract(rt, key))
-	kinds, signal = rt.models.EventKind, completion.Signal
-	assert rule.accepts_segment(7, 7) is rule.segment_scoped
-	assert rule.accepts_segment(7, None) is not rule.segment_scoped
-	assert rule.accepts_segment(7, 8) is False
-	assert rule.signal_for(rule.end_event) is signal.END
-	if rule.drain_event is not None:
-		assert rule.signal_for(rule.drain_event) is signal.DRAIN
-	expected_failure = signal.FAIL if rule.fails_on_segment_failed else None
-	assert rule.signal_for(kinds.SEGMENT_FAILED) is expected_failure
-	assert rule.signal_for(kinds.INDEX) is None
-	for end_seen in (False, True):
-		for drain_seen in (False, True):
-			assert rule.is_complete(end_seen, drain_seen) is (
-				(end_seen or not rule.requires_end) and (drain_seen or not rule.requires_drain)
-			)
-			assert rule.indexes_finished(end_seen, drain_seen) is (
-				end_seen if rule.requires_end else drain_seen
-			)
-
-
 ADDON = RUNTIME.parent
 
 

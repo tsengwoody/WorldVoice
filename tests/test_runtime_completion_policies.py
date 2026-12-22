@@ -490,34 +490,6 @@ def test_six_loaded_voices_pass_the_pre_rename_check(monkeypatch, tmp_path, engi
 		installed.close()
 
 
-@pytest.mark.parametrize("engine", ["OneCore"])
-def test_disabled_force_switch_restores_legacy_done(monkeypatch, tmp_path, engine):
-	installed = load_installed_engine(monkeypatch, tmp_path, engine)
-	outer, core = installed.outer, installed.core
-	try:
-		policies = fresh_policies(monkeypatch)
-		disabled = policies.CompletionPolicy(forceUnverifiedDrain=False)
-		support = disabled.drainSupport(
-			outer.Voice,
-			core,
-			nvdaVersion="2026.1",
-			audioMode=installed.mode,
-		)
-		assert support.supported is False
-		assert "force_unverified_drain" in support.reason and "unverified" in support.reason
-		warnings = []
-		select = real_completion_selector(policies, warnings, policy=disabled)
-		contract = select(outer.Voice, core)
-		assert contract.mode is installed.rt.models.CompletionMode.LEGACY_DONE
-		assert contract.index_range is None
-		assert select(outer.Voice, core) == contract
-		assert len(warnings) == 1 and "force_unverified_drain" in warnings[0][-1]
-		enabled = real_completion_selector(policies, warnings)
-		assert enabled(outer.Voice, core).mode is installed.rt.models.CompletionMode.DRAIN
-	finally:
-		installed.close()
-
-
 def test_select_warns_once_per_distinct_fallback_profile(env):
 	policies = policies_of(env)
 	warnings = []

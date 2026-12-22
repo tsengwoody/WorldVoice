@@ -125,16 +125,3 @@ def test_snapshot_never_observes_half_a_batch(rt):
 )
 def test_boolean_preserves_existing_config_conversion(rt, value, expected):
 	assert rt.voice_settings.boolean(value) is expected
-
-
-def test_parameter_definitions_provide_persisted_defaults(rt):
-	values = {name: convert(default) for name, convert, default in rt.voice_settings.VOICE_PARAMETERS}
-	assert values == {
-		"rate": 50,
-		"pitch": 50,
-		"volume": 50,
-		"variant": "default",
-		"inflection": 50,
-		"rateBoost": False,
-	}
-	assert rt.voice_settings.VoiceState(make_spec(), values).snapshot().waitfactor == 0

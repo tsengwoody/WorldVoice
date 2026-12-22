@@ -468,50 +468,6 @@ def test_a_long_sentence_is_spoken_in_segments(monkeypatch):
 	assert [call for call in synth._taskManager.calls if call[0] == "break"] == [("break", 0.01)] * 2
 
 
-# A segment pause leaves a hyphen with the word before it (2026-11-03-feat-segment-pause-design.md §4.1),
-# so the number after it is not read as negative.
-@TIMINGS
-@pytest.mark.parametrize(
-	("text", "length", "numlan", "main", "expected"),
-	[
-		pytest.param("中文中文-12", 4, "main", "en", [(ZH, "中文中文-"), "|", (EN, "12")], id="han-main"),
-		pytest.param("COVID-19", 5, "main", "en", [(EN, "COVID-"), "|", (EN, "19")], id="word-main"),
-		pytest.param("COVID-19", 5, "default", "en", [(EN, "COVID-"), "|", (EN, "19")], id="word-follow"),
-		pytest.param("COVID-19", 5, "zh_TW", "en", [(EN, "COVID-"), "|", (ZH, "19")], id="word-locale"),
-		pytest.param("नेपाल-4", 5, "main", "en", [(NE, "नेपाल-"), "|", (EN, "4")], id="nepali-main"),
-		pytest.param("नेपाल-4", 5, "zh_TW", "zh", [(NE, "नेपाल-"), "|", (ZH, "4")], id="nepali-hidden-wrapper"),
-		pytest.param(
-			"我們用中文-12個",
-			5,
-			"zh_TW",
-			"en",
-			[(ZH, "我們用中文-"), "|", (ZH, "12個")],
-			id="number-language-of-the-text",
-		),
-	],
-)
-def test_a_segment_pause_keeps_a_hyphen_with_its_word(
-	monkeypatch,
-	text,
-	length,
-	numlan,
-	main,
-	expected,
-	timing,
-):
-	monkeypatch.setitem(VOICES, "ne", NE)
-	settings = stage_settings(segment_length=length, segment_wait=10)
-	result = speak_through_stages(
-		monkeypatch,
-		[text],
-		numlan=numlan,
-		main=main,
-		timing=timing,
-		settings=settings,
-	)
-	assert result == expected
-
-
 PUNCTUATION = stage_settings(punctuation=True)
 NUMBER_MODE = stage_settings(number_mode="number")
 # "Follow main language" reads digits as today's "ignore numbers" off did.

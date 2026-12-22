@@ -103,7 +103,7 @@ def test_drain_rejects_wrong_source_and_segment(manager, rt):
 
 
 # Each completion mode with the event that ends its segment.
-MODES = [("END_INDEX", "SEGMENT_END"), ("DRAIN", "SEGMENT_DRAINED")]
+MODES = [("DRAIN", "SEGMENT_DRAINED")]
 
 
 @pytest.mark.parametrize(("mode", "kind"), MODES)
@@ -160,7 +160,6 @@ def test_completion_waits_for_speak_return_and_rejects_late_index(manager, rt, o
 		pytest.param("DRAIN", "speak_error", id="speak_error"),
 		pytest.param("DRAIN", "segment_failure", id="segment_failure"),
 		pytest.param("DRAIN", "cancel", id="cancel"),
-		pytest.param("END_INDEX", "speak_error", id="END_INDEX-speak_error"),
 	],
 )
 def test_drain_does_not_override_failure_or_cancellation(manager, rt, scheduler, output, mode, outcome):

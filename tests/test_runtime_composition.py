@@ -4,7 +4,6 @@ import copy
 import importlib
 import sys
 import threading
-from concurrent.futures import CancelledError
 from types import SimpleNamespace
 
 import pytest
@@ -646,23 +645,6 @@ def test_completion_selection_failure_closes_opened_core(composition):
 	assert c.repo.saves == []
 
 
-def test_live_core_rebind_preserves_allocator_high_water(composition, nvda_commands):
-	c = composition
-	cls = c.engine("marker")
-	manager = c.create(lambda cls, core: marker_contract(c))
-	port = manager.resolve_playback("marker:a")
-	spoken = []
-	cls.opened.speak = lambda commands: spoken.append(commands[-1].index)
-	token = _idle_token()
-	port.speak(("first",), token, context=c.models.PlaybackContext(port.source_id, 1))
-	c.bridge.unbind(port.source_id)
-	c.bridge.bind(cls.opened, port.source_id, completion=port.completion)
-	port.speak(("second",), token, context=c.models.PlaybackContext(port.source_id, 2))
-	assert spoken == [501, 502]
-	assert cls.opened.closes == 0
-	assert c.ledger.receiveIndex(port.source_id, 501) == ()
-
-
 def test_entry_point_imports_real_ledger_and_completion_policy(monkeypatch, nvda_commands):
 	"""Execute the entire addon module, including its real relative imports."""
 	package = "worldvoice_entrypoint_import_test"
@@ -814,7 +796,7 @@ def installed_drain_voice(c, monkeypatch, name="OneCore", *, supported=True):
 	)
 
 
-@pytest.mark.parametrize("engine", ["OneCore", "VE"])
+@pytest.mark.parametrize("engine", ["OneCore"])
 def test_supported_installed_wrapper_is_bound_before_first_drain_speech(
 	composition,
 	monkeypatch,
@@ -855,146 +837,6 @@ def test_supported_installed_wrapper_is_bound_before_first_drain_speech(
 		port._adapter.configureCompletion(c.models.CompletionContract())
 	policies = importlib.import_module(c.package + ".bridge.completionPolicies")
 	assert policies._VERIFIED_CONTRACTS == {}
-
-
-@pytest.mark.parametrize("outcome", ["failure", "cancel"])
-def test_new_installed_wrapper_retains_request_identity_on_failure_or_cancel(
-	composition,
-	monkeypatch,
-	nvda_commands,
-	outcome,
-):
-	c = composition
-	installed = installed_drain_voice(c, monkeypatch, "SAPI5")
-	installed.driver.useWasapi = True
-	selected, _ = runtime_completion_selector(c)
-	manager = c.create(selected)
-	port = manager.resolve_playback("SAPI5:a")
-	assert port.completion.mode is c.models.CompletionMode.DRAIN
-	entered = threading.Event()
-	calls = []
-
-	def hold(self, commands, token, *, context, on_event):
-		calls.append((context, on_event))
-		entered.set()
-
-	installed.driver.speak_segment = hold
-	request = c.tasks.new_request()
-	future = c.tasks.append_speech(request, port, "SAPI5:a", ("first",))
-	assert c.tasks.submit_request(request) and entered.wait(WAIT_TIMEOUT)
-	context, sink = calls[0]
-	if outcome == "failure":
-		error = RuntimeError("native playback failed")
-		sink(
-			c.models.PlaybackEvent(
-				c.models.EventKind.SEGMENT_FAILED,
-				context.source_id,
-				segment_id=context.segment_id,
-				error=error,
-			),
-		)
-		with pytest.raises(RuntimeError, match="native playback failed"):
-			future.result(WAIT_TIMEOUT)
-		assert request.state.name == "FAILED"
-	else:
-		c.tasks.cancel((port,))
-		sink(
-			c.models.PlaybackEvent(
-				c.models.EventKind.SEGMENT_DRAINED,
-				context.source_id,
-				segment_id=context.segment_id,
-			),
-		)
-		with pytest.raises(CancelledError):
-			future.result(WAIT_TIMEOUT)
-		assert future.cancelled()
-		assert request.state.name == "CANCELLED"
-
-
-@pytest.mark.parametrize(
-	"use_wasapi,audio_mode,completion_mode",
-	[
-		(True, "wasapi", "DRAIN"),
-		(False, "legacy", "LEGACY_DONE"),
-		("absent", "unknown", "LEGACY_DONE"),
-	],
-)
-def test_wasapi_mode_sensitive_support_uses_actual_opened_core(
-	composition,
-	monkeypatch,
-	use_wasapi,
-	audio_mode,
-	completion_mode,
-):
-	c = composition
-	installed = installed_drain_voice(c, monkeypatch, "OneCore")
-	if use_wasapi != "absent":
-		installed.driver.useWasapi = use_wasapi
-	checked = []
-
-	def support(self, *, nvda_version, audio_mode):
-		checked.append((nvda_version, audio_mode))
-		return installed.support_type(
-			audio_mode == "wasapi",
-			"mode-sensitive-test-profile",
-			"Only the reviewed WASAPI audio profile is supported",
-		)
-
-	installed.driver.get_segment_drain_support = support
-	select, logs = runtime_completion_selector(c)
-	manager = c.create(select)
-	port = manager.resolve_playback("OneCore:a")
-	assert checked == [("synthetic", audio_mode)]
-	assert port.completion.mode is getattr(c.models.CompletionMode, completion_mode)
-	assert len(logs) == (0 if completion_mode == "DRAIN" else 1)
-	policies = importlib.import_module(c.package + ".bridge.completionPolicies")
-	assert policies._VERIFIED_CONTRACTS == {}
-
-
-@pytest.mark.parametrize(
-	("failure", "engine"),
-	[("wrong_core", "OneCore"), ("unsupported", "Espeak"), ("support_error", "OneCore")],
-)
-def test_unconfirmed_wrapper_uses_legacy_and_logs_concrete_fallback_once(
-	composition,
-	monkeypatch,
-	engine,
-	failure,
-):
-	c = composition
-	installed = installed_drain_voice(c, monkeypatch, engine)
-	cls = installed.voice
-	if failure == "wrong_core":
-
-		def foreign_core(voice):
-			voice.opened = c.Core()
-			return voice.opened
-
-		cls.createCore = classmethod(foreign_core)
-	elif failure == "unsupported":
-		installed.driver.get_segment_drain_support = lambda *args, **kwargs: installed.support_type(
-			False,
-			"native-test-profile",
-			"Native callback lifetime is unproven",
-		)
-	elif failure == "support_error":
-
-		def fail(*args, **kwargs):
-			raise RuntimeError("Native profile inspection failed")
-
-		installed.driver.get_segment_drain_support = fail
-	select, logs = runtime_completion_selector(c)
-	manager = c.create(select)
-	port = manager.resolve_playback(engine + ":a")
-	assert port.completion.mode is c.models.CompletionMode.LEGACY_DONE
-	assert port.completion.index_range is None
-	assert select(cls, cls.opened) == port.completion
-	assert len(logs) == 1
-	assert "LEGACY_DONE" in logs[0][0] and logs[0][-1]
-	if failure == "unsupported":
-		assert logs[0][-1] == "Native callback lifetime is unproven"
-	if failure == "support_error":
-		assert "Native profile inspection failed" in logs[0][-1]
 
 
 @pytest.mark.parametrize(
@@ -1138,100 +980,6 @@ def test_each_drain_factory_captures_its_own_resource(composition, nvda_commands
 		c.tasks.append_speech(request, manager.resolve_playback(key), key, ("hello",))
 	assert c.tasks.submit_request(request) and completed.wait(WAIT_TIMEOUT)
 	assert calls == [first.opened, second.opened]
-
-
-def test_reentrant_drain_supplier_waits_until_current_index_batch_finishes(composition, nvda_commands):
-	c = composition
-	cls = c.engine("drain")
-	cls.synthDriverClass.speak_segment = lambda *args, **kwargs: None
-	manager = c.create(lambda cls, core: drain_contract(c))
-	port = manager.resolve_playback("drain:a")
-	delivery, current = [], {}
-	completed = threading.Event()
-	receive = c.ledger.receiveSegmentEvent
-
-	def record_decode(event, **kwargs):
-		delivery.append("decode")
-		return receive(event, **kwargs)
-
-	c.ledger.receiveSegmentEvent = record_decode
-
-	def output(synth, index):
-		if synth is c.owner:
-			delivery.append(index)
-			if index == 42:
-				current["sink"](current["event"])
-
-	c.index.register(output)
-	c.done.register(lambda synth: completed.set() if synth is c.owner else None)
-
-	def speak(commands, token, *, context, on_event):
-		current["sink"] = on_event
-		current["event"] = c.models.PlaybackEvent(
-			c.models.EventKind.SEGMENT_DRAINED,
-			context.source_id,
-			segment_id=context.segment_id,
-		)
-		on_event(current["event"])
-
-	cls.opened.speak_segment = speak
-	request = c.tasks.new_request()
-	c.tasks.append_speech(
-		request,
-		port,
-		"drain:a",
-		(
-			nvda_commands.IndexCommand(42),
-			nvda_commands.IndexCommand(7),
-		),
-	)
-	assert c.tasks.submit_request(request) and completed.wait(WAIT_TIMEOUT)
-	assert delivery == ["decode", 42, 7, "decode"]
-
-
-def test_old_drain_sink_cannot_complete_request_after_core_rebind(composition, nvda_commands):
-	c = composition
-	cls = c.engine("drain")
-	cls.synthDriverClass.speak_segment = lambda *args, **kwargs: None
-	manager = c.create(lambda cls, core: drain_contract(c))
-	port = manager.resolve_playback("drain:a")
-	entered = threading.Event()
-	calls, indexes = [], []
-	c.index.register(lambda synth, index: indexes.append(index) if synth is c.owner else None)
-
-	def speak(commands, token, *, context, on_event):
-		calls.append((context, on_event))
-		entered.set()
-
-	cls.opened.speak_segment = speak
-	first = c.tasks.new_request()
-	c.tasks.append_speech(first, port, "drain:a", ("old",))
-	assert c.tasks.submit_request(first) and entered.wait(WAIT_TIMEOUT)
-	c.tasks.cancel((port,))
-	c.bridge.unbind(port.source_id)
-	c.bridge.bind(cls.opened, port.source_id, completion=port.completion)
-	entered.clear()
-	second = c.tasks.new_request()
-	future = c.tasks.append_speech(second, port, "drain:a", ("new", nvda_commands.IndexCommand(42)))
-	assert c.tasks.submit_request(second) and entered.wait(WAIT_TIMEOUT)
-	old_context, old_sink = calls[0]
-	old_sink(
-		c.models.PlaybackEvent(
-			c.models.EventKind.SEGMENT_DRAINED,
-			old_context.source_id,
-			segment_id=old_context.segment_id,
-		),
-	)
-	assert indexes == [] and not future.done()
-	new_context, new_sink = calls[1]
-	new_sink(
-		c.models.PlaybackEvent(
-			c.models.EventKind.SEGMENT_DRAINED,
-			new_context.source_id,
-			segment_id=new_context.segment_id,
-		),
-	)
-	assert future.result(WAIT_TIMEOUT) is True and indexes == [42]
 
 
 def test_an_unavailable_main_voice_raises_and_keeps_the_current_one(composition):

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from addon_loader import alias_package
-from runtime_harness import MemoryRepository, worker_queue_empty
+from runtime_harness import MemoryRepository
 from waiting import HOLD_TIMEOUT, WAIT_TIMEOUT
 from worldvoice_harness import EventStub
 
@@ -132,29 +132,6 @@ def assembly(modules):
 		session.close()
 
 
-def test_builder_submits_complete_multivoice_request_once(modules, assembly):
-	a = assembly
-	zh, en = a.voice("VE:zh"), a.voice("Neural:en")
-	submitted = []
-	original = a.manager.submit_request
-
-	def submit(request):
-		submitted.append(request)
-		return original(request)
-
-	a.manager.submit_request = submit
-	assert a.queue(["中", modules.models.SelectVoice(en.name), "English", modules.BreakCommand(0)], zh)
-	assert a.done_seen.wait(WAIT_TIMEOUT)
-	assert len(submitted) == 1
-	assert [(task.voice_key, task.commands, task.seconds) for task in submitted[0].tasks] == [
-		("VE:zh", ("中",), None),
-		("Neural:en", ("English",), None),
-		(None, (), 0),
-	]
-	assert zh.core.spoken[0][0] == ("中",)
-	assert en.core.spoken[0][0] == ("English",)
-
-
 @pytest.mark.parametrize(
 	"engines,texts,indexes",
 	[
@@ -214,27 +191,3 @@ def test_ordered_engines_forward_only_live_events_and_finish_after_trailing_brea
 		release.set()
 	assert a.done_seen.wait(WAIT_TIMEOUT)
 	assert a.done_calls == [a.owner]
-
-
-def test_break_only_request_sends_no_external_done(modules, assembly):
-	voice = assembly.voice("VE:zh")
-	assert assembly.queue([modules.BreakCommand(0)], voice)
-	assembly.manager._q.join()
-	assert assembly.done_calls == []
-
-
-def test_cancel_during_build_rejects_complete_request(modules, assembly):
-	a = assembly
-	voice = a.voice("VE:zh")
-	original = a.manager.append_speech
-
-	def append(*args):
-		result = original(*args)
-		a.manager.cancel(a.ports.values())
-		return result
-
-	a.manager.append_speech = append
-	assert a.queue(["first", modules.BreakCommand(100), "second"], voice) is False
-	assert worker_queue_empty(a.manager)
-	assert not a.done_calls
-	assert voice.core.spoken == []

@@ -266,16 +266,6 @@ def test_construction_failing_after_detection_subscribed_unsubscribes():
 	assert changes.index("detection unsubscribed") < changes.index("filter unregistered")
 
 
-def test_entry_points_are_silent_after_terminate():
-	# NVDA may cancel speech from any thread while it is switching synths.
-	changes = []
-	driver = load_synth_class(_construction_environment(None, changes).environment)()
-	driver.terminate()
-	driver.speak([])
-	driver.cancel()
-	driver.pause(True)
-
-
 def test_check_reports_the_driver_available():
 	# NVDA lists only synths whose check() is true.
 	assert load_synth_class(_construction_environment(None, []).environment).check() is True

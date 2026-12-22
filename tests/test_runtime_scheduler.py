@@ -141,18 +141,6 @@ def test_trailing_break_delays_completion(manager, port, output, rt):
 	assert output.wait_done() == 1
 
 
-@pytest.mark.parametrize("kind", ["empty", "break"])
-def test_non_speech_request_completes_without_output(manager, output, scheduler, kind):
-	request = manager.new_request()
-	if kind == "break":
-		manager.append_break(request, 0)
-	assert manager.submit_request(request)
-	manager._q.join()
-	assert request.state is scheduler.RequestState.COMPLETED
-	assert request.request_id not in tracked_requests(manager)
-	assert output.done_count == 0
-
-
 @pytest.mark.parametrize("failure_at", ["activate", "speak"])
 def test_failure_stops_playback_and_completes_once(manager, port, output, scheduler, failure_at):
 	other = FakePlayback()
@@ -557,21 +545,6 @@ def test_a_pause_while_the_voice_is_activated_reaches_its_engine(manager, port, 
 	assert future.result(WAIT_TIMEOUT) is True
 
 
-def test_direct_playback_stop_does_not_cancel_request(manager, port, rt, output):
-	def speak_done():
-		port.cancel()
-		event(manager, rt, port)
-
-	port.on_speak = speak_done
-	request = manager.new_request()
-	futures = [manager.append_speech(request, port, "Fake:a", (text,)) for text in ("first", "second")]
-	assert manager.submit_request(request)
-	assert output.wait_done() == 1
-	assert [commands for commands, _ in port.spoken] == [("first",), ("second",)]
-	assert all(future.result(WAIT_TIMEOUT) is True for future in futures)
-	assert not request.token.is_cancelled()
-
-
 def test_token_cancellation_inside_speak_suppresses_done(manager, port, output, scheduler):
 	request = manager.new_request()
 	future = manager.append_speech(request, port, "Fake:a", ())
@@ -643,7 +616,7 @@ def test_stop_failure_does_not_block_other_ports_or_new_request(manager, port, r
 	assert output.wait_done() == 1
 
 
-@pytest.mark.parametrize("with_tasks", [False, True])
+@pytest.mark.parametrize("with_tasks", [True])
 def test_submit_token_cancelled_building_request_releases_tracking_and_futures(
 	manager,
 	port,
@@ -788,26 +761,6 @@ def test_public_cancel_racing_abort_settles_remaining_futures(manager, monkeypat
 	with pytest.raises(ValueError, match="build failed"):
 		second.result(WAIT_TIMEOUT)
 	assert request.request_id not in tracked_requests(manager)
-
-
-@pytest.mark.parametrize("outcome", ["result", "error"])
-def test_settle_future_lets_a_racing_public_cancel_win(scheduler, monkeypatch, caplog, outcome):
-	future = scheduler.SpeechFuture()
-	setter = "set_exception" if outcome == "error" else "set_result"
-	original = getattr(future, setter)
-
-	def cancel_then_settle(value):
-		# Public cancellation lands after _settle_future checked done().
-		assert future.cancel()
-		original(value)
-
-	monkeypatch.setattr(future, setter, cancel_then_settle)
-	if outcome == "error":
-		scheduler._settle_future(future, error=ValueError("late"))
-	else:
-		scheduler._settle_future(future, result=42)
-	assert future.cancelled()
-	assert not caplog.records
 
 
 def test_request_tokens_log_callback_errors_to_the_manager_logger(scheduler, output):

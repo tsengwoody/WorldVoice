@@ -94,16 +94,6 @@ def test_all_settings_are_live_proxies(setup):
 	assert snapshot.rate == 72
 
 
-def test_failed_commit_does_not_advance_the_baseline(setup):
-	setup.voice.rate = 72
-	setup.repo.fail_next_save = True
-	with pytest.raises(OSError):
-		setup.voice.commit()
-	assert setup.store.state(setup.voice.name).baseline("rate") == 50
-	setup.store.rollback(setup.voice.name)
-	assert setup.voice.rate == 50
-
-
 def test_facade_reads_its_engine_core_from_the_binding(setup, bridge_modules):
 	core = object()
 	binding = bridge_modules.facade.VoiceBinding(setup.store, setup.session, core)

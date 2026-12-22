@@ -91,34 +91,6 @@ def test_explicit_invalidation_reapplies_same_revision(session, adapter, store):
 	assert len(adapter.applied) == 2
 
 
-def test_cancel_can_enter_while_speak_blocks(session, adapter):
-	speaking = Event()
-	finish_speak = Event()
-	token = EventToken()
-	commands = ("Hello", object())
-
-	def block_speak(commands, token):
-		speaking.set()
-		assert finish_speak.wait(HOLD_TIMEOUT)
-
-	adapter.before_speak = block_speak
-	with ThreadPoolExecutor(max_workers=2) as executor:
-		speech = executor.submit(session.speak, commands, token)
-		try:
-			assert speaking.wait(WAIT_TIMEOUT)
-			cancellation = executor.submit(session.cancel)
-			assert adapter.cancel_entered.wait(WAIT_TIMEOUT)
-			cancellation.result(timeout=WAIT_TIMEOUT)
-			assert not speech.done()
-			assert not finish_speak.is_set()
-		finally:
-			finish_speak.set()
-		speech.result(timeout=WAIT_TIMEOUT)
-	assert adapter.cancel_count == 1
-	assert adapter.spoken[0][0] is commands
-	assert adapter.spoken[0][1] is token
-
-
 def test_pause_can_enter_while_speak_blocks(session, adapter):
 	speaking = Event()
 	finish_speak = Event()

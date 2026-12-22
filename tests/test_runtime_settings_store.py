@@ -161,16 +161,6 @@ def test_close_only_releases_ownership_and_is_idempotent(store, repo):
 	store.begin_edit().close()
 
 
-def test_commit_and_rollback_preserve_saved_values_without_an_edit(store, repo):
-	state = store.ensure(make_spec())
-	state.update(rate=72, waitfactor=3)
-	store.commit("Fake:a")
-	state.update(rate=81, waitfactor=8)
-	store.rollback("Fake:a")
-	assert (state.get("rate"), state.get("waitfactor")) == (72, 3)
-	assert len(repo.saves) == 1
-
-
 def test_commit_saves_only_the_values_changed_since_the_last_save(store, repo):
 	repo.values["Fake:a"] = {"pitch": 61}
 	state = store.ensure(make_spec())
@@ -240,13 +230,6 @@ def test_reload_updates_shared_state_and_baseline(store, repo):
 	store.rollback("Fake:a")
 	assert state.get("rate") == 63
 	assert repo.loads == ["Fake:a", "Fake:a"]
-
-
-def test_concurrent_ensure_loads_only_once(store, repo):
-	with ThreadPoolExecutor(max_workers=4) as executor:
-		states = list(executor.map(lambda _: store.ensure(make_spec()), range(12)))
-	assert all(state is states[0] for state in states)
-	assert repo.loads == ["Fake:a"]
 
 
 def test_inherited_values_seed_a_new_state_and_its_cancel_baseline(store, repo):

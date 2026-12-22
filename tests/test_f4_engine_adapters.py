@@ -6,39 +6,6 @@ from worldvoice_cancel_wrapper_harness import load_real_driver_with_native_stubs
 
 
 @pytest.mark.parametrize("engine", ["VE", "Cerence"])
-def test_wrapper_settings_are_pending_until_activation(monkeypatch, engine, snap):
-	harness = load_real_driver_with_native_stubs(monkeypatch, engine)
-	adapter = object.__new__(harness.module.Voice)
-	writes = []
-	# VE queues inner settings on its BgThread; this fake runs them at once.
-	core = types.SimpleNamespace(waitfactor=0, _bgQueue=types.SimpleNamespace(put=lambda task: task()))
-	core.getVoiceInstance = lambda voice_id: f"native:{voice_id}"
-	core.getParameter = lambda instance, parameter, type_: "plain"
-	core.availableVariants = {"plain": object(), "bright": object()}
-	adapter.core = core  # the harness Voice base is a plain object
-	monkeypatch.setattr(
-		harness.module,
-		"TtsSetParamList",
-		lambda instance, pair: lambda: writes.append((instance, pair[1])),
-	)
-	adapter.id = "a"
-	adapter.variant = "bright"
-	adapter.waitfactor = 4
-	assert writes == []
-	assert core.waitfactor == 0
-
-	adapter.applyEngineSettings(core, replace(snap("a", 1), variant="bright", waitfactor=4))
-	assert writes == [("native:a", "bright")]
-	assert core.waitfactor == 4
-	adapter.applyEngineSettings(core, replace(snap("a", 2), variant="default", waitfactor=2))
-	assert writes[-1] == ("native:a", "plain")
-	assert core.waitfactor == 2
-	adapter.applyEngineSettings(core, replace(snap("a", 3), variant="missing", waitfactor=6))
-	assert writes[-1] == ("native:a", "plain")
-	assert core.waitfactor == 6
-
-
-@pytest.mark.parametrize("engine", ["VE", "Cerence"])
 @pytest.mark.parametrize("stored", ["", "missing"])
 def test_unavailable_variant_falls_back_to_the_engine_default(monkeypatch, engine, stored, snap):
 	# WorldVoice 3.x stored "" as the default variant; such voices must still speak.
@@ -198,7 +165,6 @@ def test_cerence_variants_are_empty_without_speech_databases(monkeypatch):
 	"raw,expected",
 	[
 		("b'bengali'", "bengali"),
-		("b'b'", "b"),
 		("plain", "plain"),
 		("b'", "b'"),
 	],

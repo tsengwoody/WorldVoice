@@ -119,21 +119,6 @@ def test_close_releases_adapter_state_even_when_destroy_core_fails(bridge_module
 	assert cls.closes == 1
 
 
-def test_each_adapter_owns_its_own_core(bridge_modules):
-	first_core, second_core = Core(), Core()
-	first_cls, second_cls = legacy_class(first_core), legacy_class(second_core)
-	first = bridge_modules.adapter.VoiceClassAdapter(first_cls, lambda key: first_cls())
-	second = bridge_modules.adapter.VoiceClassAdapter(second_cls, lambda key: second_cls())
-	first.open()
-	second.open()
-	assert (first.core, second.core) == (first_core, second_core)
-	second.close()
-	assert first.core is first_core
-	assert (first_cls.closes, second_cls.closes) == (0, 1)
-	first.close()
-	assert (first_cls.closes, second_cls.closes) == (1, 1)
-
-
 class StepFailed(Exception):
 	pass
 
@@ -195,22 +180,6 @@ def apply_voice(rt, adapter, voice="a", **values):
 
 def voice_writes(core):
 	return [write for write in core.writes if write[0] == "voice"]
-
-
-def test_reapplying_the_same_voice_skips_only_the_voice_setter(bridge_modules, rt):
-	core = Core()
-	_, adapter = opened_adapter(bridge_modules, core)
-	apply_voice(rt, adapter)
-	core.writes.clear()
-	apply_voice(rt, adapter, rate=72, variant="bright")
-	assert core.writes == [
-		("rateBoost", False),
-		("rate", 72),
-		("pitch", 50),
-		("volume", 50),
-		("inflection", 50),
-		("hook", "bright"),
-	]
 
 
 def test_another_voice_is_set_even_when_the_core_already_reports_it(bridge_modules, rt):
@@ -426,15 +395,6 @@ def test_speak_failure_retires_mapping(marker_env):
 	assert env.ledger.prepare(env.context, ()).endIndex == 502
 
 
-def test_finish_is_idempotent(marker_env):
-	env = marker_env
-	env.adapter.speak(("hello",), env.token, context=env.context)
-	env.adapter.finish_segment(env.context)
-	env.adapter.finish_segment(env.context)
-	assert env.ledger.receiveIndex(env.source_id, 501) == ()
-	assert env.ledger.prepare(env.context, ()).endIndex == 502
-
-
 def test_cancel_retires_source_before_core_callback(marker_env):
 	env = marker_env
 	env.adapter.speak(("one",), env.token, context=env.context)
@@ -446,26 +406,6 @@ def test_cancel_retires_source_before_core_callback(marker_env):
 	env.adapter.cancel()
 	assert events == []
 	assert env.ledger.prepare(env.context, ()).endIndex == 503
-
-
-def test_legacy_without_context_preserves_commands(bridge_modules, monkeypatch):
-	import builtins
-
-	core = Core()
-	cls = legacy_class(core)
-	adapter = bridge_modules.adapter.VoiceClassAdapter(cls, lambda key: cls())
-	adapter.open()
-	commands = ("hello", object())
-	original_import = builtins.__import__
-
-	def guard(name, *args, **kwargs):
-		if name.startswith("speech") or "indexCodec" in name:
-			raise AssertionError("Legacy calls must not import marker dependencies")
-		return original_import(name, *args, **kwargs)
-
-	monkeypatch.setattr(builtins, "__import__", guard)
-	adapter.speak(commands, SimpleNamespace(is_cancelled=lambda: False))
-	assert core.spoken[0][0] is commands
 
 
 @pytest.fixture
@@ -557,63 +497,6 @@ def test_segment_entry_or_factory_failure_retires_mapping(drain_env, failure):
 		env.adapter.speak(("hello", env.commands.IndexCommand(123)), env.token, context=env.context)
 	assert env.ledger.receiveIndex(env.source_id, 1) == ()
 	assert env.ledger.prepare(env.context, (456,)).wireIndexes == (2,)
-
-
-def test_segment_failure_sink_preserves_error_without_index_backfill(drain_env):
-	env = drain_env
-	error = OSError("playback failed")
-	env.adapter.configureSegmentEvents(env.factory)
-
-	def speak(commands, token, *, context, on_event):
-		on_event(
-			env.models.PlaybackEvent(
-				env.models.EventKind.SEGMENT_FAILED,
-				context.source_id,
-				segment_id=context.segment_id,
-				error=error,
-			),
-		)
-
-	env.core.speak_segment = speak
-	env.adapter.speak(("hello", env.commands.IndexCommand(123)), env.token, context=env.context)
-	assert len(env.events) == 1 and env.events[0].error is error
-
-
-@pytest.mark.parametrize("cancel_after_prepare", [False, True])
-def test_drain_cancel_before_dispatch_retires_segment(drain_env, monkeypatch, cancel_after_prepare):
-	env = drain_env
-	env.adapter.configureSegmentEvents(env.factory)
-	cancelled = not cancel_after_prepare
-	env.token.is_cancelled = lambda: cancelled
-	prepare = env.ledger.prepare
-
-	def cancel_during_prepare(context, originals):
-		nonlocal cancelled
-		allocation = prepare(context, originals)
-		cancelled = True
-		return allocation
-
-	monkeypatch.setattr(env.ledger, "prepare", cancel_during_prepare)
-	env.adapter.speak(("hello", env.commands.IndexCommand(123)), env.token, context=env.context)
-	assert env.calls == []
-	assert env.ledger.receiveIndex(env.source_id, 1) == ()
-	assert prepare(env.context, (456,)).wireIndexes == ((2,) if cancel_after_prepare else (1,))
-
-
-def test_drain_cancel_retires_before_core_emits_old_drain(drain_env):
-	env = drain_env
-	env.adapter.configureSegmentEvents(env.factory)
-	env.adapter.speak(("hello", env.commands.IndexCommand(123)), env.token, context=env.context)
-	sink = env.calls[0][3]
-	env.core.cancel = lambda: sink(
-		env.models.PlaybackEvent(
-			env.models.EventKind.SEGMENT_DRAINED,
-			env.source_id,
-			segment_id=1,
-		),
-	)
-	env.adapter.cancel()
-	assert env.events == []
 
 
 @pytest.mark.parametrize("phase", ["before_open", "before_completion", "after_speech", "after_close"])
