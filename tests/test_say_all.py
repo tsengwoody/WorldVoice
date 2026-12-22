@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from addon_loader import WORLDVOICE, alias_package
-from nvda_stubs import worldvoice_conf
+from nvda_stubs import configobj_stub, worldvoice_conf
 
 PACKAGE = "say_all_test_worldvoice"
 
@@ -41,6 +41,7 @@ def say_all(stub_modules, monkeypatch):
 	stub_modules.module("speech.commands", BreakCommand=BreakCommand)
 	stub_modules.module("speech.types", SpeechSequence=list)
 	stub_modules.module("config", conf=conf)
+	configobj_stub(stub_modules)
 	stub_modules.module("addonHandler", initTranslation=lambda: None)
 	stub_modules.module("logHandler", log=SimpleNamespace(error=lambda *args, **kwargs: None))
 	synth = SimpleNamespace(name="WorldVoice", speechContext=lambda: SimpleNamespace(supports_roles=True))

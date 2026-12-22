@@ -4,25 +4,11 @@ from typing import Any
 
 import addonHandler
 import config
+from configobj.validate import ValidateError
 from logHandler import log
 
 from ..listeners import Listeners
 from ..numberLanguage import FOLLOW, MAIN
-
-try:
-	from configobj.validate import ValidateError
-except ImportError:
-	try:
-		# configobj's older home, kept as a shim.
-		from validate import ValidateError
-	except ImportError:
-		# NVDA cannot run without configobj, so this is never reached there. If it is, nothing
-		# raises this placeholder: an error reading a value (a real bug) raises instead of
-		# silently reading as the default.
-		class _NeverRaised(Exception):
-			"""A placeholder for configobj's ValidateError that nothing raises."""
-
-		ValidateError = _NeverRaised
 
 addonHandler.initTranslation()
 

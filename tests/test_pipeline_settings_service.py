@@ -489,12 +489,9 @@ def test_a_save_leaves_a_refused_key_it_does_not_name(monkeypatch):
 	assert dict(section) == {"groupSize": -1, "itemWaitFactor": 30}
 
 
-def test_without_configobj_a_read_error_is_not_hidden(monkeypatch):
-	# NVDA cannot run without configobj, so this branch is unreachable there. If it is ever
-	# reached, a bug in reading a value must still raise rather than read as the default.
-	module = load_settings_module(monkeypatch, {"WorldVoice": {"pipeline": {}}}, validate=None)
-	assert issubclass(module.ValidateError, Exception)
-	assert module.ValidateError is not Exception
+def test_a_read_error_other_than_a_refused_value_is_not_hidden(monkeypatch):
+	# Only a stored value NVDA refuses (ValidateError) reads as the default; a bug in reading one raises.
+	module = load_settings_module(monkeypatch, {"WorldVoice": {"pipeline": {}}})
 
 	class Broken:
 		def get(self, key, default):

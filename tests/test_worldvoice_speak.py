@@ -15,7 +15,7 @@ import pytest
 from addon_loader import REF, WORLDVOICE, alias_package
 from detector_harness import master_detection
 from hypothesis import HealthCheck, example, given, settings, strategies as st
-from nvda_stubs import StubModules, worldvoice_conf
+from nvda_stubs import StubModules, configobj_stub, worldvoice_conf
 from pipeline_harness import load_nvda_character_processing, nvda_normalize_language, symbol_name
 from worldvoice_harness import chosen_voice, load_synth_class, number_language_choice_class, voice_manager
 
@@ -136,6 +136,7 @@ def _load_modules(monkeypatch, conf):
 	stubs.module("languageHandler", normalizeLanguage=nvda_normalize_language())
 	stubs.module("synthDriverHandler", getSynth=lambda: None)
 	stubs.module("config", conf=conf)
+	configobj_stub(stubs)
 	stubs.module("addonHandler", initTranslation=lambda: None)
 	stubs.module(
 		"logHandler",

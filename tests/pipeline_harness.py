@@ -276,11 +276,10 @@ LOG_SWITCH_ORDER = [
 ]
 
 
-def load_settings_module(monkeypatch, conf, errors=None, warnings=None, validate="configobj.validate"):
+def load_settings_module(monkeypatch, conf, errors=None, warnings=None):
 	"""pipeline/settings.py over stub NVDA modules.
 
-	errors and warnings collect the arguments of log.error and log.debugWarning. validate names
-	the module that provides ValidateError: configobj's, the old top-level shim, or None for none.
+	errors and warnings collect the arguments of log.error and log.debugWarning.
 	"""
 	stubs = StubModules(monkeypatch)
 	config = stubs.module("config")
@@ -292,13 +291,7 @@ def load_settings_module(monkeypatch, conf, errors=None, warnings=None, validate
 		error=lambda *args, **kwargs: (errors if errors is not None else []).append(args),
 		debugWarning=lambda *args, **kwargs: (warnings if warnings is not None else []).append(args),
 	)
-	# None in sys.modules makes an import of that name fail.
-	for name in ("configobj", "configobj.validate", "validate"):
-		monkeypatch.setitem(sys.modules, name, None)
-	if validate == "configobj.validate":
-		configobj_stub(stubs)
-	elif validate == "validate":
-		stubs.module("validate", ValidateError=type("ShimValidateError", (Exception,), {}))
+	configobj_stub(stubs)
 	synth_driver_handler = stubs.module("synthDriverHandler")
 	synth_driver_handler.getSynth = lambda: None
 	stubs.translation()
