@@ -65,8 +65,8 @@ class ConfigVoiceSettingsRepository:
 		"""*value* converted; the default for a value the conversion refuses or outside the bounds.
 
 		A refused value, such as "abc" or "50.0" for an int, and an int outside the confspec bounds,
-		such as 150, are both invalid: there is no intent to approximate (decided by the user,
-		2026-11-05). Each voice, key and stored value is reported once as a debug warning, like the
+		such as 150, are both invalid: WorldVoice writes no such value, so there is no intent to
+		approximate. Each voice, key and stored value is reported once as a debug warning, like the
 		pipeline's read_stored. Nothing is written back: a save of that parameter replaces the value.
 		"""
 		try:

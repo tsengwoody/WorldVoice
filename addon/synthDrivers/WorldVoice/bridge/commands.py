@@ -27,8 +27,7 @@ def normalizeNvdaCommands(sequence: Iterable[object]) -> Iterator[object]:
 	after a Pause or SelectVoice. Until that text, a parameter command only updates them, so none is
 	yielded twice; other commands and blank text keep their place. Nothing is yielded for parameters
 	no spoken text follows: a segment of parameter commands and blank text alone would make an
-	engine call that speaks nothing (spec feat/segment-pause §4.6; decided by the user, 2026-11-03,
-	Q1; blank text, review M2).
+	engine call that speaks nothing.
 	"""
 	changed: dict[type, object] = {}
 	pending = False

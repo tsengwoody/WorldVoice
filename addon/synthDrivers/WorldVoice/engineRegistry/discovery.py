@@ -27,11 +27,11 @@ class EngineSpec:
 # Callers that pass no logger report through stdlib logging, which NVDA routes to its log.
 _LOG = logging.getLogger(__name__)
 
-# driver.Voice contract names before phase 47c renamed them to NVDA mixedCase (refactor9 6.1), with
-# their new names. A plugin that still has one was built for an older WorldVoice: its core cannot be
-# created, or its drain profile or capabilities would be silently ignored, so it is skipped.
-# Decided by the user (2026-10-28): the one exception is synth_driver_class alone, the only name the
-# Neural, IBM and AISound plugins use; it is mapped onto synthDriverClass with a warning.
+# The snake_case names driver.Voice's contract had in older versions, with the mixedCase names it has
+# now (2026-10-27-phase47c-plugin-contract-design.md). A plugin that still has one was built for an
+# older WorldVoice: its core cannot be created, or its drain profile or capabilities would be
+# silently ignored, so it is skipped. The one exception is synth_driver_class alone, the only name
+# the Neural, IBM and AISound plugins use; it is mapped onto synthDriverClass with a warning.
 MAPPED_CONTRACT_NAME = "synth_driver_class"
 PRE_RENAME_CONTRACT_NAMES = {
 	"synth_driver_class": "synthDriverClass",

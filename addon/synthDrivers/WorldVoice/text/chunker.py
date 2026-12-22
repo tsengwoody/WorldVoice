@@ -78,8 +78,7 @@ def segment_cuts(texts: Sequence[str], max_length: int) -> list[tuple[int, int]]
 	item boundary stays there. Every cut has non-blank text before and after it, so no piece
 	is only whitespace and no cut lands before trailing whitespace: the rest is not cut once its
 	non-blank text fits in *max_length*. Concatenating the pieces gives back the joined text.
-	*max_length* 0 or less: no cut (spec feat/segment-pause §4.1; decided by the user, 2026-11-03,
-	Q2, Q3).
+	*max_length* 0 or less: no cut.
 	"""
 	text = "".join(texts)
 	if max_length <= 0:
@@ -126,7 +125,7 @@ def segment_cuts(texts: Sequence[str], max_length: int) -> list[tuple[int, int]]
 			if cut > last:
 				break
 		if cut <= piece_start:
-			# Every cut passes the piece's start; one that does not would loop forever (review M4).
+			# Every cut passes the piece's start; one that does not would loop forever.
 			raise RuntimeError(f"segment cut {cut} does not advance past {piece_start}")
 		cuts.append(cut)
 		start = cut

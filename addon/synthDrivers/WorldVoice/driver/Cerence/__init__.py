@@ -544,7 +544,7 @@ class SynthDriver(BaseSynthDriver, SegmentHostSpeaker):
 		if record is None:
 			return
 		# One native call for the whole segment: the segment pause stage, not the wrapper, cuts long
-		# text (spec feat/segment-pause §4.7, U5).
+		# text.
 		text = break_repeated_runs("".join(chunks))
 		if text:
 			self._bgQueue.put(_NativeTask(self, record, voiceInstance, text))

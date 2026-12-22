@@ -81,8 +81,8 @@ class LogSettingsPanel(BaseSettingsPanel):
 	def onSave(self):
 		enabledBefore = pipelineLogService.enabled
 		enabledAfter = self._enableCheckbox.GetValue()
-		# Written on every save, like the stage switches (decided by the user, 2026-10-22,
-		# fix/uniform-settings-save): NVDA skips an unchanged value and replaces a refused one.
+		# Written on every save, like the stage switches: NVDA skips an unchanged value and replaces a
+		# refused one.
 		# isValid already confirmed turning logging on, or unticked the box when it was declined.
 		if enabledAfter:
 			pipelineLogService.enable()
