@@ -58,7 +58,7 @@ class RolePanelPresenter:
 		return self._manager.get_voice_capabilities(name).settings if name else frozenset()
 
 	def variants(self, name: str) -> list[str]:
-		return ["default"] + [item["id"] for item in self._manager.get_voice_variants(name) if item != ""]
+		return ["default"] + [item["id"] for item in self._manager.get_voice_variants(name)]
 
 	# Edits
 
