@@ -448,17 +448,6 @@ class TaskManager:
 		for future in futures:
 			future.cancel()
 
-	def cancel_current(self) -> None:
-		with self._delivery_lock, self._state_cond:
-			current = self._current_task
-			if current is None:
-				return
-			self._cancel_request_locked(current.request)
-			self._wake_current_locked()
-			ordered = self._ordered_playbacks_locked([])
-			self._stops_in_flight += 1
-		self._stop_all(ordered)
-
 	def _pausable_playback_locked(self):
 		"""The current task's playback, while it can still play audio."""
 		current = self._current_task

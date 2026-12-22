@@ -516,34 +516,6 @@ def test_pending_speech_is_cancelled_but_new_request_runs(manager, port, rt):
 	assert new_future.result(WAIT_TIMEOUT) is True
 
 
-def test_cancel_current_preserves_queued_request_and_gates_stop(manager, port, rt, output):
-	_request, future = speech(manager, port)
-	entered, release = Event(), Event()
-	other = FakePlayback()
-	new = manager.new_request()
-	manager.append_speech(new, other, "Fake:b", ())
-	assert manager.submit_request(new)
-
-	def stop():
-		entered.set()
-		assert release.wait(HOLD_TIMEOUT)
-
-	port.on_cancel = stop
-	thread = Thread(target=manager.cancel_current)
-	try:
-		thread.start()
-		assert entered.wait(WAIT_TIMEOUT)
-		stays_unset(other.entered)
-	finally:
-		release.set()
-		thread.join(WAIT_TIMEOUT)
-		port.on_cancel = None
-	assert other.entered.wait(WAIT_TIMEOUT)
-	assert future.cancelled()
-	event(manager, rt, other)
-	assert output.wait_done() == 1
-
-
 def test_pause_forwarding_follows_the_current_segment(manager, port):
 	manager.pause_current(True)
 	manager.pause_current(False)

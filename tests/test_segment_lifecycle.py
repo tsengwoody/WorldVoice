@@ -200,27 +200,24 @@ def test_native_boundary_precedes_admission_close(env):
 	second.finish()
 
 
-def test_nested_lease_retires_before_successor(env):
+def test_a_lease_retired_twice_counts_once(env):
 	lifecycle, hooks, events, accept = env
 	old, context = accept(1)
 	new, _ = accept(2)
 	first = Call(lambda: lifecycle.run(old, ("old",)))
 	assert hooks.boundary_entered.wait(WAIT_TIMEOUT)
-	parent = lifecycle.admit_producer(old)
-	assert parent is not None
+	lease, other = lifecycle.admit_producer(old), lifecycle.admit_producer(old)
+	assert None not in (lease, other)
 	hooks.release_boundary.set()
 	eventually(lambda: not still_admitting(lifecycle, old))
-	assert lifecycle.admit_producer(old) is None
-	child = lifecycle.admit_producer(old, parent=parent)
-	assert child is not None
 	second = Call(lambda: lifecycle.run(new, ("new",)))
-	lifecycle.retire_producer(parent)
-	lifecycle.retire_producer(parent)
-	assert lifecycle.admit_producer(old, parent=parent) is None
+	lifecycle.retire_producer(lease)
+	lifecycle.retire_producer(lease)
+	# The second lease still holds the old resource.
 	first.blocked()
 	assert events == []
 	assert len(hooks.submitted) == 1
-	lifecycle.retire_producer(child)
+	lifecycle.retire_producer(other)
 	first.finish()
 	events.wait_for_count(1)
 	assert len(events) == 1
@@ -727,7 +724,7 @@ def test_an_operation_of_another_lifecycle_is_refused(env):
 	assert hooks.submitted == [(operation, ("own",))]
 
 
-def test_a_child_producer_is_refused_after_a_faulted_operation_retired(env):
+def test_a_producer_is_refused_after_a_faulted_operation_retired(env):
 	lifecycle, hooks, events, accept = env
 	leases = []
 	error = RuntimeError("submit failed")
@@ -745,7 +742,7 @@ def test_a_child_producer_is_refused_after_a_faulted_operation_retired(env):
 	eventually(lambda: operation not in live_operations(lifecycle))
 	[lease] = leases
 	assert lease is not None
-	assert lifecycle.admit_producer(operation, parent=lease) is None
+	assert lifecycle.admit_producer(operation) is None
 
 
 def test_idle_delivery_thread_releases_a_retired_operation(env):
@@ -936,62 +933,17 @@ def test_delivery_thread_identity_and_join(env):
 	assert not delivery_thread(lifecycle).is_alive()
 
 
-def test_wait_idle_returns_true_when_resource_is_released(env):
+def test_wait_idle_returns_when_the_resource_is_released(env):
 	lifecycle, hooks, _events, _accept = env
-	assert lifecycle.wait_idle() is True
+	Call(lifecycle.wait_idle).finish()
 	_, owner_call = _hold_resource(env)
 	assert resource_busy(lifecycle)
-	results = []
-	waiting = Call(lambda: results.append(lifecycle.wait_idle()))
+	waiting = Call(lifecycle.wait_idle)
 	waiting.blocked()
 	hooks.release_boundary.set()
 	owner_call.finish()
 	waiting.finish()
-	assert results == [True]
 	assert not resource_busy(lifecycle)
-
-
-def test_wait_idle_wakes_on_token_cancel_without_polling(env):
-	lifecycle, hooks, _events, _accept = env
-	owner, owner_call = _hold_resource(env)
-	token = CountingToken(type(owner.work.token)())
-	results = []
-	observer = _observe_waits(lifecycle)
-	waiting = Call(
-		lambda: results.append(
-			lifecycle.wait_idle(token=token, still_wanted=lambda: not token.is_cancelled()),
-		),
-	)
-	_wait_until_waiting(observer, waiting)
-	_assert_not_polled(lambda: token.checks)
-	token.cancel()
-	assert waiting.done.wait(WAIT_TIMEOUT), "wait_idle was not woken by token cancellation"
-	waiting.finish()
-	assert results == [False]
-	hooks.release_boundary.set()
-	owner_call.finish()
-
-
-def test_wait_idle_rechecks_still_wanted_on_wake_waiters(env):
-	lifecycle, hooks, _events, _accept = env
-	_, owner_call = _hold_resource(env)
-	wanted, checks, results = [True], [0], []
-
-	def still_wanted():
-		checks[0] += 1
-		return wanted[0]
-
-	observer = _observe_waits(lifecycle)
-	waiting = Call(lambda: results.append(lifecycle.wait_idle(still_wanted=still_wanted)))
-	_wait_until_waiting(observer, waiting)
-	_assert_not_polled(lambda: checks[0])
-	wanted[0] = False
-	lifecycle.wake_waiters()
-	assert waiting.done.wait(WAIT_TIMEOUT), "wait_idle was not woken by wake_waiters"
-	waiting.finish()
-	assert results == [False]
-	hooks.release_boundary.set()
-	owner_call.finish()
 
 
 def test_idle_delivery_thread_releases_a_delivered_error(env):

@@ -15,9 +15,7 @@ Lock order:
    never takes a wrapper or scheduler lock. It may take leaf locks: a token's
    own lock (add_callback and its remover) and a PlaybackWork lock (is_valid).
    Subscribing to an already-cancelled token runs wake_waiters() at once,
-   which re-enters the (reentrant) condition. ``wait_idle`` also calls the
-   caller's ``still_wanted`` predicate, which must only read state under its
-   own leaf lock.
+   which re-enters the (reentrant) condition.
 
 Waits are woken by notifications (resource release, cancel(), token
 callbacks, PlaybackWork.cancel(), wake_waiters()), never by polling.
@@ -189,29 +187,10 @@ class SegmentLifecycle:
 		if thread is not current_thread():
 			thread.join(timeout)
 
-	def wait_idle(
-		self,
-		*,
-		still_wanted: Callable[[], bool] = lambda: True,
-		token: CancellationView | None = None,
-	) -> bool:
-		"""Wait until no operation owns the resource.
-
-		Return True when idle, or False as soon as ``still_wanted()`` is false.
-		Wakes on resource release, ``token`` cancellation and wake_waiters().
-		"""
-		remove_wake = token.add_callback(self.wake_waiters) if token is not None else None
-		try:
-			with self._condition:
-				while True:
-					if not still_wanted():
-						return False
-					if not self._resource_busy:
-						return True
-					self._condition.wait()
-		finally:
-			if remove_wake is not None:
-				remove_wake()
+	def wait_idle(self) -> None:
+		"""Wait until no operation owns the resource."""
+		with self._condition:
+			self._condition.wait_for(lambda: not self._resource_busy)
 
 	def wake_waiters(self) -> None:
 		"""Make waiters re-check their conditions after an outside state change."""
@@ -333,7 +312,6 @@ class SegmentLifecycle:
 			self.close_admission(operation)
 			with self._condition:
 				self._condition.wait_for(lambda: operation._leases == 0)
-				stop_done = operation._stop_done
 			self._stop_if_cancelled(operation)
 			with self._condition:
 				stop_done = operation._stop_done
@@ -348,18 +326,10 @@ class SegmentLifecycle:
 			if stop_done is not None:
 				stop_done.wait()
 
-	def admit_producer(
-		self,
-		operation: SegmentOperation,
-		parent: ProducerLease | None = None,
-	) -> ProducerLease | None:
+	def admit_producer(self, operation: SegmentOperation) -> ProducerLease | None:
 		self._require_operation(operation)
 		with self._condition:
-			if parent is not None:
-				if parent.operation is not operation or parent._retired:
-					return None
-				# A child may be needed for cleanup after cancellation.
-			elif not operation._admitting or not operation.work.is_valid():
+			if not operation._admitting or not operation.work.is_valid():
 				return None
 			if operation not in self._operations:
 				return None
