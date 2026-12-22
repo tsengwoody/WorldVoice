@@ -5,7 +5,7 @@ from collections.abc import Iterable, Iterator
 
 from speech.commands import BreakCommand
 
-from .sequence import SpeechCmd
+from .sequence import SpeechCmd, _is_spoken
 
 
 class NumberBreakCommand(BreakCommand):
@@ -84,7 +84,7 @@ def _merge_edge_breaks(speech_sequence: Iterable[SpeechCmd]) -> Iterator[SpeechC
 	"""
 	run: list[SpeechCmd] = []
 	for item in speech_sequence:
-		if isinstance(item, str) and item.strip():
+		if _is_spoken(item):
 			yield from _merged_run(run)
 			run.clear()
 			yield item

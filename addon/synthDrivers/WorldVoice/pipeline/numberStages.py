@@ -13,7 +13,7 @@ from .breaks import NumberBreakCommand, NumberEdgeBreakCommand, NumberItemEdgeBr
 from .context import SpeechContext
 from .languageCommands import deduplicate_language_command, remove_language_command
 from .numbers import NUMBER_RE, number_pieces, split_spaced_numbers, strip_thousands
-from .sequence import _MISSING, SpeechCmd, _both_text, _ends_utterance, _mark_item_edge_wrapper
+from .sequence import _MISSING, SpeechCmd, _both_text, _ends_utterance, _is_spoken, _mark_item_edge_wrapper
 from .symbols import symbol_namer
 
 if TYPE_CHECKING:
@@ -304,10 +304,6 @@ def inject_numbers(
 		yield from _inject_item_numbers(speech_sequence, settings, ctx, wraps, None)
 		return
 	yield from _merge_edge_breaks(_inject_item_numbers(list(speech_sequence), settings, ctx, wraps, edges))
-
-
-def _is_spoken(item: SpeechCmd) -> bool:
-	return isinstance(item, str) and bool(item.strip())
 
 
 def _spoken_kinds(text: str) -> list[str]:

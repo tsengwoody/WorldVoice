@@ -16,7 +16,7 @@ from .breaks import (
 	_merge_edge_breaks,
 )
 from .context import SpeechContext
-from .sequence import SpeechCmd, _opens_item
+from .sequence import SpeechCmd, _is_spoken, _opens_item
 
 if TYPE_CHECKING:
 	from .settings import PipelineSettings
@@ -148,9 +148,6 @@ def _punctuation_pauses(
 	internal_pause_cmd = InternalPunctuationBreakCommand(wait)
 	regex = _get_punctuation_regex(chars)
 
-	def is_non_blank_text(command: SpeechCmd) -> bool:
-		return isinstance(command, str) and bool(command.strip())
-
 	def emit(
 		item: SpeechCmd,
 		pause_text_follows: bool,
@@ -211,7 +208,7 @@ def _punctuation_pauses(
 			pending.append(current)
 			continue
 		pending_breaks = [item for item in pending if isinstance(item, BreakCommand)]
-		text_follows = is_non_blank_text(current)
+		text_follows = _is_spoken(current)
 		# An edge break alone does not suppress the boundary pause; _merge_edge_breaks keeps one of the two.
 		pause_follows = text_follows and all(map(_is_edge_break, pending_breaks))
 		# Beside an edge break inside the item, the pause stands inside the item too (spec F11).
@@ -219,7 +216,7 @@ def _punctuation_pauses(
 		emitted = list(
 			emit(previous, pause_follows, text_follows, internal_pause_cmd if in_item else pause_cmd),
 		)
-		removed = is_non_blank_text(previous) and not any(map(is_non_blank_text, emitted))
+		removed = _is_spoken(previous) and not any(map(_is_spoken, emitted))
 		if (
 			removed
 			and isinstance(last_break, NumberBreakCommand)
@@ -229,7 +226,7 @@ def _punctuation_pauses(
 			# Removal left the number breaks around the item next to each other: keep the earlier.
 			pending = [item for item in pending if item is not pending_breaks[0]]
 		for command in (*emitted, *pending):
-			if is_non_blank_text(command):
+			if _is_spoken(command):
 				last_break = None
 			elif isinstance(command, BreakCommand):
 				last_break = command

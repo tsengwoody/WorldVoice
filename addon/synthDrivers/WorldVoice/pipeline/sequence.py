@@ -41,6 +41,11 @@ def _both_text(previous: SpeechCmd, current: SpeechCmd) -> bool:
 	return isinstance(previous, str) and isinstance(current, str)
 
 
+def _is_spoken(item: SpeechCmd) -> bool:
+	"""Whether *item* is text that is not blank."""
+	return isinstance(item, str) and bool(item.strip())
+
+
 def _ends_utterance(item: SpeechCmd) -> bool:
 	"""Whether NVDA's speech manager ends the utterance at *item*, after the filters ran.
 
