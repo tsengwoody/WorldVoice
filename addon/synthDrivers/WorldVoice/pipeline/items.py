@@ -23,8 +23,7 @@ def item_wait_factor(
 	The edge break the number stage put at the end or start of an item (NumberItemEdgeBreakCommand)
 	still leaves the two items consecutive: the item break goes in before it, and where breaks meet
 	around an edge break only one stays, as in the punctuation stage (_merge_edge_breaks): the
-	longest, on a tie the item break. Corrected by fix/number-edge-pause-items (decided by the user,
-	2026-10-24).
+	longest, on a tie the item break. So a number at the boundary gets one pause, not two.
 	"""
 	wait_factor = settings.scaled_item_wait()
 	if wait_factor <= 0:
@@ -39,7 +38,7 @@ def _insert_item_breaks(speech_sequence: Iterable[SpeechCmd], break_cmd: SpeechC
 
 	The wrapper of a number at an item's end belongs to that item, and the one of a number at an
 	item's start to the next: the break goes after the first and before the second, where it goes
-	without them (review I1 of fix/leading-punctuation-language, decided by the user, 2026-11-10).
+	without them.
 	"""
 	previous = _MISSING
 	held: list[SpeechCmd] = []

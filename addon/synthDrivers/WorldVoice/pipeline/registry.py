@@ -154,8 +154,7 @@ STAGES: tuple[Stage, ...] = (
 	Stage("item_wait_factor", item_wait_factor),
 	Stage("punctuation_wait_factor", inject_punctuation_pause),
 	Stage("number_wait_factor", number_wait_factor),
-	# After every stage that adds a pause, so the segment count restarts at each one (spec
-	# feat/segment-pause §4.3, O6).
+	# After every stage that adds a pause, so the segment count restarts at each one.
 	Stage("segment_wait_factor", inject_segment_pause),
 	Stage("speech_viewer", speech_viewer),
 )

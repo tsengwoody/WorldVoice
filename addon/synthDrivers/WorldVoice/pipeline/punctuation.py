@@ -77,8 +77,7 @@ def inject_punctuation_pause(
 	  on either side of it. A pause that text of the same item follows is an
 	  InternalPunctuationBreakCommand, and so is the pause at an item's last
 	  mark where a number edge break inside the item stands beside it:
-	  language detection reads through those (spec
-	  fix/leading-punctuation-language D12).
+	  language detection reads through those.
 	* Works both between consecutive text items and *inside* a single text
 	  item, because a screen reader usually sends a whole sentence as one
 	  command.
@@ -190,7 +189,7 @@ def _punctuation_pauses(
 		return
 
 	# The breaks after the previous item, and the wrapper of a number the next item starts with, which
-	# leaves the next text the one that follows (review I1).
+	# leaves the next text the one that follows.
 	pending = []
 	# The last break sent since the last non-blank text, if any.
 	last_break = None
@@ -202,7 +201,7 @@ def _punctuation_pauses(
 		text_follows = _is_spoken(current)
 		# An edge break alone does not suppress the boundary pause; _merge_edge_breaks keeps one of the two.
 		pause_follows = text_follows and all(map(_is_edge_break, pending_breaks))
-		# Beside an edge break inside the item, the pause stands inside the item too (spec F11).
+		# Beside an edge break inside the item, the pause stands inside the item too.
 		in_item = any(_is_edge_break(item) and not _is_item_edge_break(item) for item in pending_breaks)
 		emitted = list(
 			emit(previous, pause_follows, text_follows, internal_pause_cmd if in_item else pause_cmd),

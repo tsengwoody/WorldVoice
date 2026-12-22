@@ -12,12 +12,12 @@ from itertools import pairwise
 # "12,345", "5-3", "12:30" and "2×3" are one number each. Full-width and CJK punctuation are not.
 SYMBOLS = "".join(c for c in map(chr, range(0x100)) if unicodedata.category(c)[0] in "PS")
 # A digit is a Unicode decimal digit (category Nd, "\d" in a str pattern): ASCII, full-width,
-# Arabic-Indic and the like, decided by the user (2026-10-23). Superscripts and circled digits are
-# not digits, and signs and separators stay ASCII and Latin-1, so "１２．５" is two numbers.
+# Arabic-Indic and the like. Superscripts and circled digits are not digits, and signs and
+# separators are ASCII and Latin-1 only, so "１２．５" is two numbers.
 # The one definition of a number: an optional sign that is not right after a digit, digits, then
 # any number of (symbols, digits). "[SYM]+" rather than "[SYM]*" keeps fullmatch from backtracking
-# exponentially; both match the same strings. The sign's lookbehind documents Q3 ("not right after a
-# digit"); under left-to-right scanning it is equivalent to a bare "[+-]?", because a digit before
+# exponentially; both match the same strings. The sign's lookbehind states "not right after a
+# digit"; under left-to-right scanning it is equivalent to a bare "[+-]?", because a digit before
 # the sign would already belong to the previous match, so mutation testing reports it as equivalent.
 NUMBER_RE = re.compile(rf"(?:(?<!\d)[+-])?\d+(?:[{re.escape(SYMBOLS)}]+\d+)*")
 # The tokens of one number: its leading signed digit run, further digit runs, and single symbols.
@@ -41,8 +41,8 @@ def split_spaced_numbers(text: str) -> Iterator[str]:
 	Everything else is kept verbatim, spaces included, and no empty piece is
 	yielded. Two matches never touch (a match ends with a digit and the next
 	one cannot start right after it), so a pause can only replace whitespace.
-	Any whitespace pairs two numbers, a no-break space included (decided by
-	the user, 2026-10-22), so "10 000" written with one is two numbers.
+	Any whitespace pairs two numbers, a no-break space included, so "10 000"
+	written with one is two numbers.
 	"""
 	matches = list(NUMBER_RE.finditer(text))
 	gaps = [text[left.end() : right.start()] for left, right in pairwise(matches)]
@@ -65,7 +65,7 @@ def group_pieces(raw: str, group_size: int) -> list[str]:
 
 	A size of 0 (or less) keeps the match whole. A size above 0 cuts every digit run from the left
 	into runs of that many digits, a leading sign joining the first, and makes every symbol a piece
-	of its own. The cut is the same in every number mode (decided by the user, 2026-11-01, U1, U2).
+	of its own. The cut is the same in every number mode.
 	"""
 	if group_size <= 0:
 		return [raw]
@@ -84,13 +84,13 @@ def group_pieces(raw: str, group_size: int) -> list[str]:
 
 def _symbol(symbol: str, name_of: Callable[[str], str | None]) -> str:
 	# Its name, or the symbol itself when NVDA has none, so NVDA's symbol processing decides how it
-	# sounds (decided by the user, 2026-10-22).
+	# sounds.
 	name = name_of(symbol)
 	return symbol if name is None else name
 
 
 def render_piece(piece: str, mode: str, name_of: Callable[[str], str | None]) -> str:
-	"""One piece of a number (group_pieces) as *mode* speaks it (decided by the user, 2026-11-01, U2).
+	"""One piece of a number (group_pieces) as *mode* speaks it.
 
 	"none" leaves it as it is. "value" names a piece that is a symbol and leaves digits as they are.
 	"number" reads every digit apart, the sign on the first, and every symbol by its name, joined
@@ -118,9 +118,9 @@ def number_pieces(
 ) -> list[str]:
 	"""The spoken pieces of one number match: cut by *group_size*, each rendered in *mode*.
 
-	Grouping and the number mode are independent (decided by the user, 2026-11-01, U1, U2): a group
-	size of 0 keeps the match as one piece; above 0 its digit runs are cut into groups and every
-	symbol is a piece of its own (group_pieces). Each piece is then spoken as the mode says
+	Grouping and the number mode are independent (2026-11-01-feat-number-group-independent-design.md):
+	a group size of 0 keeps the match as one piece; above 0 its digit runs are cut into groups and
+	every symbol is a piece of its own (group_pieces). Each piece is then spoken as the mode says
 	(render_piece): "none" as it is, "value" with symbols named, "number" digit by digit with
 	single spaces. The number stage puts a number break between every two pieces
 	(numberStages._translate_number).

@@ -66,8 +66,8 @@ class UnspacedSpaceBreakCommand(BreakCommand):
 
 def is_internal_break(command: SpeechCmd) -> bool:
 	"""Whether *command* is a pause a stage put inside one NVDA item, which language detection reads
-	through (spec fix/leading-punctuation-language U5): the internal punctuation, segment, number,
-	number edge and unspaced space pauses, but not a number edge break at an item's start or end."""
+	through: the internal punctuation, segment, number, number edge and unspaced space pauses, but
+	not a number edge break at an item's start or end."""
 	return isinstance(
 		command,
 		(InternalPunctuationBreakCommand, SegmentBreakCommand, NumberBreakCommand, UnspacedSpaceBreakCommand),

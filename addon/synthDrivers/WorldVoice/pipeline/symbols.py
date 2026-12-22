@@ -40,11 +40,11 @@ def symbol_locale(language: str | None, voice_locale: str | None = None) -> str:
 	"""The locale to look a symbol name up in, for text spoken in *language* by a voice of *voice_locale*.
 
 	The voice's own locale comes first, in NVDA's form ("zh-TW" -> "zh_TW"), when NVDA has a
-	symbols table for it (decided by the user, 2026-10-22). Otherwise: no language (another synth's
-	context) is NVDA's current language, where NVDA's own symbol processing starts. NVDA only drops
-	a country after "_", so a "-" becomes "_"; and a bare language, as WorldVoice stores number
-	languages, takes the country of NVDA's current language when the two agree ("zh" -> "zh_TW"), as
-	NVDA's spelling does.
+	symbols table for it, so a name is in the variety the voice speaks. Otherwise: no language
+	(another synth's context) is NVDA's current language, where NVDA's own symbol processing starts.
+	NVDA only drops a country after "_", so a "-" becomes "_"; and a bare language, as WorldVoice
+	stores number languages, takes the country of NVDA's current language when the two agree
+	("zh" -> "zh_TW"), as NVDA's spelling does.
 	"""
 	if voice_locale:
 		locale = languageHandler.normalizeLanguage(voice_locale)

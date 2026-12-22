@@ -40,8 +40,8 @@ SCOPE_CHOICES: tuple[tuple[str, str], ...] = (
 )
 
 # The largest value a wx SpinCtrl holds, a signed 32-bit int: a larger one silently shows as
-# something else (spec feat/number-group-independent F4, O4), so a spin entry's maximum stays at or
-# below it and its confspec refuses anything larger.
+# something else, so a spin entry's maximum stays at or below it and its confspec refuses anything
+# larger.
 SPIN_MAX = 2**31 - 1
 
 # The number modes: (stored value, label), in display order.
@@ -63,8 +63,9 @@ NUMBER_LANGUAGE_CHOICES: tuple[tuple[str, str], ...] = (
 	(MAIN, _("Follow main language")),
 )
 
-# The number modes the pipeline knows; any other stored or written mode reads as "value", the old
-# "group" mode included (decided by the user, 2026-11-01, U7: no migration).
+# The number modes the pipeline knows; any other stored or written mode reads as "value". So does
+# "group", which earlier versions stored: nothing migrates it, as the group size applies in
+# every mode.
 NUMBER_MODES: tuple[str, ...] = tuple(value for value, _label in NUMBER_MODE_CHOICES)
 
 
@@ -79,7 +80,7 @@ STORED_WORDS = {"sayall": "sayAll"}
 
 
 def stored_key_for(name: str) -> str:
-	"""The nvda.ini key for a snake_case name of the table: NVDA camelCase (refactor9 6.1 rule 3).
+	"""The nvda.ini key for a snake_case name of the table: NVDA camelCase.
 
 	The fields stay snake_case in the core; only what WorldVoice stores in NVDA's files follows NVDA.
 	"""
@@ -200,10 +201,10 @@ PIPELINE_SETTINGS: tuple[PipelineSettingSpec, ...] = (
 		0,
 		# Translators: Label for a pipeline setting in the voice settings panel and the Speech Pipeline panel.
 		label=_("Group size"),
-		# Grouping is independent of the number mode, and 0 is no grouping (decided by the user,
-		# 2026-11-01, U1, U6). NVDA refuses a stored value outside 0..SPIN_MAX, or one that is not an
-		# integer, on read, so it reads as 0 (read_stored); convert resets one written outside the
-		# range the same way, where the wait factors clamp (decided by the user, 2026-10-22).
+		# Grouping is independent of the number mode, and 0 is no grouping. NVDA refuses a stored
+		# value outside 0..SPIN_MAX, or one that is not an integer, on read, so it reads as 0
+		# (read_stored); convert resets one written outside the range the same way, where the wait
+		# factors clamp.
 		min_value=0,
 		max_value=SPIN_MAX,
 		reset_out_of_range=True,
@@ -288,7 +289,7 @@ PIPELINE_SETTINGS: tuple[PipelineSettingSpec, ...] = (
 		"",
 		# Translators: Label for a pipeline setting in the voice settings panel and the Speech Pipeline panel.
 		label=_("Punctuation pause characters"),
-		# No normalize: every character typed is kept, spaces included (decided by the user, 2026-10-23).
+		# No normalize: every character typed is kept, spaces included, as a space can be a pause point.
 		control="text",
 		depends_on=("punctuation_pause_enabled", True),
 	),
@@ -312,8 +313,7 @@ PIPELINE_SETTINGS: tuple[PipelineSettingSpec, ...] = (
 		# the most characters spoken before a segment pause (0: no segments).
 		label=_("Segment length"),
 		# A spin like the group size, reset the same way: a stored value NVDA refuses reads as 0
-		# (read_stored), and convert turns one written outside 0..SPIN_MAX into 0 (decided by the
-		# user, 2026-11-03, U2).
+		# (read_stored), and convert turns one written outside 0..SPIN_MAX into 0.
 		min_value=0,
 		max_value=SPIN_MAX,
 		reset_out_of_range=True,
@@ -401,10 +401,9 @@ def read_stored(section: Any, key: str, default: Any) -> Any:
 	NVDA validates a stored value against the confspec on every read and raises configobj's
 	ValidateError for one outside it (config/__init__.py:1269-1273); its get only catches KeyError.
 	Nothing is written back here: the refused value stays in the file until the next save of the
-	panel replaces it (decided by the user, 2026-10-22, Q3). A save writes every value the panel
-	shows, and NVDA compares it with the stored value unvalidated, so it writes the default over a
-	refused one (fix/uniform-settings-save). Each key and stored value is reported once, as a debug
-	warning whose message (configobj's) quotes the stored value (D3).
+	panel replaces it. A save writes every value the panel shows, and NVDA compares it with the
+	stored value unvalidated, so it writes the default over a refused one. Each key and stored value
+	is reported once, as a debug warning whose message (configobj's) quotes the stored value.
 	"""
 	try:
 		return section.get(key, default)
@@ -466,10 +465,10 @@ class PipelineSettingsService:
 				raise KeyError(f"Unknown pipeline setting: {key}") from None
 			converted[key] = spec.convert(value)
 		current = self.get()
-		# Every value passed is written, changed or not (decided by the user, 2026-10-22,
-		# fix/uniform-settings-save). NVDA's __setitem__ skips one whose str equals the stored value,
-		# read unvalidated (config/__init__.py:1354-1372), so an unchanged value writes nothing and
-		# marks no profile dirty, while a refused or non-canonical one is replaced by the value shown.
+		# Every value passed is written, changed or not. NVDA's __setitem__ skips one whose str equals
+		# the stored value, read unvalidated (config/__init__.py:1354-1372), so an unchanged value
+		# writes nothing and marks no profile dirty, while a refused or non-canonical one is replaced
+		# by the value shown.
 		self._repository.save(converted)
 		# Subscribers hear only a change in the settings read back.
 		if all(getattr(current, key) == value for key, value in converted.items()):

@@ -19,9 +19,8 @@ _WHITESPACE_RE = re.compile(r"\s+")
 
 
 # Scripts whose words are not separated by spaces: a space between two of their characters is a
-# pause (decided by the user, 2026-10-25). To extend the rule, add a script here and to
-# UNSPACED_SCRIPT_CODES in tools/generate_unspaced_common.py, then regenerate
-# unicodeScripts/unspaced_common_data.py.
+# pause, not a word boundary. To extend the rule, add a script here and to UNSPACED_SCRIPT_CODES in
+# tools/generate_unspaced_common.py, then regenerate unicodeScripts/unspaced_common_data.py.
 UNSPACED_SCRIPTS = frozenset({"Han", "Hiragana", "Katakana", "Bopomofo", "Thai", "Lao", "Khmer", "Myanmar"})
 
 
@@ -29,8 +28,8 @@ def _is_unspaced(character: str) -> bool:
 	"""Whether *character* belongs to a script written without spaces between words.
 
 	Besides the characters of UNSPACED_SCRIPTS, a Common letter, number or symbol counts when its
-	Script_Extensions name one of those scripts: ー, 〆, ˇ, ㈱, ㊀, but not 。 or 「 (decided by
-	the user, 2026-10-25). UNSPACED_COMMON is generated from ScriptExtensions.txt and UnicodeData.txt by
+	Script_Extensions name one of those scripts: ー, 〆, ˇ, ㈱, ㊀, but not 。 or 「, which are
+	punctuation. UNSPACED_COMMON is generated from ScriptExtensions.txt and UnicodeData.txt by
 	tools/generate_unspaced_common.py.
 	"""
 	return character in UNSPACED_COMMON or get_script(ord(character)) in UNSPACED_SCRIPTS
@@ -39,7 +38,7 @@ def _is_unspaced(character: str) -> bool:
 def _pauses_between(text: str, start: int, end: int) -> bool:
 	"""Whether the whitespace run text[start:end] is a pause: unspaced characters on both sides.
 
-	An Inherited mark takes the script of the character it attaches to, the one before it (O1). So
+	An Inherited mark takes the script of the character it attaches to, the one before it. So
 	the left side is the first character before the run that is not Inherited, and a mark right
 	after the run, which attaches to the whitespace, means no pause.
 	"""

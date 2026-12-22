@@ -23,8 +23,8 @@ if TYPE_CHECKING:
 
 def remove_thousands_separators(speech_sequence, settings: "PipelineSettings", ctx: SpeechContext):
 	"""In every number mode but off, drop the commas of each valid thousands run: "12,345,678" ->
-	"12345678". Number mode drops them too, so the digits are read one by one without the comma
-	(decided by the user, 2026-11-17); a comma outside a valid run, as in "3,14", stays.
+	"12345678". Number mode drops them too, so the digits are read one by one without the comma; a
+	comma outside a valid run, as in "3,14", stays.
 
 	It runs before the number language, which would otherwise cut the run away from the text
 	before it ("a,1,234" must stay as it is), and is logged as part of the number mode.
@@ -46,11 +46,10 @@ def _split_numbers_for_language(text: str) -> Iterator[tuple[str, str]]:
 	"""Yield ("text", str) and ("number", str) parts of *text* for a number-language wrapper.
 
 	A sign right after a word character is a hyphen, as in "COVID-19" or "中-1", and stays with the
-	text before it; after a space, punctuation or at the start it moves with the number (decided by
-	the user, 2026-10-23). NVDA's own negative-number rule reads a sign the same way
-	(its negative number rule in locale/en/symbols.dic). The number stage (inject_numbers) cuts
-	numbers here in every mode; the number pause between numbers (number_wait_factor) keeps
-	NUMBER_RE's matches.
+	text before it; after a space, punctuation or at the start it moves with the number. NVDA's own
+	negative number rule in locale/en/symbols.dic reads a sign the same way. The number stage
+	(inject_numbers) cuts numbers here in every mode; the number pause between numbers
+	(number_wait_factor) keeps NUMBER_RE's matches.
 	"""
 	position = 0
 	for match in NUMBER_RE.finditer(text):
@@ -120,8 +119,8 @@ def number_wait_factor(
 
 	Number mode keeps its items whole, whatever the group size: there the spaces join the digits
 	of one piece (inject_numbers), and the number stage places every break between two numbers
-	that only whitespace separated (decided by the user, 2026-11-01, U5). In the other modes
-	with a group size above 0 the number stage has done the same, so the split finds nothing.
+	that only whitespace separated. In the other modes with a group size above 0 the number stage
+	has done the same, so the split finds nothing.
 	"""
 	wait_factor = settings.scaled_number_wait()
 	if wait_factor <= 0:
@@ -240,8 +239,7 @@ def _translate_number(
 	rendered in *mode*.
 
 	A group size of 0 makes one piece. Above 0, a number break goes between every two pieces in
-	every mode, even at pause 0, so each reaches the synth as an item of its own (decided by the
-	user, 2026-11-01, U2; O1).
+	every mode, even at pause 0, so each reaches the synth as an item of its own.
 	"""
 	pieces = number_pieces(raw, mode, group_size, name_of)
 	# One break instance per number, as the synth only reads its time.
@@ -296,28 +294,27 @@ def inject_numbers(
 
 	Numbers are found once, with the number-language rule (_split_numbers_for_language), and each
 	gets, in order: its edge pauses, the wrapper of its number language, and its pieces, cut by the
-	group size and rendered by the number mode, with number breaks between them (_translate_number;
-	decided by the user, 2026-11-01, U1, U2). A synth without roles gets no wrapper, and the
-	WVLangChangeCommands it was sent are dropped.
+	group size and rendered by the number mode, with number breaks between them (_translate_number).
+	Group size and number mode are independent (2026-11-01-feat-number-group-independent-design.md).
+	A synth without roles gets no wrapper, and the WVLangChangeCommands it was sent are dropped.
 
 	Two cases pass the sequence on as it is: "off" with a group size of 0 and without a locale
 	number language leaves numbers alone, without even the dot rule, and "default" and "main" wrap
 	a number in the language in force, which deduplicate_language_command would drop again. With
 	detection on, "main" numbers are wrapped where detection runs (detect_with_number_language).
 
-	With a group size above 0 and a number pause above 0, in every mode (U4), the edge pauses go on
-	each side of a number with spoken text anywhere in the sequence, in its
-	item or another, whatever commands lie between; none before the first spoken item or after the
-	last (corrected by fix/number-edge-pause-items, decided by the user, 2026-10-24). The sequence
-	here is one utterance: NVDA splits the filtered sequence at an EndUtteranceCommand or a
-	ConfigProfileTriggerCommand (_ends_utterance, review I1). Where breaks
-	meet around an edge break, only one stays (_merge_edge_breaks): two numbers at the end and start
-	of two items get one pause, and so does a number next to a break of the sequence.
+	With a group size above 0 and a number pause above 0, in every mode, the edge pauses go on each
+	side of a number with spoken text anywhere in the sequence, in its item or another, whatever
+	commands lie between, as the item pause may be 0; none before the first spoken item or after the
+	last. The sequence here is one utterance: NVDA splits the filtered sequence at an
+	EndUtteranceCommand or a ConfigProfileTriggerCommand (_ends_utterance). Where breaks meet around
+	an edge break, only one stays (_merge_edge_breaks): two numbers at the end and start of two items
+	get one pause, and so does a number next to a break of the sequence.
 
 	Without groups, number mode adds no edge pause, but it puts the break between two numbers that
 	only whitespace separates itself, as number_wait_factor cannot split the spaces it reads digits
-	with (U5), and one item edge break between a number that ends a spoken item and one that starts
-	the next spoken item of the utterance (spec G2, O2), so two numbers never run together.
+	with, and one item edge break between a number that ends a spoken item and one that starts the
+	next spoken item of the utterance, so two numbers never run together.
 	"""
 	mode = settings.number_mode
 	group_size = settings.group_size
@@ -372,9 +369,9 @@ def _inject_item_numbers(
 	group_size = settings.group_size
 	item_edge = pauses.item_edge if pauses is not None else None
 	numbers_only = pauses is not None and pauses.between_numbers_only
-	# Whether a spoken item comes before this one in its utterance, and after it (review I1: an
-	# utterance, what the synth gets, is the sequence the rule speaks of); with *numbers_only*,
-	# whether the next spoken item starts with a number, and no edge_before (review M1).
+	# Whether a spoken item comes before this one in its utterance, and after it. Per utterance, as
+	# that is what the synth gets. With *numbers_only*, whether the next spoken item starts with a
+	# number, and no edge_before.
 	spoken_before = False
 	spoken_after = _spoken_later(speech_sequence, numbers_only=numbers_only) if pauses is not None else None
 	number_language = ctx.number_language if wraps else None
@@ -401,9 +398,8 @@ def _inject_item_numbers(
 		segments = _number_item_segments(
 			item,
 			mode=mode,
-			# A "." next to a number is spaced only where the number stays in the text's voice, as
-			# before the number stages were merged: next to a number read by another voice the
-			# space could be a new punctuation pause point (review I1).
+			# A "." next to a number is spaced only where the number stays in the text's voice: next
+			# to a number read by another voice the space could be a new punctuation pause point.
 			dot_rule=mode != "none" and not (wraps and kept[language]),
 			group_size=group_size,
 			pause=settings.scaled_number_wait(),
@@ -416,7 +412,8 @@ def _inject_item_numbers(
 		)
 		spoken_before = spoken_before or _is_spoken(item)
 		if wraps:
-			# The language in force here may not be the context's (phase 30 item 6).
+			# The language in force here may not be the context's: a language command earlier in the
+			# sequence changes it.
 			segments = deduplicate_language_command(segments, ctx, start_language=language)
 		yield from merge_consecutive_strings(segments)
 
@@ -444,10 +441,9 @@ def _number_item_segments(
 	With *pauses*, whitespace between two numbers becomes the gap break, one pause between two
 	numbers, and a number gets the edge break, when there is one, on each side where its item has
 	spoken text, whatever that text is, outside the wrapper. Text parts and numbers alternate, so the
-	text next to a number decides. An item that a number begins, or ends, with only whitespace before it, or after
-	it, starts with *edge_before*, or ends with *edge_after*, when that is not None: inject_numbers
-	passes one where spoken text comes before or after the item (corrected by
-	fix/number-edge-pause-items; this replaces O2 and D1, no edge break at an item's start or end).
+	text next to a number decides. An item that a number begins, or ends, with only whitespace before
+	it, or after it, starts with *edge_before*, or ends with *edge_after*, when that is not None:
+	inject_numbers passes one where spoken text comes before or after the item.
 	"""
 	edge = pauses.edge if pauses is not None else None
 	parts = list(_split_numbers_for_language(item))
@@ -468,7 +464,7 @@ def _number_item_segments(
 			continue
 		if edge is not None and index > 0 and parts[index - 1][1].strip():
 			yield edge
-		# A wrapper at the item's start or end is marked, so the item boundary stays visible (review I1).
+		# A wrapper at the item's start or end is marked, so the item boundary stays visible.
 		if number_language is not None:
 			opening = WVLangChangeCommand(number_language)
 			yield _mark_item_edge_wrapper(opening, "start") if index == 0 else opening

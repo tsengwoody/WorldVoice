@@ -1,5 +1,5 @@
 """The segment pause (segment_wait_factor): a break after at most segment_length characters of text with
-no other pause, so a long run is spoken in shorter pieces (spec feat/segment-pause §4.2)."""
+no other pause, so a long run is spoken in shorter pieces (2026-11-03-feat-segment-pause-design.md)."""
 
 from collections.abc import Iterable, Iterator
 from typing import TYPE_CHECKING
@@ -25,9 +25,8 @@ def inject_segment_pause(
 
 	A run is what lies between two breaks of any kind (0 ms included: in WorldVoice each one ends a
 	segment) or utterance ends: the count restarts there, and not at a language, index or callback
-	command (decided by orchestrator, O5). Commands keep their order and never count. A segment
-	length or pause of 0 leaves the sequence alone, the same objects (decided by the user,
-	2026-11-03, U3). The stage reads no context.
+	command, which add no pause. Commands keep their order and never count. A segment length or
+	pause of 0 leaves the sequence alone, the same objects. The stage reads no context.
 	"""
 	length = settings.segment_length
 	pause = settings.scaled_segment_wait()
