@@ -704,6 +704,14 @@ def test_the_mode_is_read_once_per_sequence(env):
 	assert shape(env, [first, *result]) == [("lang", "ja"), "ドラ", BREAK, "他"]
 
 
+def test_a_script_outside_the_table_stays_in_the_current_language(env):
+	# U+3D000 is Seal script: no language of the script table writes it.
+	assert detect(env, ["かな\U0003d000"], languages=("en_US", "ja"), base="en_US") == [
+		("lang", "ja"),
+		"かな\U0003d000",
+	]
+
+
 # Leading punctuation follows the text after it (spec fix/leading-punctuation-language U1, U2, D1, D2):
 # the Common and Inherited characters before an item's first deciding character take its language.
 ZH = ("en_US", "zh_TW")
@@ -722,6 +730,8 @@ BREAK = BreakCommand(10)
 		(['"Hello"'], NE, "ne_NP", [("lang", "en"), '"Hello"']),
 		(["2024年"], ZH, "en_US", [("lang", "zh"), "2024年"]),
 		(["3 apples"], ZH, "zh_TW", [("lang", "en"), "3 apples"]),
+		# A private-use character, as in an icon font, has no script and does not decide either.
+		(["\ue001「中文」"], ZH, "en_US", [("lang", "zh"), "\ue001「中文」"]),
 	],
 	ids=[
 		"quote",
@@ -733,6 +743,7 @@ BREAK = BreakCommand(10)
 		"mirror",
 		"leading-digits-han",
 		"leading-digits-latin",
+		"private-use",
 	],
 )
 def test_a_leading_run_follows_the_text_after_it(env, sequence, languages, base, expected):

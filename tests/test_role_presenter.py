@@ -315,6 +315,36 @@ def test_save_failure_writes_nothing_else_and_keeps_pending(env, monkeypatch):
 	assert env.manager.engine_consistency.preview is None
 
 
+def test_a_failed_save_leaves_the_parameter_flag_unsaved(env, monkeypatch):
+	env.presenter.setParameterConsistency(True)
+
+	def fail_save(*args):
+		raise OSError("save failed")
+
+	monkeypatch.setattr(env.manager.settings._repository, "save", fail_save)
+	env.a.rate = 72
+	with pytest.raises(OSError, match="save failed"):
+		env.presenter.apply()
+	assert env.conf["WorldVoice"]["autoLanguageSwitching"]["keepMainLocaleParameterConsistent"] is False
+
+
+def test_a_second_apply_writes_only_new_choices(env):
+	env.presenter.selectVoice("fr", env.b.name)
+	env.presenter.apply()
+	env.conf["WorldVoice"]["role"]["fr"]["voice"] = env.c.name
+	assert env.presenter.selectedVoice("fr") == env.c.name
+	env.presenter.apply()
+	assert env.conf["WorldVoice"]["role"]["fr"]["voice"] == env.c.name
+
+
+def test_unticking_after_apply_keeps_the_applied_values(env):
+	env.presenter.setParameterConsistency(True)
+	env.presenter.setParameter(env.a.name, "rate", 72)
+	env.presenter.apply()
+	env.presenter.setParameterConsistency(False)
+	assert (env.a.rate, env.b.rate) == (72, 72)
+
+
 def test_apply_previews_consistency_before_saving(env):
 	env.presenter.setParameterConsistency(True)
 	env.a.rate = 66  # edited after the preview, e.g. via the main synth

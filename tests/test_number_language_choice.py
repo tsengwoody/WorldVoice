@@ -54,6 +54,11 @@ def test_a_hidden_locale_is_kept_and_listed_last(choice):
 	assert choice.listed_locales() == ["en", "zh_TW", "ja"]
 
 
+def test_a_choice_that_is_no_locale_is_not_listed(choice):
+	choice.store("main")
+	assert choice.listed_locales() == ["en", "zh_TW"]
+
+
 def test_a_stored_locale_no_longer_installed_reads_as_follow(choice, manager):
 	choice.store("zh_TW")
 	manager.all_languages = manager.languages = ("en",)

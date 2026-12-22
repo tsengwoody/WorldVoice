@@ -7,7 +7,8 @@ real files instead, so coverage sees coreArchive.py.
 """
 
 import shutil
-from types import SimpleNamespace
+import sys
+from types import ModuleType, SimpleNamespace
 from zipfile import ZIP_STORED, BadZipFile, ZipFile
 
 import pytest
@@ -155,6 +156,18 @@ def test_an_unexpected_failure_is_logged_and_the_next_archive_still_installs(ins
 	assert (install.core / "a.zip").is_dir()
 	assert (install.workspace / "b.txt").read_text() == "b"
 	assert not (install.core / "b.zip").exists()
+
+
+def test_an_update_does_not_use_the_imported_older_version(install, monkeypatch):
+	used = []
+	old = ModuleType("globalPlugins.WorldVoice.coreArchive")
+	old.extractCoreArchive = lambda *args: used.append(args)
+	monkeypatch.setitem(sys.modules, "globalPlugins.WorldVoice.coreArchive", old)
+	install.core.mkdir()
+	make_zip(install.core / "a.zip", **{"a.txt": "a"})
+	install.module.onInstall()
+	assert used == []
+	assert (install.workspace / "a.txt").read_text() == "a"
 
 
 def test_install_loads_the_archive_code_from_its_own_folder(install, tmp_path):

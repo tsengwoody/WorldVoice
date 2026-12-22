@@ -114,7 +114,7 @@ def test_select_keeps_common_letters_numbers_and_symbols_with_an_unspaced_script
 	assert _select(tool, extensions, scripts, categories) == [0x10, 0x11, 0x12, 0x13]
 
 
-@pytest.mark.parametrize("category", ["Po", "Zs"])
+@pytest.mark.parametrize("category", ["Po", "Zs", "Mn"])
 def test_select_drops_other_categories(tool, category):
 	assert _select(tool, {0x10: {"Hani"}}, {0x10: "Common"}, {0x10: category}) == []
 

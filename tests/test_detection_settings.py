@@ -115,6 +115,16 @@ def test_get_follows_the_current_config(env):
 	assert env.service.get().timing == "before"
 
 
+def test_get_follows_a_configuration_profile_switch(monkeypatch):
+	conf = worldvoice_conf()
+	module = load_settings_module(monkeypatch)
+	service = module.DetectionSettingsService(lambda: conf)
+	assert service.get().timing == "after"
+	switching = conf["WorldVoice"]["autoLanguageSwitching"]
+	conf["WorldVoice"] = {"autoLanguageSwitching": {**switching, "detectLanguageTiming": "before"}}
+	assert service.get().timing == "before"
+
+
 def test_update_writes_only_the_given_changed_keys(env):
 	settings = env.service.update(script_language={"Han": "zh"})
 	assert env.section.writes == ["cjkCharactersLanguage"]
