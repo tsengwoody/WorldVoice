@@ -23,7 +23,7 @@ Paths without a prefix are under `addon/synthDrivers/WorldVoice/`; line numbers 
 
 ## 2. Problem
 
-NVDA reads the active profiles over the normal configuration and writes to the last activated profile (`config:1210-1262`, `:1443`). Writing one value is skipped when its text equals the current merged value (`:1357-1368`); writing a section is never compared (`:1330-1347`). A section has no way to delete a key: `AggregatedSection` defines no `__delitem__`. The configuration has already switched when handlers run (`:523-535`).
+NVDA reads the active profiles over the normal configuration and writes to the last activated profile (`config:1179-1241`, `:1443-1463`). Writing one value is skipped when its text equals the current merged value (`:1354-1368`); writing a section is never compared (`:1331-1348`). A section has no way to delete a key: `AggregatedSection` defines no `__delitem__`. The configuration has already switched when handlers run (`:523-535`).
 
 - **A. Every role is copied.** A main voice change calls `follow` (`voices/manager.py:196`) → `assign` → `save`, which replaces the whole `role` section (`voices/roles.py:55-71`). With the default options, one switch to a profile with its own main voice copies all roles into it; later role changes in the normal configuration do not reach it.
 - **B. Removing a role in a profile does nothing.** `save` leaves the locale out, and NVDA merges the normal configuration's role back in.
@@ -32,8 +32,8 @@ NVDA reads the active profiles over the normal configuration and writes to the l
 
 Reading the paths around A to D showed three more of the same kind:
 
-- **E. A profile that uses another synthesizer.** The switch ends WorldVoice (`sdh:582-599`, `:530-531`) after the configuration changed, without `loadSettings`. `terminate` then commits every voice's old values into the new profile, or a profile's values into the normal configuration. Rereading in `reload` cannot help here.
-- **F. NVDA's load loop.** `loadSettings` sets the parameters one by one (`sdh:399-405`) and each setter saves all six values of the voice (`__init__.py:399-404`), five of them still from the previous configuration. With parameter consistency on it does so for every voice, including each voice's variant, which no later step corrects.
+- **E. A profile that uses another synthesizer.** The switch ends WorldVoice (`sdh:592-599`, `:529-531`) after the configuration changed, without `loadSettings`. `terminate` then commits every voice's old values into the new profile, or a profile's values into the normal configuration. Rereading in `reload` cannot help here.
+- **F. NVDA's load loop.** `loadSettings` sets the parameters one by one (`sdh:402-408`) and each setter saves all six values of the voice (`__init__.py:399-404`), five of them still from the previous configuration. With parameter consistency on it does so for every voice, including each voice's variant, which no later step corrects.
 - **G. The Speech Role panel's OK** writes `inflection` and `rateBoost` to NVDA's speech section also when the main voice's engine has no such setting (`addon/globalPlugins/WorldVoice/rolePresenter.py:138-150`). NVDA stores no value and has no default for such a key, so nothing is compared and the profile gets its own copy.
 
 ## 3. Design
