@@ -236,6 +236,21 @@ def test_failed_synth_construction_releases_acquired_resources(failure):
 		assert changes.index("bridge stopped") < changes.index("engine stopped")
 
 
+def test_a_running_driver_replaces_the_panel_and_spelling_until_it_ends():
+	changes = []
+	built = _construction_environment(None, changes)
+	driver = load_synth_class(built.environment)()
+	assert built.settings_dialogs.VoiceSettingsPanel is built.environment["WorldVoiceVoiceSettingsPanel"]
+	assert built.speech_api.speakSpelling == driver.patchedSpeakSpelling
+	assert driver._voiceManager.waitfactor == 1
+	assert changes.count("pipeline started") == 1
+	assert "pipeline stopped" not in changes
+	driver.terminate()
+	assert built.settings_dialogs.VoiceSettingsPanel is built.panel
+	assert built.speech_api.speakSpelling is built.spelling
+	assert changes.count("pipeline stopped") == 1
+
+
 def test_detection_settings_unsubscribe_before_the_filter_unregisters():
 	changes = []
 	load_synth_class(_construction_environment(None, changes).environment)().terminate()

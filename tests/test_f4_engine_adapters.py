@@ -101,6 +101,30 @@ def test_variant_default_is_recaptured_for_rebuilt_core(monkeypatch, engine, sna
 
 
 @pytest.mark.parametrize("engine", ["VE", "Cerence"])
+def test_back_to_the_default_variant_uses_the_engines_own(monkeypatch, engine, snap):
+	harness = load_real_driver_with_native_stubs(monkeypatch, engine)
+	adapter = object.__new__(harness.module.Voice)
+	now = {"variant": "plain"}
+	monkeypatch.setattr(
+		harness.module,
+		"TtsSetParamList",
+		lambda instance, pair: lambda: now.update(variant=pair[1]),
+	)
+	core = types.SimpleNamespace(
+		waitfactor=0,
+		availableVariants={"plain": object(), "bright": object()},
+		_bgQueue=types.SimpleNamespace(put=lambda task: task()),
+		getVoiceInstance=lambda voice_id: f"native:{voice_id}",
+		getParameter=lambda instance, parameter, type_: now["variant"],
+	)
+	seen = []
+	for revision, variant in enumerate(("bright", "default")):
+		adapter.applyEngineSettings(core, replace(snap("a", revision), variant=variant))
+		seen.append(now["variant"])
+	assert seen == ["bright", "plain"]
+
+
+@pytest.mark.parametrize("engine", ["VE", "Cerence"])
 def test_variant_metadata_read_preserves_playback_state(monkeypatch, engine):
 	harness = load_real_driver_with_native_stubs(monkeypatch, engine)
 	adapter = object.__new__(harness.module.Voice)

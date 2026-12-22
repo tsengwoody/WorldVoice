@@ -213,6 +213,15 @@ def test_an_engine_switch_skips_a_full_locale_role_of_another_engine(composition
 	assert manager.voice_name_for_engine("first", "en_US") == "first:b"
 
 
+def test_a_discarding_terminate_saves_no_voice(composition):
+	c = composition
+	c.engine("one")
+	manager = c.create()
+	c.store.state("one:a").update(rate=72)
+	manager.terminate(commit=False)
+	assert c.repo.saves == []
+
+
 def test_after_terminate_nothing_resolves(composition):
 	c = composition
 	c.engine("ok")

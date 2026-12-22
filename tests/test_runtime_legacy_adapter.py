@@ -328,8 +328,10 @@ def test_onecore_cached_a_b_a_restores_language(bridge_modules, rt):
 	adapter = bridge_modules.adapter.VoiceClassAdapter(cls, lambda key: cls())
 	session = rt.session.EngineSession(adapter, store)
 	session.open()
-	for key in ("OneCore:a", "OneCore:b", "OneCore:a"):
-		assert session.activate(key) is True
+	assert session.activate("OneCore:a") is True
+	assert session.activate("OneCore:b") is True
+	assert (core.voice, core.language, core.rate) == ("b", "zh_TW", 31)
+	assert session.activate("OneCore:a") is True
 	assert (core.voice, core.language, core.rate) == ("a", "en", 72)
 	assert session.activate("OneCore:a") is False
 

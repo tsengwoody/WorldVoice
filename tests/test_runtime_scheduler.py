@@ -479,7 +479,8 @@ def test_cancel_during_activate_skips_speak_and_stale_events(manager, port, rt, 
 	assert output.indexes == [12, 13]
 
 
-def test_cancel_during_speak_stops_again_and_discards_synchronous_done(manager, port, rt, output):
+@pytest.mark.parametrize("cancels", [1, 2])
+def test_cancel_during_speak_stops_again_and_discards_synchronous_done(manager, port, rt, output, cancels):
 	entered, release = Event(), Event()
 
 	def speak_done():
@@ -491,13 +492,15 @@ def test_cancel_during_speak_stops_again_and_discards_synchronous_done(manager, 
 	try:
 		_request, future = speech(manager, port)
 		assert entered.wait(WAIT_TIMEOUT)
-		manager.cancel([port])
+		# NVDA often cancels again while an earlier cancel is still settling.
+		for _ in range(cancels):
+			manager.cancel([port])
 	finally:
 		release.set()
 	with pytest.raises(CancelledError):
 		future.result(WAIT_TIMEOUT)
 	manager._q.join()
-	assert port.cancel_count == 2
+	assert port.cancel_count == cancels + 1
 	assert output.done_count == 0
 
 
@@ -512,6 +515,7 @@ def test_pending_speech_is_cancelled_but_new_request_runs(manager, port, rt):
 	_, new_future = speech(manager, new_port)
 	assert old_future.cancelled()
 	assert not queued.entered.is_set()
+	assert queued.activated == []
 	event(manager, rt, new_port)
 	assert new_future.result(WAIT_TIMEOUT) is True
 
@@ -526,6 +530,30 @@ def test_pause_forwarding_follows_the_current_segment(manager, port):
 	manager.pause_current(True)
 	manager.pause_current(False)
 	assert port.paused == [True, False]
+
+
+def test_a_pause_while_the_voice_is_activated_reaches_its_engine(manager, port, rt):
+	entered, release = Event(), Event()
+
+	def activate():
+		entered.set()
+		assert release.wait(HOLD_TIMEOUT)
+
+	port.on_activate = activate
+	request = manager.new_request()
+	future = manager.append_speech(request, port, "Fake:a", ("hello",))
+	try:
+		assert manager.submit_request(request)
+		assert entered.wait(WAIT_TIMEOUT)
+		manager.pause_current(True)
+		assert port.paused == [True]
+		manager.pause_current(False)
+		assert port.paused == [True, False]
+	finally:
+		release.set()
+	assert port.entered.wait(WAIT_TIMEOUT)
+	event(manager, rt, port)
+	assert future.result(WAIT_TIMEOUT) is True
 
 
 def test_direct_playback_stop_does_not_cancel_request(manager, port, rt, output):
