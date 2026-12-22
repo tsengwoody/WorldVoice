@@ -4,7 +4,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 
-VoiceKey = str
 SettingValue = int | str | bool
 VoiceValues = dict[str, SettingValue]
 SourceId = object
@@ -87,7 +86,6 @@ class CompletionContract:
 class EngineCapabilities:
 	settings: frozenset[str]
 	supports_waitfactor: bool = False
-	supports_variants: bool = False
 	completion: CompletionContract = CompletionContract()
 
 

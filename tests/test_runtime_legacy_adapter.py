@@ -368,7 +368,6 @@ def test_real_variant_and_waitfactor_hooks(bridge_modules, rt, monkeypatch, engi
 	adapter = bridge_modules.adapter.VoiceClassAdapter(cls, lambda key: voice)
 	adapter.open()
 	core.writes.clear()
-	assert adapter.capabilities.supports_variants is True
 	assert adapter.capabilities.supports_waitfactor is True
 	assert adapter.variants(engine + ":a") == (
 		{"id": "plain", "name": "plain"},

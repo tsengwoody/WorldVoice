@@ -491,7 +491,6 @@ def test_waitfactor_updates_declared_capability_without_activating(composition):
 	assert manager.waitfactor == 4
 	assert manager.get_voice_instance("extension:b").waitfactor == 4
 	assert manager.get_voice_instance("plain:a").waitfactor == 0
-	assert manager.get_voice_capabilities("extension:b").supports_variants
 	assert not any(hasattr(core, "voice") for core in c.cores)
 
 

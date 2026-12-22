@@ -132,7 +132,6 @@ class VoiceClassAdapter(EngineAdapter):
 		return EngineCapabilities(
 			settings=frozenset(self._voiceClass.supportedSettings()),
 			supports_waitfactor="waitfactor" in extra,
-			supports_variants="variant" in extra,
 			completion=self._completion,
 		)
 

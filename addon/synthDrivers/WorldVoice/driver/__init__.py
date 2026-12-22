@@ -23,8 +23,8 @@ class Voice(VoiceFacade):
 
 	engine = ""
 	synthDriverClass = None
-	# Optional engine traits the bridge looks for: "waitfactor" and "variant" (settings the
-	# engine supports). The bridge calls a core's plain speak(commands) without the request's
+	# Optional engine traits: the bridge reads "waitfactor", an engine that takes the wait factor.
+	# "variant" may be named too; nothing reads it. The bridge calls a core's plain speak(commands) without the request's
 	# token: every core is stopped through cancel().
 	extraCapabilities = frozenset()
 	drainProfile = None

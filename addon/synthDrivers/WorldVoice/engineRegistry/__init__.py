@@ -58,17 +58,3 @@ def get_engine_enabled(engine_name: str, engine_config) -> bool:
 	if spec is None:
 		return engine_name in engine_config and coerce_bool(engine_config[engine_name])
 	return _get_engine_enabled(engine_config, spec)
-
-
-def get_engine_label(engine_name: str) -> str:
-	spec = ENGINE_SPEC_INDEX.get(engine_name)
-	if spec is None:
-		return engine_name
-	return spec.label
-
-
-def get_engine_default_enabled(engine_name: str) -> bool:
-	spec = ENGINE_SPEC_INDEX.get(engine_name)
-	if spec is None:
-		return False
-	return spec.default_enabled

@@ -90,13 +90,9 @@ def test_engine_enabled_reads_the_config_then_the_manifest(engines, name, config
 
 
 def test_labels_and_defaults_come_from_the_manifest(engines):
-	module = engines.module
-	assert module.get_engine_label(EXTERNAL) == "External"
-	assert module.get_engine_label("RHVoice") == "RHVoice"
-	assert module.get_engine_label("Gone") == "Gone"
-	assert module.get_engine_default_enabled(EXTERNAL) is True
-	assert module.get_engine_default_enabled("RHVoice") is False
-	assert module.get_engine_default_enabled("Gone") is False
+	index = engines.module.ENGINE_SPEC_INDEX
+	assert (index[EXTERNAL].label, index[EXTERNAL].default_enabled) == ("External", True)
+	assert (index["RHVoice"].label, index["RHVoice"].default_enabled) == ("RHVoice", False)
 
 
 def test_available_engine_specs_keeps_ready_engines_in_order_enabled_or_not(engines, monkeypatch):
