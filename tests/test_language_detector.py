@@ -639,7 +639,6 @@ def test_shared_characters_by_mode(env, mode, sequence, languages, base, cjk, fo
 	[
 		("ja", "zh_TW", "main", "zh_TW"),
 		("ja", "en_US", "main", "zh"),
-		("ja", None, "main", "ja"),
 		("ja", "zh_TW", "follow", "ja"),
 		("ja_JP", "ja", "main", "ja_JP"),
 		("en_US", "zh_TW", "main", "zh_TW"),
@@ -1652,6 +1651,8 @@ SHARED_LANGUAGES = (
 @example(installed=["en_US", "ja_JP", "ko_KR"], script="Han", current="ja_JP", base="en_US", assumed="zh")
 @example(installed=["en_US", "ja_JP", "ko_KR"], script="Han", current="ja_JP", base="en_US", assumed="ko")
 @example(installed=["en_US", "ja_JP", "zh"], script="Han", current="ja_JP", base="en_US", assumed="ja")
+# Without a base language there is no switch, so main changes nothing.
+@example(installed=["en_US", "zh_TW", "ja"], script="Han", current="ja", base=None, assumed="zh")
 def test_property_main_moves_a_switched_language_to_third(env, installed, script, current, base, assumed):
 	config_keys = {entry.script: entry.config_key for entry in env.script_languages.DETECTION_SCRIPTS}
 	if script in config_keys:

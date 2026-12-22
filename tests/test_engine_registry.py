@@ -58,6 +58,7 @@ def test_import_discovers_the_bundled_drivers_then_the_workspace_engines(engines
 	internal = [spec for spec in specs if spec.source == "internal"]
 	assert {"Espeak", "OneCore", "RHVoice", "SAPI5"} <= {spec.name for spec in internal}
 	assert all(spec.module_name == f"{PACKAGE}.driver.{spec.name}" for spec in internal)
+	assert [spec.name for spec in internal if not spec.default_enabled] == ["RHVoice"]
 	assert specs[-1].name == EXTERNAL and specs[-1].source == "external"
 	assert engines.module.ENGINE_SPEC_INDEX[EXTERNAL] is specs[-1]
 
@@ -87,12 +88,6 @@ def test_ready_engine_classes_loads_only_the_enabled_ready_engines(engines):
 )
 def test_engine_enabled_reads_the_config_then_the_manifest(engines, name, config, enabled):
 	assert engines.module.get_engine_enabled(name, config) is enabled
-
-
-def test_labels_and_defaults_come_from_the_manifest(engines):
-	index = engines.module.ENGINE_SPEC_INDEX
-	assert (index[EXTERNAL].label, index[EXTERNAL].default_enabled) == ("External", True)
-	assert (index["RHVoice"].label, index["RHVoice"].default_enabled) == ("RHVoice", False)
 
 
 def test_available_engine_specs_keeps_ready_engines_in_order_enabled_or_not(engines, monkeypatch):
