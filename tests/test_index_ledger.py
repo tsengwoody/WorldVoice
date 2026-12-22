@@ -79,15 +79,6 @@ def use(s, source_id, segment_id, originals):
 	return allocation.wireIndexes, allocation.endIndex
 
 
-def drained(s, segment_id, source_id=None):
-	event = s.models.PlaybackEvent(
-		s.models.EventKind.SEGMENT_DRAINED,
-		s.source_id if source_id is None else source_id,
-		segment_id=segment_id,
-	)
-	return s.ledger.receiveSegmentEvent(event, bindingToken=s.token)
-
-
 def test_bind_requires_a_correlated_contract(env):
 	# The model refuses a legacy contract with an index range, so a legacy contract has none.
 	ledger = env.module.IndexLedger()
@@ -300,13 +291,11 @@ def test_close_releases_sources_after_unlocking(env):
 	assert callback_blocked == [False]
 
 
-@pytest.mark.parametrize("same_source", [True])
-def test_decode_binding_token_cannot_consume_replacement_segment(env, same_source):
+def test_decode_binding_token_cannot_consume_replacement_segment(env):
 	old_token = env.ledger.bind(env.source, env.source_id, env.contract)
 	env.ledger.prepare(env.context, (42, 7))
 	env.ledger.unbind(env.source_id)
-	source = env.source if same_source else object()
-	new_token = env.ledger.bind(source, env.source_id, env.contract)
+	new_token = env.ledger.bind(env.source, env.source_id, env.contract)
 	allocation = env.ledger.prepare(env.models.PlaybackContext(env.source_id, 2), (80, 81))
 	assert (
 		env.ledger.receiveIndex(
@@ -410,11 +399,10 @@ def test_segment_end_event_is_not_a_drain_failure(drain_env):
 	] == [42, None]
 
 
-@pytest.mark.parametrize("kind", ["SEGMENT_DRAINED"])
-def test_segment_event_requires_matching_source_segment_and_token(drain_env, kind):
+def test_segment_event_requires_matching_source_segment_and_token(drain_env):
 	env = drain_env
 	env.ledger.prepare(env.context, (42,))
-	event = segment_event(env, kind)
+	event = segment_event(env, "SEGMENT_DRAINED")
 	assert env.ledger.receiveSegmentEvent(event, bindingToken=object()) == ()
 	assert env.ledger.receiveSegmentEvent(event, bindingToken=None) == ()
 	for source_id, segment_id in [(object(), 1), (env.source_id, 2), (env.source_id, None)]:
@@ -424,15 +412,13 @@ def test_segment_event_requires_matching_source_segment_and_token(drain_env, kin
 	assert events[-1] is event
 
 
-@pytest.mark.parametrize("same_source", [True])
-def test_old_segment_event_token_cannot_consume_replacement_segment(drain_env, same_source):
+def test_old_segment_event_token_cannot_consume_replacement_segment(drain_env):
 	env = drain_env
 	env.ledger.prepare(env.context, (42,))
 	env.ledger.unbind(env.source_id)
-	source = env.source if same_source else object()
-	new_token = env.ledger.bind(source, env.source_id, env.contract)
+	new_token = env.ledger.bind(env.source, env.source_id, env.contract)
 	allocation = env.ledger.prepare(env.context, (80,))
-	assert allocation.wireIndexes == ((2,) if same_source else (1,))
+	assert allocation.wireIndexes == (2,)
 	assert env.ledger.receiveSegmentEvent(segment_event(env), bindingToken=env.token) == ()
 	assert [
 		e.index

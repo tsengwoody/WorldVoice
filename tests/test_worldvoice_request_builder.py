@@ -132,20 +132,12 @@ def assembly(modules):
 		session.close()
 
 
-@pytest.mark.parametrize(
-	"engines,texts,indexes",
-	[
-		(("VE", "Neural", "VE"), ("中", "English", "再見"), (11, 22, 33)),
-	],
-)
 def test_ordered_engines_forward_only_live_events_and_finish_after_trailing_break(
 	modules,
 	assembly,
-	engines,
-	texts,
-	indexes,
 ):
 	a = assembly
+	engines, texts, indexes = ("VE", "Neural", "VE"), ("中", "English", "再見"), [11, 22, 33]
 	calls, raw_events, requests = [], [], []
 	entered, release = threading.Event(), threading.Event()
 	original = a.manager.submit_request
@@ -181,7 +173,7 @@ def test_ordered_engines_forward_only_live_events_and_finish_after_trailing_brea
 		assert entered.wait(WAIT_TIMEOUT)
 		assert [call[1] for call in calls] == [(text,) for text in texts]
 		assert [event[0] for event in raw_events] == ["index", "done"] * len(voices)
-		assert a.indexes == list(indexes)
+		assert a.indexes == indexes
 		assert a.done_calls == []
 		assert len(requests) == 1
 		assert [task.seconds for task in requests[0].tasks] == [None] * len(voices) + [0.2]

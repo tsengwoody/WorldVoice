@@ -2,33 +2,7 @@
 
 import ast
 
-import pytest
-from addon_loader import load_source
 from runtime_harness import RUNTIME
-
-
-@pytest.fixture
-def completion(monkeypatch, rt):
-	return load_source(monkeypatch, f"{rt.package.__name__}.completion", RUNTIME / "completion.py")
-
-
-def _contract(rt, mode):
-	models = rt.models
-	mode = getattr(models.CompletionMode, mode)
-	if mode is models.CompletionMode.LEGACY_DONE:
-		return models.CompletionContract()
-	return models.CompletionContract(mode, models.IndexRange(1, 10))
-
-
-# correlated, segment_scoped, end_event, drain_event, fails_on_segment_failed,
-# requires_end, requires_drain, entry
-TABLE = {
-	"LEGACY_DONE": (False, False, "DONE", None, False, True, False, "PLAIN"),
-	"END_INDEX": (True, True, "SEGMENT_END", None, True, True, False, "PLAIN"),
-	"END_INDEX_AND_DRAIN": (True, True, "SEGMENT_END", "SEGMENT_DRAINED", True, True, True, "SEGMENT"),
-	"DRAIN": (True, True, "SEGMENT_END", "SEGMENT_DRAINED", True, False, True, "SEGMENT"),
-}
-
 
 ADDON = RUNTIME.parent
 

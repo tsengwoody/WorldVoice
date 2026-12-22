@@ -202,7 +202,6 @@ def test_configure_requires_open_and_cannot_downgrade(env):
 		env.models.CompletionMode.END_INDEX,
 		env.models.IndexRange(1, 10),
 	)
-	assert hasattr(adapter, "configureCompletion"), "Resource-bound completion configuration is missing"
 	with pytest.raises(RuntimeError):
 		adapter.configureCompletion(contract)
 	adapter.open()
@@ -217,7 +216,6 @@ def test_configure_after_speech_is_rejected(env):
 	adapter = make_adapter(env)
 	adapter.open()
 	adapter.speak(("hello",), SimpleNamespace(is_cancelled=lambda: False))
-	assert hasattr(adapter, "configureCompletion"), "Resource-bound completion configuration is missing"
 	with pytest.raises(RuntimeError):
 		adapter.configureCompletion(env.models.CompletionContract())
 

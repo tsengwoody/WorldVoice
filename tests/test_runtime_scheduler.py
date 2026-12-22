@@ -616,43 +616,38 @@ def test_stop_failure_does_not_block_other_ports_or_new_request(manager, port, r
 	assert output.wait_done() == 1
 
 
-@pytest.mark.parametrize("with_tasks", [True])
 def test_submit_token_cancelled_building_request_releases_tracking_and_futures(
 	manager,
 	port,
 	scheduler,
 	output,
-	with_tasks,
 ):
 	request = manager.new_request()
-	futures = []
 	callback_completed = Event()
 	callback_unlocked = []
-	if with_tasks:
-		futures = [
-			manager.append_speech(request, port, "Fake:a", ("old",)),
-			manager.append_break(request, 0),
-		]
+	futures = [
+		manager.append_speech(request, port, "Fake:a", ("old",)),
+		manager.append_break(request, 0),
+	]
 
-		def callback(_):
-			def acquire_state():
-				with manager._state_cond:
-					callback_completed.set()
+	def callback(_):
+		def acquire_state():
+			with manager._state_cond:
+				callback_completed.set()
 
-			thread = Thread(target=acquire_state)
-			thread.start()
-			callback_unlocked.append(callback_completed.wait(WAIT_TIMEOUT))
-			thread.join(1)
+		thread = Thread(target=acquire_state)
+		thread.start()
+		callback_unlocked.append(callback_completed.wait(WAIT_TIMEOUT))
+		thread.join(1)
 
-		futures[0].add_done_callback(callback)
+	futures[0].add_done_callback(callback)
 	request.token.cancel()
 	assert manager.submit_request(request) is False
 	assert request.state is scheduler.RequestState.CANCELLED
 	assert request.request_id not in tracked_requests(manager)
 	assert request.remaining == 0
 	assert all(future.cancelled() for future in futures)
-	if with_tasks:
-		assert callback_unlocked == [True]
+	assert callback_unlocked == [True]
 	assert not port.entered.is_set()
 	assert output.done_count == 0
 	assert manager.submit_request(request) is False

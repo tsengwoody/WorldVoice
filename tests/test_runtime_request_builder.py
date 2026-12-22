@@ -235,14 +235,12 @@ def test_whole_request_waits_for_generator_and_trailing_break(builder, runtime, 
 	assert runtime.output.wait_done() == 1
 
 
-@pytest.mark.parametrize("flush_first", [True])
-def test_generator_failure_aborts_unsubmitted_request(builder, runtime, rt, flush_first):
+def test_generator_failure_aborts_unsubmitted_request(builder, runtime, rt):
 	error = RuntimeError("generator failed")
 
 	def sequence():
 		yield "A"
-		if flush_first:
-			yield rt.models.Pause(0.1)
+		yield rt.models.Pause(0.1)
 		raise error
 
 	with pytest.raises(RuntimeError) as caught:
@@ -252,7 +250,7 @@ def test_generator_failure_aborts_unsubmitted_request(builder, runtime, rt, flus
 	assert request.state is runtime.scheduler.RequestState.FAILED
 	assert tracked_requests(runtime.manager) == {}
 	assert all(task.future.exception() is error for task in request.tasks)
-	assert bool(request.tasks) is flush_first
+	assert request.tasks
 	assert runtime.port.spoken == []
 	assert worker_queue_empty(runtime.manager)
 	assert runtime.output.done_count == 0
@@ -371,40 +369,32 @@ def test_shutdown_before_build_returns_false(builder, runtime):
 	assert runtime.requests == []
 
 
-@pytest.mark.parametrize("stop", ["cancel"])
-@pytest.mark.parametrize("failure", ["generator"])
 def test_cancellation_between_error_check_and_abort_returns_false(
 	builder,
 	runtime,
 	rt,
 	monkeypatch,
-	stop,
-	failure,
 ):
 	original_abort = runtime.manager.abort_request
-	error = RuntimeError(f"{failure} failed")
+	error = RuntimeError("generator failed")
 
 	def abort_after_stop(request, caught):
 		assert request.state is runtime.scheduler.RequestState.BUILDING
 		assert caught is error
-		getattr(runtime.manager, stop)()
+		runtime.manager.cancel()
 		original_abort(request, caught)
 
 	monkeypatch.setattr(runtime.manager, "abort_request", abort_after_stop)
 
-	def resolve(key):
-		if key == "broken:x":
-			raise error
-		return runtime.port
-
 	def sequence():
 		yield "A"
 		yield rt.models.Pause(0)
-		if failure == "generator":
-			raise error
-		yield rt.models.SelectVoice("broken:x")
+		raise error
 
-	assert builder.queue_speech_sequence(runtime.manager, sequence(), "Fake:a", resolve) is False
+	assert (
+		builder.queue_speech_sequence(runtime.manager, sequence(), "Fake:a", lambda key: runtime.port)
+		is False
+	)
 	request = runtime.requests[0]
 	assert request.state is runtime.scheduler.RequestState.CANCELLED
 	assert tracked_requests(runtime.manager) == {}

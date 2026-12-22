@@ -36,13 +36,10 @@ class Buses:
 		self.outer_indexes = []
 		self.done_seen = threading.Event()
 		self.index_seen = threading.Event()
-		self.before_get_synth = None
 		self.done = EventStub(self._record_done)
 		self.index = EventStub(self._record_index)
 
 	def get_synth(self):
-		if self.before_get_synth:
-			self.before_get_synth()
 		return self.current
 
 	def _record_done(self, synth):
@@ -141,58 +138,8 @@ def append_speech(manager, request, voice, run):
 	return manager.append_speech(request, port_for(manager, voice), "Fake:a", (run,))
 
 
-def append_break(manager, request, voice, seconds):
-	return manager.append_break(request, seconds)
-
-
 def cancel(manager, voices=()):
 	return manager.cancel([port_for(manager, voice) for voice in voices])
-
-
-@pytest.fixture
-def voice():
-	class Core:
-		def __init__(self):
-			self.spoken = []
-			self.cancel_count = 0
-
-		def speak(self, text):
-			self.spoken.append(text)
-
-		def cancel(self):
-			self.cancel_count += 1
-
-	class Voice:
-		def __init__(self):
-			self.core = Core()
-
-		def active(self):
-			pass
-
-	return Voice()
-
-
-@pytest.fixture
-def two_voices():
-	class Voice:
-		def __init__(self):
-			self.core = types.SimpleNamespace(cancel=lambda: None)
-			self.entered = threading.Event()
-
-		def active(self):
-			pass
-
-		def speak_and_notify(self, event):
-			event.notify(synth=self.core)
-
-		def start_async(self):
-			self.entered.set()
-
-		def finish_and_notify_twice(self, event):
-			event.notify(synth=self.core)
-			event.notify(synth=self.core)
-
-	return Voice(), Voice()
 
 
 def test_cancel_during_first_active_rejects_stale_ve_events_before_neural_and_ve(manager, buses):

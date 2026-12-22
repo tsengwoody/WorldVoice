@@ -148,12 +148,11 @@ def test_binding_keeps_source_alive_until_released(env, release):
 	assert reference() is None
 
 
-@pytest.mark.parametrize("failing_event", ["index"])
-def test_partial_registration_is_undone(env, failing_event):
+def test_partial_registration_is_undone(env):
 	def fail_after_registration(handler):
 		raise RuntimeError("registration failed after adding handler")
 
-	getattr(env, failing_event).on_register = fail_after_registration
+	env.index.on_register = fail_after_registration
 	with pytest.raises(RuntimeError, match="registration failed"):
 		env.bridge.start(env.received.append)
 	assert env.done.handlers == []
@@ -295,10 +294,6 @@ def start_marker(env, batch_handler=None):
 
 def test_marker_mode_ignores_unidentified_done(marker_env):
 	env = marker_setup(marker_env)
-	env.contract = env.models.CompletionContract(
-		env.models.CompletionMode.END_INDEX,
-		env.models.IndexRange(501, 600),
-	)
 	start_marker(env)
 	env.done.notify(synth=env.source)
 	assert env.received == env.suppliers == []

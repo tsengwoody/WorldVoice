@@ -30,9 +30,11 @@ def codec_env(monkeypatch, rt, nvda_commands):
 
 
 def encode(env, commands):
-	path = env.support.package + ".bridge.indexCodec"
-	assert importlib.util.find_spec(path) is not None, "Segment codec has not been implemented"
-	return importlib.import_module(path).encodeSegment(commands, env.context, env.ledger)
+	return importlib.import_module(env.support.package + ".bridge.indexCodec").encodeSegment(
+		commands,
+		env.context,
+		env.ledger,
+	)
 
 
 def test_codec_rejects_preexisting_internal_marker(codec_env):
@@ -54,9 +56,7 @@ def test_codec_scans_original_indexes_before_prepare(codec_env):
 
 def test_codec_constructor_failure_retires_mapping(codec_env, monkeypatch):
 	env = codec_env
-	path = env.support.package + ".bridge.indexCodec"
-	assert importlib.util.find_spec(path) is not None, "Segment codec has not been implemented"
-	module = importlib.import_module(path)
+	module = importlib.import_module(env.support.package + ".bridge.indexCodec")
 
 	def fail_marker(index):
 		raise ValueError("constructor failed")
@@ -71,28 +71,6 @@ def test_codec_constructor_failure_retires_mapping(codec_env, monkeypatch):
 	assert env.ledger.receiveIndex(env.source_id, 501) == ()
 	assert env.ledger.receiveIndex(env.source_id, 502) == ()
 	assert env.ledger.prepare(env.context, ()).endIndex == 503
-
-
-@pytest.fixture
-def drain_codec_env(codec_env):
-	env = codec_env
-	ledger = env.support.ledger.IndexLedger()
-	source_id = object()
-	contract = env.models.CompletionContract(
-		env.models.CompletionMode.DRAIN,
-		env.models.IndexRange(1, 9999),
-	)
-	token = ledger.bind(object(), source_id, contract)
-	yield SimpleNamespace(
-		support=env.support,
-		ledger=ledger,
-		source_id=source_id,
-		context=env.models.PlaybackContext(source_id, 1),
-		token=token,
-		commands=env.commands,
-		models=env.models,
-	)
-	ledger.close()
 
 
 def test_codec_sends_only_the_marker_for_a_degraded_segment(codec_env):

@@ -102,16 +102,11 @@ def test_drain_rejects_wrong_source_and_segment(manager, rt):
 	assert future.result(WAIT_TIMEOUT) is True
 
 
-# Each completion mode with the event that ends its segment.
-MODES = [("DRAIN", "SEGMENT_DRAINED")]
-
-
-@pytest.mark.parametrize(("mode", "kind"), MODES)
-def test_duplicate_completion_cannot_advance_next_segment(manager, rt, output, mode, kind):
-	port, second = marker(rt, mode), marker(rt, mode)
+def test_duplicate_completion_cannot_advance_next_segment(manager, rt, output):
+	port, second = marker(rt, "DRAIN"), marker(rt, "DRAIN")
 	second.source_id = port.source_id
 	request, first = start(manager, port, second)
-	old = make_event(rt, port, kind)
+	old = make_event(rt, port, "SEGMENT_DRAINED")
 	manager.on_events(
 		lambda: (
 			make_event(rt, port, "INDEX", index=123),
@@ -125,17 +120,16 @@ def test_duplicate_completion_cannot_advance_next_segment(manager, rt, output, m
 	manager.on_events(lambda: (old, make_event(rt, port, "INDEX", index=789)))
 	assert not request.tasks[1].future.done()
 	assert output.indexes == [123]
-	emit(manager, rt, second, kind)
+	emit(manager, rt, second, "SEGMENT_DRAINED")
 	assert request.tasks[1].future.result(WAIT_TIMEOUT) is True
 
 
-@pytest.mark.parametrize(("mode", "kind"), MODES)
-def test_completion_waits_for_speak_return_and_rejects_late_index(manager, rt, output, mode, kind):
-	port, second = marker(rt, mode), marker(rt, mode)
+def test_completion_waits_for_speak_return_and_rejects_late_index(manager, rt, output):
+	port, second = marker(rt, "DRAIN"), marker(rt, "DRAIN")
 	drained, release = Event(), Event()
 
 	def speak():
-		emit(manager, rt, port, kind)
+		emit(manager, rt, port, "SEGMENT_DRAINED")
 		drained.set()
 		assert release.wait(HOLD_TIMEOUT)
 
@@ -151,23 +145,16 @@ def test_completion_waits_for_speak_return_and_rejects_late_index(manager, rt, o
 		release.set()
 	assert future.result(WAIT_TIMEOUT) is True
 	assert second.entered.wait(WAIT_TIMEOUT)
-	emit(manager, rt, second, kind)
+	emit(manager, rt, second, "SEGMENT_DRAINED")
 
 
-@pytest.mark.parametrize(
-	("mode", "outcome"),
-	[
-		pytest.param("DRAIN", "speak_error", id="speak_error"),
-		pytest.param("DRAIN", "segment_failure", id="segment_failure"),
-		pytest.param("DRAIN", "cancel", id="cancel"),
-	],
-)
-def test_drain_does_not_override_failure_or_cancellation(manager, rt, scheduler, output, mode, outcome):
-	port, second = marker(rt, mode), marker(rt, mode)
+@pytest.mark.parametrize("outcome", ["speak_error", "segment_failure", "cancel"])
+def test_drain_does_not_override_failure_or_cancellation(manager, rt, scheduler, output, outcome):
+	port, second = marker(rt, "DRAIN"), marker(rt, "DRAIN")
 	error = ValueError("after drain")
 
 	def speak():
-		emit(manager, rt, port, dict(MODES)[mode])
+		emit(manager, rt, port, "SEGMENT_DRAINED")
 		if outcome == "speak_error":
 			raise error
 		if outcome == "segment_failure":

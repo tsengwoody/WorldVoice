@@ -101,7 +101,7 @@ def test_pause_can_enter_while_speak_blocks(session, adapter):
 
 	adapter.before_speak = block_speak
 	with ThreadPoolExecutor(max_workers=2) as executor:
-		speech = executor.submit(session.speak, ("Hello",), EventToken())
+		speech = executor.submit(session.speak, ("Hello",), IdleToken())
 		try:
 			assert speaking.wait(WAIT_TIMEOUT)
 			executor.submit(session.pause, True).result(timeout=WAIT_TIMEOUT)
@@ -164,35 +164,19 @@ def test_capability_and_metadata_queries_do_not_activate(session, adapter, store
 	assert store.names() == ()
 
 
-class EventToken:
-	"""Minimal CancellationView: callbacks run once on cancel() and can be removed."""
-
-	def __init__(self):
-		self.cancelled = Event()
-		self._callbacks = []
-
-	def cancel(self):
-		if self.cancelled.is_set():
-			return
-		self.cancelled.set()
-		callbacks, self._callbacks = self._callbacks, []
-		for callback in callbacks:
-			callback()
+class IdleToken:
+	"""A CancellationView nobody cancels."""
 
 	def is_cancelled(self):
-		return self.cancelled.is_set()
+		return False
 
 	def add_callback(self, callback):
-		if self.cancelled.is_set():
-			callback()
-			return lambda: None
-		self._callbacks.append(callback)
-		return lambda: callback in self._callbacks and self._callbacks.remove(callback)
+		return lambda: None
 
 
 def test_cached_activation_still_speaks_two_distinct_segments(rt, session, adapter, store):
 	store.ensure(make_spec())
-	token = EventToken()
+	token = IdleToken()
 	assert session.activate("Fake:a") is True
 	first_context, commands = rt.models.PlaybackContext(session.source_id, 1), ("one",)
 	session.speak(commands, token, context=first_context)
@@ -208,7 +192,7 @@ def test_cached_activation_still_speaks_two_distinct_segments(rt, session, adapt
 
 def test_session_rejects_foreign_context(rt, session, adapter):
 	with pytest.raises(ValueError, match="source"):
-		session.speak(("hello",), EventToken(), context=rt.models.PlaybackContext(object(), 1))
+		session.speak(("hello",), IdleToken(), context=rt.models.PlaybackContext(object(), 1))
 	assert adapter.spoken == []
 
 
@@ -235,7 +219,7 @@ def test_context_speak_does_not_hold_activation_lock(rt, session, adapter, store
 	adapter.before_speak = block
 	context = rt.models.PlaybackContext(session.source_id, 1)
 	with ThreadPoolExecutor(max_workers=2) as executor:
-		speech = executor.submit(session.speak, ("hello",), EventToken(), context=context)
+		speech = executor.submit(session.speak, ("hello",), IdleToken(), context=context)
 		try:
 			assert speaking.wait(WAIT_TIMEOUT)
 			assert executor.submit(session.activate, "Fake:a").result(timeout=WAIT_TIMEOUT) is True
@@ -257,7 +241,7 @@ def test_correlated_session_requires_context(rt, session, adapter):
 	)
 	adapter.capabilities = rt.models.EngineCapabilities(frozenset(), completion=contract)
 	with pytest.raises(ValueError, match="context"):
-		session.speak(("hello",), EventToken())
+		session.speak(("hello",), IdleToken())
 	assert adapter.spoken == []
 
 

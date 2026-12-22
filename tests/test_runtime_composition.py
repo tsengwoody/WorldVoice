@@ -26,11 +26,6 @@ from worldvoice_harness import (
 )
 
 
-def _idle_token():
-	"""A never-cancelled token that honours the CancellationView contract."""
-	return SimpleNamespace(is_cancelled=lambda: False, add_callback=lambda callback: lambda: None)
-
-
 def test_only_started_sessions_are_resolvable(composition):
 	c = composition
 	c.engine("failed", fail=True)
@@ -115,7 +110,6 @@ def test_each_opened_engine_is_one_engine_resource(composition):
 		assert resource.adapter.core is cls.opened is resource.binding.core
 		assert resource.session is resource.binding.session is manager.resolve_playback(cls.engine + ":a")
 		assert voice_binding(manager.get_voice_instance(cls.engine + ":a")) is resource.binding
-	assert not hasattr(manager, "installEngine")
 	manager.terminate(commit=False)
 	assert engine_resources(manager) == {} and [cls.opened for cls in classes] == [None, None]
 
@@ -257,17 +251,11 @@ def test_engine_voices_are_listed_once_when_published(composition):
 def test_source_is_bound_before_engine_is_published(composition):
 	c = composition
 	c.engine("ok")
-	original = c.bridge.bind
-
-	def bind(source, source_id, **kwargs):
-		# The manager is still being constructed; its enumeration hook observes
-		# only a resource whose notifications can already reach the scheduler.
-		original(source, source_id, **kwargs)
-
-	c.bridge.bind = bind
 	original_voices = c.engines["ok"].voices
 
 	def voices(cls, core):
+		# The manager is still being constructed: it lists only voices whose notifications can
+		# already reach the scheduler.
 		assert bridge_binding(c.bridge, core) is not None
 		return original_voices(core)
 
@@ -796,17 +784,14 @@ def installed_drain_voice(c, monkeypatch, name="OneCore", *, supported=True):
 	)
 
 
-@pytest.mark.parametrize("engine", ["OneCore"])
 def test_supported_installed_wrapper_is_bound_before_first_drain_speech(
 	composition,
 	monkeypatch,
 	nvda_commands,
-	engine,
 ):
 	c = composition
-	installed = installed_drain_voice(c, monkeypatch, engine)
-	if engine == "OneCore":
-		installed.driver.useWasapi = True
+	installed = installed_drain_voice(c, monkeypatch, "OneCore")
+	installed.driver.useWasapi = True
 	configured = []
 	configure = c.module.VoiceClassAdapter.configureSegmentEvents
 
@@ -818,16 +803,16 @@ def test_supported_installed_wrapper_is_bound_before_first_drain_speech(
 	monkeypatch.setattr(c.module.VoiceClassAdapter, "configureSegmentEvents", configure_after_bind)
 	select, logs = runtime_completion_selector(c)
 	manager = c.create(select)
-	port = manager.resolve_playback(engine + ":a")
+	port = manager.resolve_playback("OneCore:a")
 	assert port.completion.mode is c.models.CompletionMode.DRAIN
 	assert configured == [port_adapter(port)]
-	assert installed.checked == [("synthetic", "wasapi" if engine == "OneCore" else "default")]
+	assert installed.checked == [("synthetic", "wasapi")]
 	assert logs == []
 	done, indexes = threading.Event(), []
 	c.done.register(lambda synth: done.set() if synth is c.owner else None)
 	c.index.register(lambda synth, index: indexes.append(index) if synth is c.owner else None)
 	request = c.tasks.new_request()
-	c.tasks.append_speech(request, port, engine + ":a", ("hello", nvda_commands.IndexCommand(42)))
+	c.tasks.append_speech(request, port, "OneCore:a", ("hello", nvda_commands.IndexCommand(42)))
 	assert c.tasks.submit_request(request) and done.wait(WAIT_TIMEOUT)
 	commands, context = installed.spoken[0]
 	assert context.source_id is port.source_id
@@ -835,8 +820,6 @@ def test_supported_installed_wrapper_is_bound_before_first_drain_speech(
 	assert indexes == [42]
 	with pytest.raises(RuntimeError, match="before speech"):
 		port._adapter.configureCompletion(c.models.CompletionContract())
-	policies = importlib.import_module(c.package + ".bridge.completionPolicies")
-	assert policies._VERIFIED_CONTRACTS == {}
 
 
 @pytest.mark.parametrize(

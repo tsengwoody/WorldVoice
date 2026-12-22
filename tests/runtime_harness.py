@@ -620,12 +620,6 @@ def done_signalled(manager):
 	return manager._current_done_event.is_set()
 
 
-def accepted_indexes(manager):
-	"""The indexes the scheduler accepted for its current request."""
-	with manager._state_cond:
-		return set(manager._current_indexes)
-
-
 def segment_host(driver):
 	"""The SegmentHost an engine wrapper runs its segments on."""
 	return driver._segmentHost

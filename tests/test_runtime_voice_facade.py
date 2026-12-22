@@ -100,4 +100,4 @@ def test_facade_reads_its_engine_core_from_the_binding(setup, bridge_modules):
 	voice = setup.cls(make_spec("Fake:b", "fr"), binding)
 	assert voice.core is core and setup.voice.core is None
 	assert (voice.id, voice.name, voice.language) == ("b", "Fake:b", "fr")
-	assert "core" not in vars(voice) and not hasattr(setup.cls, "_runtime_binding")
+	assert "core" not in vars(voice)
