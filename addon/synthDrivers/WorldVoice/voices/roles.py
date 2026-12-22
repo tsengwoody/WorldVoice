@@ -20,7 +20,7 @@ class ConfigRoleRepository:
 	Roles are written under primary languages (zh, en) only. Versions before 2026-07-28 also
 	wrote the main voice's full locale (zh_TW, pt-br); the lookup prefers such a key, so it
 	would speak instead of the speech role panel's role, which cannot show or remove it.
-	Every save drops them from the configuration it writes to.
+	Every save empties them in the configuration it writes to.
 	"""
 
 	def __init__(self, conf_provider: Callable[[], Any]):
@@ -53,19 +53,21 @@ class ConfigRoleRepository:
 		return result
 
 	def save(self, assignments: Mapping[str, str]) -> None:
-		"""Store assignments as the role sections, except under a full locale; keep other values."""
-		conf = self._conf_provider()
-		kept = {
-			locale: value for locale, value in conf["WorldVoice"]["role"].items() if not _is_section(value)
-		}
-		conf["WorldVoice"]["role"] = {
-			**{
-				locale: {"voice": voice}
-				for locale, voice in assignments.items()
-				if not _is_full_locale(locale)
-			},
-			**kept,
-		}
+		"""Make assignments the stored roles: a role not in it, or under a full locale, is removed.
+
+		Only a locale whose role changed is written. NVDA writes to the active configuration profile,
+		and a copy of an unchanged role there would hide later changes in the normal configuration.
+		A removed role is stored as an empty voice: NVDA merges the profile over the normal
+		configuration, whose role would show through a missing one. A value that is not a section stays.
+		"""
+		section = self._section()
+		stored = self.assignments()
+		wanted = {locale: voice for locale, voice in assignments.items() if not _is_full_locale(locale)}
+		for locale in {**stored, **wanted}:
+			voice = wanted.get(locale, "")
+			current = section.get(locale)
+			if voice != stored.get(locale, "") and (current is None or _is_section(current)):
+				section[locale] = {"voice": voice}
 
 	def assign(self, locale: str, voice: str) -> None:
 		self.save({**self.assignments(), locale: voice})

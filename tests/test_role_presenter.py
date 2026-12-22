@@ -169,13 +169,13 @@ def test_engine_consistency_preview_cancel_and_apply(env):
 	assert env.manager.engine_consistency.preview is None
 
 
-def test_apply_drops_a_legacy_full_locale_role(env):
+def test_apply_empties_a_legacy_full_locale_role(env):
 	# A full-locale key (en_US) from before 2026-07-28 is not shown in the panel and would
-	# shadow the panel's en role; OK writes the roles without it.
+	# shadow the panel's en role; OK empties it.
 	env.conf["WorldVoice"]["role"]["en_US"] = {"voice": env.c.name}
 	assert env.manager.get_voice_name_for_language("en_US") == env.c.name
 	env.presenter.apply()
-	assert env.conf["WorldVoice"]["role"] == {"en": {"voice": env.a.name}}
+	assert env.conf["WorldVoice"]["role"] == {"en": {"voice": env.a.name}, "en_US": {"voice": ""}}
 	assert env.manager.get_voice_name_for_language("en_US") == env.a.name
 
 
@@ -200,7 +200,8 @@ def test_apply_writes_only_the_changed_locales(env):
 	env.conf["WorldVoice"]["role"]["fr"] = {"voice": env.b.name}
 	env.presenter.selectVoice("fr", "")
 	env.presenter.apply()
-	assert env.conf["WorldVoice"]["role"] == {"en": {"voice": env.a.name}}
+	assert env.conf["WorldVoice"]["role"] == {"en": {"voice": env.a.name}, "fr": {"voice": ""}}
+	assert env.presenter.selectedVoice("fr") == ""
 
 
 def test_discard_after_apply_rereads_saved_flags(env):
