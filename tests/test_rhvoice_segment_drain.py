@@ -837,6 +837,26 @@ def test_speech_the_inner_queue_refuses_leaks_nothing(env, monkeypatch):
 	assert events.wait_one().kind is env.rt.models.EventKind.SEGMENT_DRAINED
 
 
+def test_cancel_drops_queued_speech_and_leaks_nothing(env):
+	env.native.scripts.append({})
+	env.driver.speak(("current",))
+	call = env.native.wait_call()
+	assert call.done.wait(WAIT_TIMEOUT)
+	env.driver.speak(("queued",))
+	assert len(tracked_segments(env.driver)) == 2
+	stopper = Thread(target=env.driver.cancel)
+	stopper.start()
+	assert env.players[0].stop_entered.wait(WAIT_TIMEOUT)
+	call.return_release.set()
+	stopper.join(WAIT_TIMEOUT)
+	assert not stopper.is_alive()
+	eventually(lambda: tracked_segments(env.driver) == {})
+	env.native.scripts.append({"auto_return": True})
+	_, _, events = speak(env)
+	assert events.wait_one().kind is env.rt.models.EventKind.SEGMENT_DRAINED
+	assert len(env.native.calls) == 2, "Cancelled queued speech entered native"
+
+
 @pytest.mark.parametrize("kind", ["ordinary", "segment"])
 def test_a_final_idle_failure_fails_only_that_record(env, kind):
 	error = OSError("final idle failed")
