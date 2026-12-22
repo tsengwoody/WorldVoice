@@ -182,7 +182,7 @@ E, NB = ("E", 10), ("NB", 10)
 
 
 NBSP = "\u00a0"
-SPACED_NUMBERS = [
+SPACED_NUMBER_ROWS = [
 	*[
 		(mode, *numbers, size, " ")
 		for mode, *numbers in (("none", "10", "20"), ("value", "10", "20"), ("number", "1 0", "2 0"))
@@ -194,10 +194,10 @@ SPACED_NUMBERS = [
 
 @pytest.mark.parametrize(
 	("mode", "first", "second", "size", "space"),
-	SPACED_NUMBERS,
+	SPACED_NUMBER_ROWS,
 	ids=[
 		f"{mode}-{first}-{second}-{size}-{'nbsp' if space == NBSP else 'space'}"
-		for mode, first, second, size, space in SPACED_NUMBERS
+		for mode, first, second, size, space in SPACED_NUMBER_ROWS
 	],
 )
 def test_numbers_that_only_whitespace_separates_get_one_break(env, mode, first, second, size, space):

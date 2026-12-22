@@ -292,10 +292,9 @@ COMMANDS = (
 )
 
 
-def real_completion_selector(policies, warnings, *, policy=None, version="2026.1"):
+def real_completion_selector(policies, warnings, *, version="2026.1"):
 	"""The driver's selector: CompletionPolicy.select with NVDA's version and logger."""
-	if policy is None:
-		policy = policies.CompletionPolicy()
+	policy = policies.CompletionPolicy()
 	policy.nvdaVersion = version
 	policy._logger = SimpleNamespace(warning=lambda *args: warnings.append(args))
 	return policy.select

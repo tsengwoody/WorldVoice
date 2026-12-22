@@ -75,7 +75,7 @@ class Native:
 	def terminate(self, token):
 		self.terminated = True
 
-	def respond(self, *, frames=8, markers="1:20000", failure=False, malformed=False):
+	def respond(self, *, frames=8, markers="1:20000", failure=False):
 		stream = io.BytesIO()
 		with wave.open(stream, "wb") as wav:
 			wav.setnchannels(1)
@@ -87,7 +87,7 @@ class Native:
 		raw[16:20] = (18).to_bytes(4, "little")
 		raw[36:36] = b"\x00\x00"
 		raw[4:8] = (len(raw) - 8).to_bytes(4, "little")
-		buffer = ctypes.create_string_buffer(b"bad" if malformed else bytes(raw))
+		buffer = ctypes.create_string_buffer(bytes(raw))
 		self.callback(ctypes.addressof(buffer), 0 if failure else len(buffer) - 1, markers)
 
 
