@@ -8,7 +8,9 @@ import importlib
 from types import SimpleNamespace
 
 import pytest
-from nvda_profiles import ProfiledConf
+from hypothesis import HealthCheck, given, settings, strategies as st
+from nvda_profiles import ProfiledConf, nvda_load_settings
+from pipeline_harness import Base, auto_properties, load_synth
 
 
 @pytest.fixture
@@ -16,13 +18,14 @@ def build(composition):
 	"""Make a manager with engine VE's voices VE:a (en) and VE:b (zh) over a ProfiledConf."""
 	c = composition
 
-	def make(base, *, wait_factor=False, settings=(), **profiles):
+	def make(base, *, wait_factor=False, capabilities=(), **profiles):
+		c.store._states.clear()  # A property test builds a new manager for every example.
 		conf = ProfiledConf(base, **profiles)
 		repository = importlib.import_module(c.package + ".voices.settingsRepository")
 		c.store._repository = repository.ConfigVoiceSettingsRepository(lambda: conf)
 		c.config.conf = conf
 		voice = c.engine("VE")
-		voice.extraCapabilities = frozenset({*settings, *(("waitfactor",) if wait_factor else ())})
+		voice.extraCapabilities = frozenset({*capabilities, *(("waitfactor",) if wait_factor else ())})
 		manager = c.create()
 		return SimpleNamespace(conf=conf, base=base, manager=manager, roles=manager.roles, store=c.store)
 
@@ -118,3 +121,202 @@ def test_ending_the_synth_after_a_switch_writes_nothing(build, before):
 	env.conf.activate("other") if not before else env.conf.activate()
 	env.manager.terminate()
 	assert ((env.base, word, other), env.conf.dirty) == (stored, set())
+
+
+NVDA_SETTINGS = ("voice", "variant", "rate", "pitch", "volume")
+
+
+@pytest.fixture
+def start(build, monkeypatch):
+	"""Start the real SynthDriver over a ProfiledConf, loading its settings with NVDA's own loadSettings."""
+
+	def make(base, *names, optional=(), **profiles):
+		env = build(base, wait_factor=True, capabilities=optional, **profiles)
+		offered = (*NVDA_SETTINGS, *optional)
+		synth_class, _ = load_synth(monkeypatch, env.conf)
+
+		def change_voice(synth, voice):
+			if voice:
+				synth.voice = voice
+
+		monkeypatch.setattr(Base, "loadSettings", nvda_load_settings(change_voice, env.conf))
+		auto_properties(monkeypatch, synth_class, *offered)
+		supported = [SimpleNamespace(id=name, useConfig=True) for name in offered]
+		monkeypatch.setattr(synth_class, "supportedSettings", supported)
+		synth = object.__new__(synth_class)
+		synth.isSupported = lambda name: name in offered
+		synth.name, synth._configSection = "WorldVoice", "speech"
+		synth._voiceManager, synth._voice = env.manager, None
+		env.conf.activate(*names)
+		synth.loadSettings()
+
+		def switch(*names):
+			env.conf.activate(*names)
+			synth.loadSettings(onlyChanged=True)
+
+		def ring(name, value):
+			"""NVDA's settings ring changes one setting (synthSettingsRing.py)."""
+			setattr(synth, name, value)
+			env.conf["speech"]["WorldVoice"][name] = value
+
+		env.synth, env.switch, env.ring = synth, switch, ring
+		return env
+
+	return make
+
+
+def configuration(voices=None, consistent=None, **speech):
+	"""A stored configuration: per-voice values, the parameter consistency option, NVDA's speech settings."""
+	result = {"WorldVoice": {}, "speech": {"WorldVoice": speech}}
+	if voices is not None:
+		result["WorldVoice"]["voices"] = voices
+	if consistent is not None:
+		result["WorldVoice"]["autoLanguageSwitching"] = {"keepMainLocaleParameterConsistent": str(consistent)}
+	return result
+
+
+def test_a_voice_loaded_but_not_used_follows_the_profile(start):
+	word = configuration({"VE:b": {"rate": "80"}})
+	env = start(configuration({"VE:b": {"rate": "50"}}, voice="VE:a"), word=word)
+	rates = []
+	for names in (("word",), (), ("word",)):
+		env.switch(*names)
+		rates.append(env.store.snapshot("VE:b").rate)
+	assert rates == [80, 50, 80]
+
+
+def test_switching_between_profiles_keeps_no_value_of_the_previous_one(start):
+	word = configuration({"VE:a": {"pitch": "60"}}, pitch="60")
+	excel = configuration(rate="70")
+	env = start(configuration({}, voice="VE:a"), word=word, excel=excel)
+	env.switch("word")
+	assert (env.synth.rate, env.synth.pitch) == (50, 60)
+	env.switch("excel")
+	assert (env.synth.rate, env.synth.pitch) == (70, 50)
+	assert voices_section(excel) == {}
+
+
+def test_the_main_voice_speaks_with_nvdas_value_without_storing_it(start):
+	# The profile only selects a voice, so it follows the normal configuration's rate, up and down.
+	word = configuration(voice="VE:b")
+	env = start(configuration(voice="VE:a"), word=word)
+	for rate in (60, 50):
+		env.switch()
+		env.ring("rate", rate)
+		env.switch("word")
+		assert (env.synth.voice, env.synth.rate) == ("VE:b", rate)
+	assert voices_section(word) == {}
+
+
+def test_parameter_consistency_follows_the_main_voice_without_storing_it(start):
+	word = configuration(rate="70")
+	base = configuration({"VE:b": {"rate": "20", "variant": "own"}}, consistent=True, voice="VE:a")
+	stored = copy.deepcopy(base["WorldVoice"]["voices"])
+	env = start(base, word=word)
+	env.switch("word")
+	other = env.store.snapshot("VE:b")
+	assert (env.synth.rate, other.rate, other.variant) == (70, 70, "own")
+	env.switch()
+	assert (env.synth.rate, env.store.snapshot("VE:b").rate) == (50, 50)
+	assert (voices_section(word), voices_section(env.base)) == ({}, stored)
+
+
+@pytest.mark.parametrize("consistent", [False, True])
+def test_cancel_restores_the_values_tried_in_the_voice_panel(start, consistent):
+	word = configuration({"VE:b": {"pitch": "61"}})
+	env = start(configuration({}, consistent=consistent, voice="VE:a"), "word", word=word)
+	env.synth.rate = 80  # The panel sets the synth at once and NVDA's section only on OK.
+	assert voices_section(word)["VE:a"] == {"rate": 80}
+	env.synth.loadSettings()  # The panel's Cancel.
+	assert env.synth.rate == 50
+	env.switch("word")
+	assert (env.synth.rate, env.store.snapshot("VE:b").rate) == (50, 50)
+	assert voices_section(word)["VE:a"] == {"rate": 50}
+	assert voices_section(word)["VE:b"] == ({"pitch": "61", "rate": 50} if consistent else {"pitch": "61"})
+
+
+def test_a_change_after_a_switch_stores_only_that_parameter(start):
+	word = configuration(voice="VE:b", rate="70")
+	env = start(configuration({"VE:b": {"volume": "90"}}, voice="VE:a"), word=word)
+	env.switch("word")
+	env.ring("pitch", 61)
+	assert voices_section(word) == {"VE:b": {"pitch": 61}}
+	assert voices_section(env.base) == {"VE:b": {"volume": "90"}}
+
+
+def test_a_value_nvda_has_no_spec_for_is_converted(start):
+	# NVDA's spec has only the settings of the engine WorldVoice started with. After a switch to a
+	# profile whose voice has more of them, NVDA hands over their stored text.
+	word = configuration(voice="VE:b", inflection="70", rateBoost="False")
+	base = configuration(voice="VE:a", inflection="30", rateBoost="True")
+	env = start(base, optional=("inflection", "rateBoost"), word=word)
+	assert (env.synth.inflection, env.synth.rateBoost) == (30, True)
+	env.switch("word")
+	snapshot = env.store.snapshot("VE:b")
+	assert (snapshot.inflection, snapshot.rateBoost) == (70, False)
+
+
+def test_a_setting_nvda_cannot_load_leaves_the_others_unstored(start):
+	word = configuration(voice="VE:b", rate="70")
+	env = start(configuration(voice="VE:a", inflection="30"), optional=("inflection",), word=word)
+	del env.base["speech"]["WorldVoice"]["inflection"]
+	with pytest.raises(KeyError):
+		env.switch("word")
+	assert env.synth.rate == 70
+	env.ring("pitch", 61)
+	assert voices_section(word) == {"VE:b": {"pitch": 61}}
+
+
+numbers = st.integers(0, 100).map(str)
+variants = st.sampled_from(("v1", "v2"))
+stored_voice = st.fixed_dictionaries(
+	{},
+	optional={"rate": numbers, "pitch": numbers, "volume": numbers, "variant": variants},
+)
+stored_configurations = st.builds(
+	configuration,
+	st.dictionaries(st.sampled_from(("VE:a", "VE:b")), stored_voice),
+	st.none() | st.booleans(),
+	voice=st.sampled_from(("VE:a", "VE:b")),
+) | st.builds(
+	lambda voices, consistent, speech: configuration(voices, consistent, **speech),
+	st.dictionaries(st.sampled_from(("VE:a", "VE:b")), stored_voice),
+	st.none() | st.booleans(),
+	stored_voice,
+)
+switches = st.lists(st.sampled_from(((), ("word",), ("excel",), ("word", "excel"))), min_size=1, max_size=5)
+
+
+@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(base=stored_configurations, word=stored_configurations, excel=stored_configurations, sequence=switches)
+def test_switching_writes_no_voice_parameter(start, base, word, excel, sequence):
+	base, word, excel = copy.deepcopy((base, word, excel))
+	base["speech"]["WorldVoice"].setdefault("voice", "VE:a")
+	stored = copy.deepcopy([voices_section(profile) for profile in (base, word, excel)])
+	env = start(base, *sequence[0], word=word, excel=excel)
+	try:
+		for names in sequence:
+			env.switch(*names)
+			assert [voices_section(profile) for profile in (base, word, excel)] == stored
+			# The model: later profiles override earlier ones, key by key.
+			own = {"VE:a": {}, "VE:b": {}}
+			speech, consistent = {}, "False"
+			for profile in (base, *({"word": word, "excel": excel}[name] for name in names)):
+				speech |= profile["speech"]["WorldVoice"]
+				options = profile["WorldVoice"].get("autoLanguageSwitching", {})
+				consistent = options.get("keepMainLocaleParameterConsistent", consistent)
+				for name, values in voices_section(profile).items():
+					own[name] |= values
+			main = speech["voice"]
+			assert env.synth.voice == main
+			for name, values in own.items():
+				snapshot = env.store.snapshot(name)
+				followed = speech if name == main or consistent == "True" else values
+				for parameter in ("rate", "pitch", "volume"):
+					assert getattr(snapshot, parameter) == int(followed.get(parameter, 50)), (name, parameter)
+				variant = values.get("variant", "default")
+				if name == main:
+					variant = speech.get("variant", variant)
+				assert snapshot.variant == variant, name
+	finally:
+		env.manager.terminate(commit=False)

@@ -321,11 +321,27 @@ class SynthDriver(BaseSynthDriver):
 			self._taskManager = self._eventBridge = self._voiceManager = self._indexLedger = None
 			self._numberLanguageChoice = None
 
-	def loadSettings(self, *args, **kwargs):
-		super().loadSettings(*args, **kwargs)
-		# Pipeline settings are not NVDA driver config; re-read them for this profile.
-		self._applyPipelineSettings(pipeline_settings.get())
-		self._voiceManager.reload()
+	# Whether setting a voice parameter also stores it; not while a configuration is being loaded.
+	_storesVoiceParameters = True
+
+	def loadSettings(self, onlyChanged=False):
+		"""Take the settings of the active configuration, storing none of them.
+
+		NVDA calls this at start, when no voice is set yet, and on a profile switch, with onlyChanged:
+		storing a value then would copy it into the profile. The Voice panel's Cancel is the third
+		caller. The values tried there are stored already, so restoring the old ones stores them too.
+		"""
+		manager = self._voiceManager
+		# First, so NVDA compares with this configuration's values, not the previous one's.
+		manager.reload()
+		self._storesVoiceParameters = not onlyChanged and self._voice is not None
+		try:
+			super().loadSettings(onlyChanged)
+		finally:
+			self._storesVoiceParameters = True
+			# Pipeline settings are not NVDA driver config; re-read them for this profile.
+			self._applyPipelineSettings(pipeline_settings.get())
+			manager.adopt_loaded_parameters()
 
 	def _applyPipelineSettings(self, settings):
 		manager = self._voiceManager
@@ -399,6 +415,8 @@ class SynthDriver(BaseSynthDriver):
 	def _setVoiceParameter(self, name, value):
 		instance = self._voiceManager.default_voice_instance
 		setattr(instance, name, value)
+		if not self._storesVoiceParameters:
+			return
 		instance.commit()
 		if self._voiceManager.parameter_consistency.enabled:
 			self._voiceManager.on_voice_parameter_consistent(instance)

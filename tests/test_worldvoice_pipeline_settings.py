@@ -153,6 +153,9 @@ def test_load_settings_reapplies_waitfactor_without_writing_pipeline(monkeypatch
 		def reload(self):
 			recorded.append(("reload", list(writes)))
 
+		def adopt_loaded_parameters(self):
+			recorded.append(("adopt", list(writes)))
+
 		@property
 		def waitfactor(self):
 			return 0
@@ -163,9 +166,10 @@ def test_load_settings_reapplies_waitfactor_without_writing_pipeline(monkeypatch
 
 	synth._voiceManager = Manager()
 	synth.loadSettings(onlyChanged=True)
-	# Re-applied even though the value did not change, and before voices reload.
+	# Re-applied even though the value did not change: after the voices reload, and before their
+	# values count as loaded, so a panel's Cancel goes back to this wait factor.
 	assert writes == [0]
-	assert recorded == [("reload", [0])]
+	assert recorded == [("reload", []), ("adopt", [0])]
 
 
 def test_global_wait_change_reaches_the_voice_manager(monkeypatch):

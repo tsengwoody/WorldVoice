@@ -62,6 +62,7 @@ def _synth_settings_class(config):
 		"StringParameterInfo": lambda id, name: types.SimpleNamespace(id=id, name=name),
 	}
 	cls = load_definitions(WORLDVOICE / "__init__.py", ["SynthDriver"], env, members=names)["SynthDriver"]
+	cls._storesVoiceParameters = True  # The driver's class attribute; members keeps only methods.
 	for name in ("Voice", "Variant", "Rate", "RateBoost", "Pitch", "Inflection", "Volume"):
 		setattr(cls, name + "Setting", staticmethod(lambda name=name: name.lower()))
 	return cls

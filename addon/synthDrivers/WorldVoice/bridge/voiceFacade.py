@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from ..runtime.models import VoiceSpec
 from ..runtime.session import EngineSession
-from ..runtime.voiceSettings import VoiceSettingsStore
+from ..runtime.voiceSettings import VOICE_PARAMETERS, VoiceSettingsStore
 
 
 @dataclass(frozen=True)
@@ -16,12 +16,19 @@ class VoiceBinding:
 	core: object
 
 
+_CONVERT = {name: convert for name, convert, _ in VOICE_PARAMETERS}
+
+
 def _setting(name):
+	# NVDA hands over a setting its config spec lacks as stored text, such as "70" or "False": it has
+	# the spec of the engine WorldVoice started with, and a profile's voice may offer more settings.
+	convert = _CONVERT.get(name, lambda value: value)
+
 	def get(self):
 		return self._state.get(name)
 
 	def set(self, value):
-		self._state.update(**{name: value})
+		self._state.update(**{name: convert(value)})
 
 	return property(get, set)
 

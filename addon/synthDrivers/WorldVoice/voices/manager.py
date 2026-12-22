@@ -228,9 +228,9 @@ class VoiceManager:
 		return voice_instance
 
 	def _inherited_parameters(self, spec: VoiceSpec) -> Mapping[str, Any]:
-		"""A loading voice follows the main voice once one exists (the main voice loads first)."""
+		"""A loading voice follows the main voice once one exists; the main voice loads its own values."""
 		main = self._default_voice_instance
-		if main is None:
+		if main is None or spec.name == main.name:
 			return {}
 		return self.parameter_consistency.inherited(self.settings, main.name)
 
@@ -246,8 +246,25 @@ class VoiceManager:
 		self.voice_consistency.follow(self.default_voice_instance)
 
 	def reload(self):
-		for instance in self._instance_cache.values():
-			instance.loadParameter()
+		"""Read every loaded voice again from the active configuration, before NVDA applies its settings.
+
+		Not only the voices already used: the wait factor loads voices nobody has used yet. The main
+		voice comes first, since voices kept consistent with it take its values as they load.
+		"""
+		main = self.default_voice_name
+		for key in (main, *(name for name in self.settings.names() if name != main)):
+			self.settings.reload(key)
+
+	def adopt_loaded_parameters(self):
+		"""Let the other voices follow the main voice NVDA has loaded, if they are kept consistent.
+
+		Nothing is written, now or by a later save of another change: these values come from the
+		active configuration, not from the user.
+		"""
+		if self.parameter_consistency.enabled:
+			self.preview_voice_parameter_consistent(self.default_voice_instance)
+		for key in self.settings.names():
+			self.settings.mark_saved(key)
 
 	def cancel(self):
 		if self.task_manager:

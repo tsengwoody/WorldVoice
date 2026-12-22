@@ -320,8 +320,8 @@ def test_voices_inherit_the_main_voice_once_it_exists_but_keep_their_variant(com
 	assert (lazy.get("rate"), lazy.get("variant"), lazy.get("inflection")) == (40, "own-b", 35)
 
 
-def test_reload_takes_the_main_voice_parameters_while_they_are_kept_consistent(composition):
-	# NVDA's loadSettings sets the main voice from the profile before WorldVoice reloads every voice.
+def test_reload_takes_the_stored_main_voice_parameters_while_they_are_kept_consistent(composition):
+	# WorldVoice reloads every voice before NVDA's loadSettings sets the main voice's parameters.
 	c = composition
 	c.engine("ok")
 	conf = c.config.conf
@@ -331,13 +331,14 @@ def test_reload_takes_the_main_voice_parameters_while_they_are_kept_consistent(c
 	_config_repository(c)
 	manager = c.create()
 	other = manager.get_voice_instance("ok:b")
-	c.store.state("ok:a").update(rate=83)
+	c.store.state("ok:a").update(rate=60)
+	conf["WorldVoice"]["voices"]["ok:a"]["rate"] = "83"
 	manager.reload()
 	assert (manager.default_voice_instance.rate, other.rate, other.variant) == (83, 83, "own-b")
 	assert c.store.state("ok:b").baseline("rate") == 83
 	flags["keepMainLocaleParameterConsistent"] = False
 	manager.reload()
-	assert (manager.default_voice_instance.rate, other.rate) == (40, 41)
+	assert (manager.default_voice_instance.rate, other.rate) == (83, 41)
 
 
 def test_manager_cancel_passes_sessions_without_core_access(composition):
