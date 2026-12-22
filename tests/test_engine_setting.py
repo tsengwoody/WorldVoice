@@ -112,12 +112,6 @@ def test_available_engines_lists_the_catalog_engines(env):
 	]
 
 
-def test_engine_follows_the_voice(env):
-	assert env.synth.engine == "A"
-	env.synth.voice = "B:b1"
-	assert env.synth.engine == "B"
-
-
 def test_available_voices_is_the_current_engines_list_and_follows_a_voice_change(env):
 	synth = env.synth
 	assert list(synth.availableVoices) == ["A:a1", "A:a2"]

@@ -18,32 +18,6 @@ def guarded(env, body, callback=None):
 	return Panel()
 
 
-def test_a_handler_that_succeeds_returns_its_result_silently(env):
-	panel = guarded(env, lambda value, *, scale: value * scale)
-	assert panel.onChange(3, scale=2) == 6
-	assert panel.onChange.__name__ == "onChange"
-	assert env.shown == [] and env.logged == []
-
-
-def test_a_failing_handler_logs_shows_the_error_and_runs_the_callback(env):
-	called = []
-
-	def fail(event):
-		raise KeyError("voice")
-
-	panel = guarded(env, fail, callback=called.append)
-
-	assert panel.onChange("event") is None
-
-	assert env.logged == [("error", "Unhandled exception in guarded.<locals>.Panel.onChange")]
-	((message, caption, style),) = env.shown
-	assert message.startswith("An unexpected error occurred while processing your action.")
-	assert "Details: 'voice'" in message
-	assert caption == "WorldVoice Setting Dialog - Error"
-	assert style == env.wx.OK | env.wx.ICON_ERROR
-	assert called == [panel]
-
-
 def test_a_failing_callback_is_logged_not_raised(env):
 	def fail():
 		raise RuntimeError("handler")

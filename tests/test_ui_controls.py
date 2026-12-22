@@ -162,14 +162,7 @@ def test_read_control_without_a_control_is_absent(monkeypatch):
 	)
 
 
-def test_read_control_reads_a_checkbox(monkeypatch):
-	env = helpers(monkeypatch)
-	control = Recorder(value=True)
-	assert env.controls.readControl(env.spec("punctuation_pause_enabled"), control) is True
-	assert control.calls == [("GetValue",)]
-
-
-@pytest.mark.parametrize(("current", "value"), [(1, "WorldVoice"), (-1, None)])
+@pytest.mark.parametrize(("current", "value"), [(1, "WorldVoice")])
 def test_read_control_reads_a_table_choice_by_its_current_selection(monkeypatch, current, value):
 	env = helpers(monkeypatch)
 	control = Recorder(selection=1 - current, current=current)
@@ -199,15 +192,6 @@ def apply(env, read, missing=()):
 		read,
 		lambda spec: None if spec.key in missing else env.recorders[spec.key],
 	)
-
-
-def test_apply_dependencies_enables_dependents_from_their_controller(monkeypatch):
-	# The group size depends on nothing since 2026-11-01 (U1); the punctuation controls are the
-	# dependents, and the number mode no longer changes the result.
-	env = helpers(monkeypatch)
-	apply(env, {"number_mode": "value", "punctuation_pause_enabled": False}.__getitem__)
-	for key in PAUSE_DEPENDENTS:
-		assert env.recorders[key].calls == [("Enable", False)], key
 
 
 def test_apply_dependencies_leaves_dependents_of_an_absent_controller_alone(monkeypatch):

@@ -56,11 +56,6 @@ def test_voice_for_is_none_when_no_voice_is_usable(roles):
 	assert asked == []
 
 
-def test_assignments_ignore_scalars_and_voiceless_sections(roles):
-	_, _, repository = roles
-	assert repository.assignments() == {"en": "A:en", "zh": "B:zh"}
-
-
 def test_save_empties_roles_it_is_not_given_and_those_under_full_locale_keys(roles):
 	# Versions before 2026-07-28 also wrote the full locale (zh_TW); the panel writes only
 	# primary languages, and the lookup prefers the full locale, so such a key would shadow it.

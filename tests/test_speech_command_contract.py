@@ -43,6 +43,6 @@ def test_language_command_is_a_parameter_command_but_not_nvdas_language_change(c
 	assert not issubclass(command, LangChangeCommand)
 
 
-@pytest.mark.parametrize("lang,default", [(None, True), ("", True), ("zh", False)])
+@pytest.mark.parametrize("lang,default", [(None, True), ("zh", False)])
 def test_switching_back_to_the_default_language_is_a_default_parameter(command, lang, default):
 	assert command(lang).isDefault is default

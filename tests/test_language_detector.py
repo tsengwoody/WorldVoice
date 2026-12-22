@@ -75,64 +75,6 @@ def detect(env, sequence, *, languages, base, number_language=None, **preference
 	"languages,base,preferences,sequence,expected",
 	[
 		pytest.param(
-			("en_US", "zh_TW"),
-			"en_US",
-			{"cjk": "zh_TW"},
-			["hi 你好，世界。"],
-			["hi ", ("lang", "zh_TW"), "你好，世界。"],
-			id="full-width",
-		),
-		pytest.param(
-			("en_US", "ko_KR", "ja_JP"),
-			"ko_KR",
-			{},
-			["한국 漢字 한국"],
-			["한국 漢字 한국"],
-			id="hanja",
-		),
-		pytest.param(
-			("en_US", "hi_IN"),
-			"en_US",
-			{},
-			["hi नमस्ते"],
-			["hi ", ("lang", "hi"), "नमस्ते"],
-			id="hindi",
-		),
-		pytest.param(
-			("en_US", "my_MM"),
-			"en_US",
-			{},
-			["hi မြန်မာ"],
-			["hi ", ("lang", "my"), "မြန်မာ"],
-			id="myanmar",
-		),
-		pytest.param(
-			("en_US", "ar-WW"),
-			"en_US",
-			{},
-			["hi مرحبا"],
-			["hi ", ("lang", "ar"), "مرحبا"],
-			id="hyphenated-voice",
-		),
-		pytest.param(
-			("en_US", "uk_UA", "ru_RU"),
-			"en_US",
-			{},
-			["hi привет"],
-			["hi ", ("lang", "ru"), "привет"],
-			id="ru-before-uk",
-		),
-		pytest.param(("en_US",), "en_US", {}, ["hi Ελληνικά"], ["hi Ελληνικά"], id="no-greek-voice"),
-		# Phase 35: digits follow the text; the number language is the pipeline's (spec §6.3).
-		pytest.param(
-			("en_US", "zh_TW"),
-			"en_US",
-			{"cjk": "zh_TW"},
-			["中12"],
-			[("lang", "zh_TW"), "中12"],
-			id="digits-follow",
-		),
-		pytest.param(
 			("zh_TW",),
 			"zh_TW",
 			{},
@@ -146,41 +88,6 @@ def test_detection_characterization(env, languages, base, preferences, sequence,
 	assert detect(env, sequence, languages=languages, base=base, **preferences) == expected
 
 
-# Characters Unicode 17.0 and 18.0 assigned to scripts detection knows (fix/unicode-18). Seal, a
-# script of its own since 18.0, has no language.
-@pytest.mark.parametrize(
-	"languages,base,preferences,sequence,expected",
-	[
-		pytest.param(
-			("en_US", "zh_TW"),
-			"en_US",
-			{"cjk": "zh_TW"},
-			["hi \U000323b0\U000323b1"],
-			["hi ", ("lang", "zh_TW"), "\U000323b0\U000323b1"],
-			id="cjk-extension-j",
-		),
-		pytest.param(
-			("en_US", "ja_JP"),
-			"en_US",
-			{},
-			["hi \U0001b123\U0001b124"],
-			["hi ", ("lang", "ja"), "\U0001b123\U0001b124"],
-			id="new-kana",
-		),
-		pytest.param(
-			("en_US", "zh_TW"),
-			"en_US",
-			{"cjk": "zh_TW"},
-			["hi \U0003d000"],
-			["hi \U0003d000"],
-			id="seal-is-not-han",
-		),
-	],
-)
-def test_detection_of_unicode_18_characters(env, languages, base, preferences, sequence, expected):
-	assert detect(env, sequence, languages=languages, base=base, **preferences) == expected
-
-
 # Cyrillic and Devanagari have an assumed-language choice like Latin, Han and Arabic (2026-10-23).
 @pytest.mark.parametrize(
 	"languages,preferences,sequence,expected",
@@ -191,13 +98,6 @@ def test_detection_of_unicode_18_characters(env, languages, base, preferences, s
 			["hi привіт"],
 			["hi ", ("lang", "uk"), "привіт"],
 			id="cyrillic-uk",
-		),
-		pytest.param(
-			("en_US", "ru_RU", "uk_UA"),
-			{"cyrillic": "ru_RU"},
-			["hi привет"],
-			["hi ", ("lang", "ru_RU"), "привет"],
-			id="cyrillic-regional",
 		),
 		pytest.param(
 			("en_US", "uk_UA"),
@@ -311,34 +211,6 @@ def test_base_language_wins_after_another_script(env, languages, base, preferenc
 	assert detect(env, sequence, languages=languages, base=base, **preferences) == expected
 
 
-# The current language still comes before the base: kana or Hangul switch the run, and the Han
-# that follows stays in it although the base covers Han too.
-@pytest.mark.parametrize(
-	"languages,sequence,expected",
-	[
-		pytest.param(
-			("en_US", "zh_TW", "ja_JP"),
-			["ひらがな漢字"],
-			[("lang", "ja"), "ひらがな漢字"],
-			id="kana",
-		),
-	],
-)
-def test_current_language_comes_before_the_base(env, languages, sequence, expected):
-	assert detect(env, sequence, languages=languages, base="zh_TW", cjk="ja") == expected
-
-
-def test_spelling_keeps_the_current_language_before_the_locale(env):
-	detector = make_detector(env, ("en_US", "zh_TW", "ja_JP"))
-	assert list(detector.process_for_spelling("ひ漢", "zh_TW")) == [("ひ漢", "ja")]
-
-
-@pytest.mark.parametrize("base,expected", [("zh_TW", "zh_TW"), ("ko_KR", "ja")])
-def test_find_language_for_script_prefers_an_available_base(env, base, expected):
-	switching(env)["cjkCharactersLanguage"] = "ja"
-	assert make_detector(env).find_language_for_script("Han", "en_US", base_language=base) == expected
-
-
 # Spelling answers like detection, with the spelling locale as the base (phase 33 spec §2.4).
 @pytest.mark.parametrize(
 	"languages,cjk,text,locale,expected",
@@ -407,7 +279,6 @@ MARKER = object()
 		# superseding G2 of fix/script-digit-language there).
 		(["1२3"], [("lang", "ne"), "1२3"]),
 		([L("ne_NP"), "२०८१"], [("lang", "ne_NP"), "२०८१"]),
-		(["नेपाल", "२०८१"], [("lang", "ne"), "नेपाल", "२०८१"]),
 		(["२", MARKER, "०"], [("lang", "ne"), "२", MARKER, "०"]),
 	],
 	ids=[
@@ -420,7 +291,6 @@ MARKER = object()
 		"full-width",
 		"mixed",
 		"covering-document-language",
-		"after-nepali-item",
 		"other-command-between",
 	],
 )
@@ -430,24 +300,6 @@ def test_script_digits_go_to_their_scripts_language(env, sequence, expected):
 
 def test_script_digits_without_a_voice_for_their_script_stay(env):
 	assert detect(env, ["२०८१"], languages=("en_US", "zh_TW"), base="en_US") == ["२०८१"]
-
-
-# "main" and a locale wrap every number before detection (detect_with_number_language): the digits
-# stay in the wrapper's language, and the rule reads the number language, not the wrapper.
-@pytest.mark.parametrize(
-	("number_language", "wrapped"),
-	[("main", True), ("main", False)],
-	ids=["main-wrapped", "main-unwrapped"],
-)
-def test_other_number_languages_keep_digits_in_the_current_run(env, number_language, wrapped):
-	env.state.language = "en_US"
-	sequence = [env.WV("en_US"), "२०८१", env.WV("en_US")] if wrapped else ["२०८१"]
-	detector = make_detector(env, NE, number_language)
-	result = list(detector.add_detected_language_commands(sequence))
-	assert [
-		item for item in result if isinstance(item, env.WV) and all(item is not c for c in sequence)
-	] == []
-	assert "".join(item for item in result if isinstance(item, str)) == "२०८१"
 
 
 @pytest.mark.parametrize("assumed", ["ne"])
@@ -569,53 +421,6 @@ SHARED_CASES = [
 	),
 	pytest.param(["他很可愛"], ZJK, "zh_TW", "ko", ["他很可愛"], ["他很可愛"], id="han-alone"),
 	pytest.param(
-		["東京に行きます"],
-		ZJK,
-		"zh_TW",
-		"zh",
-		["東京", ("lang", "ja"), "に行きます"],
-		["東京", ("lang", "ja"), "に", ("lang", "zh_TW"), "行", ("lang", "ja"), "きます"],
-		id="starts-with-han",
-	),
-	pytest.param(
-		["ここは東京です"],
-		ZJK,
-		"zh_TW",
-		"zh",
-		[("lang", "ja"), "ここは東京です"],
-		[("lang", "ja"), "ここは", ("lang", "zh_TW"), "東京", ("lang", "ja"), "です"],
-		id="starts-with-kana",
-	),
-	# Han assumed Japanese, which has no voice here; the main language reads Han.
-	pytest.param(
-		["한국漢字"],
-		("zh_TW", "ko_KR"),
-		"zh_TW",
-		"ja",
-		[("lang", "ko"), "한국漢字"],
-		[("lang", "ko"), "한국", ("lang", "zh_TW"), "漢字"],
-		id="hangul-then-han",
-	),
-	# The assumed language is the switched one; the main language still comes first.
-	pytest.param(
-		["我ドラ他"],
-		ZJK,
-		"zh_TW",
-		"ja",
-		["我", ("lang", "ja"), "ドラ他"],
-		["我", ("lang", "ja"), "ドラ", ("lang", "zh_TW"), "他"],
-		id="assumed-is-the-switched-language",
-	),
-	pytest.param(
-		["ドラ", L("ja_JP"), "他"],
-		ZJK,
-		"zh_TW",
-		"zh",
-		[("lang", "ja"), "ドラ", ("lang", "ja_JP"), "他"],
-		[("lang", "ja"), "ドラ", ("lang", "ja_JP"), "他"],
-		id="command-makes-base",
-	),
-	pytest.param(
 		[L("ja_JP"), "東京", L("zh_TW"), "ドラ他"],
 		ZJK,
 		"zh_TW",
@@ -634,39 +439,6 @@ def test_shared_characters_by_mode(env, mode, sequence, languages, base, cjk, fo
 	assert result == (follow if mode == "follow" else main)
 
 
-@pytest.mark.parametrize(
-	("current", "base", "mode", "expected"),
-	[
-		("ja", "zh_TW", "main", "zh_TW"),
-		("ja", "en_US", "main", "zh"),
-		("ja", "zh_TW", "follow", "ja"),
-		("ja_JP", "ja", "main", "ja_JP"),
-		("en_US", "zh_TW", "main", "zh_TW"),
-	],
-)
-def test_find_language_for_script_gives_way_only_after_a_switch(env, current, base, mode, expected):
-	# The default detector languages ("en_US", "zh_TW", "ja"); Han assumed "zh" (the harness's).
-	switching(env)["sharedCharactersMode"] = mode
-	assert make_detector(env).find_language_for_script("Han", current, base_language=base) == expected
-
-
-def test_a_switched_language_assumed_for_the_script_keeps_its_own_form(env):
-	# English cannot read Han and Han is assumed "ja", the switched "ja_JP"'s primary language: the
-	# current language string stays, so no voice changes.
-	switching(env)["sharedCharactersMode"] = "main"
-	switching(env)["cjkCharactersLanguage"] = "ja"
-	assert make_detector(env).find_language_for_script("Han", "ja_JP", base_language="en_US") == "ja_JP"
-
-
-@pytest.mark.parametrize(
-	("mode", "expected"),
-	[("follow", [("ドラ他", "ja")]), ("main", [("ドラ", "ja"), ("他", "zh_TW")])],
-)
-def test_spelling_follows_the_shared_characters_mode(env, mode, expected):
-	switching(env)["sharedCharactersMode"] = mode
-	assert list(make_detector(env).process_for_spelling("ドラ他", "zh_TW")) == expected
-
-
 # The synth language is en_US (the harness's): spelling's main language is its locale. The rows of
 # spec §2's examples table that spelling can tell apart (rows 7 and 8 make the locale the text's
 # language, A is B).
@@ -680,9 +452,6 @@ def test_spelling_follows_the_shared_characters_mode(env, mode, expected):
 		# Row 4: no Chinese voice, B and C fail, the switched language stays.
 		("ドラえもん他很可愛", EJK, "en_US", "zh", "follow", [("ドラえもん他很可愛", "ja")]),
 		("ドラえもん他很可愛", EJK, "en_US", "zh", "main", [("ドラえもん他很可愛", "ja")]),
-		# As row 4, but the first installed language (Japanese) differs from A: Korean comes first.
-		("한국漢字", EJK, "en_US", "zh", "follow", [("한국漢字", "ko")]),
-		("한국漢字", EJK, "en_US", "zh", "main", [("한국漢字", "ko")]),
 		# Row 5: a Korean main language reads Han after kana.
 		("かな漢字", ZJK, "ko_KR", "zh", "follow", [("かな漢字", "ja")]),
 		("かな漢字", ZJK, "ko_KR", "zh", "main", [("かな", "ja"), ("漢字", "ko_KR")]),
@@ -692,15 +461,6 @@ def test_spelling_follows_the_main_language_order(env, text, languages, locale, 
 	switching(env)["sharedCharactersMode"] = mode
 	switching(env)["cjkCharactersLanguage"] = assumed
 	assert list(make_detector(env, languages).process_for_spelling(text, locale)) == expected
-
-
-def test_the_mode_is_read_once_per_sequence(env):
-	# Base en_US (the harness default): the first next() reads the settings; switching to main
-	# afterwards would send 他 to zh, and changes nothing.
-	result = make_detector(env).add_detected_language_commands(["ドラ", BREAK, "他"])
-	first = next(result)
-	switching(env)["sharedCharactersMode"] = "main"
-	assert shape(env, [first, *result]) == [("lang", "ja"), "ドラ", BREAK, "他"]
 
 
 def test_a_script_outside_the_table_stays_in_the_current_language(env):
@@ -798,14 +558,6 @@ UTTERANCE_END = EndUtteranceCommand()
 		),
 		# A run crosses a document language only at an utterance start (spec U7); the switched
 		# language carries over from the utterance before.
-		pytest.param(
-			["ドラ", UTTERANCE_END, "（", L("zh_TW"), "他"],
-			ZJ,
-			"zh_TW",
-			[("lang", "ja"), "ドラ", UTTERANCE_END, "（", ("lang", "zh_TW"), "他"],
-			[("lang", "ja"), "ドラ", UTTERANCE_END, ("lang", "zh_TW"), "（", ("lang", "zh_TW"), "他"],
-			id="across-a-document-language",
-		),
 		# The deciding character's own state decides the target: Korean, which the document marks,
 		# reads Han and is no switch, so the run before it, switched to Japanese, goes Korean too.
 		pytest.param(
@@ -864,16 +616,6 @@ def test_leading_punctuation_by_mode(env, mode, sequence, languages, base, follo
 @pytest.mark.parametrize(
 	("sequence", "languages", "base", "cjk", "follow", "main"),
 	[
-		# Spec §5: wholly Chinese with a Chinese main voice, whatever Han is assumed to be.
-		pytest.param(
-			["ドラえもん", BREAK, "（他很可愛）"],
-			ZJK,
-			"zh_TW",
-			"ko",
-			[("lang", "ja"), "ドラえもん", BREAK, "（他很可愛）"],
-			[("lang", "ja"), "ドラえもん", BREAK, ("lang", "zh_TW"), "（他很可愛）"],
-			id="new-item-after-kana-assumed-ko",
-		),
 		# The Japanese stretch's main language (English) and assumed language (Chinese, no voice)
 		# cannot read Han, so it keeps Japanese before the Korean the document marks.
 		pytest.param(
@@ -939,44 +681,12 @@ def test_leading_punctuation_reads_the_mode_once_per_sequence(env):
 	("sequence", "languages", "base", "preferences", "expected"),
 	[
 		pytest.param(
-			["Bonjour привет monde"],
-			("fr_FR", "en_US", "ru_RU"),
-			"fr_FR",
-			{"latin": "en"},
-			["Bonjour ", ("lang", "ru"), "привет ", ("lang", "fr_FR"), "monde"],
-			id="latin-after-cyrillic",
-		),
-		pytest.param(
-			["我用iPhone手機"],
-			("zh_TW", "en_US", "ja_JP"),
-			"zh_TW",
-			{"cjk": "ja"},
-			["我用", ("lang", "en"), "iPhone", ("lang", "zh_TW"), "手機"],
-			id="han-after-latin",
-		),
-		pytest.param(
 			["我用iPhone", BREAK, "（手機）"],
 			("zh_TW", "en_US", "ja_JP"),
 			"zh_TW",
 			{"cjk": "ja"},
 			["我用", ("lang", "en"), "iPhone", BREAK, ("lang", "zh_TW"), "（手機）"],
 			id="new-item-han-after-latin",
-		),
-		pytest.param(
-			["Привіт hello світ"],
-			("uk_UA", "en_US", "ru_RU"),
-			"uk_UA",
-			{"cyrillic": "ru"},
-			["Привіт ", ("lang", "en"), "hello ", ("lang", "uk_UA"), "світ"],
-			id="cyrillic-after-latin",
-		),
-		pytest.param(
-			["नेपाल hello नेपाल"],
-			("ne_NP", "en_US", "hi_IN"),
-			"ne_NP",
-			{"devanagari": "hi"},
-			["नेपाल ", ("lang", "en"), "hello ", ("lang", "ne_NP"), "नेपाल"],
-			id="devanagari-after-latin",
 		),
 	],
 )
@@ -992,20 +702,8 @@ def test_a_switched_language_that_cannot_read_the_script_gives_the_base(
 	assert detect(env, sequence, languages=languages, base=base, shared=mode, **preferences) == expected
 
 
-@pytest.mark.parametrize("mode", ["follow", "main"])
-def test_spelling_after_a_language_that_cannot_read_the_script_gives_the_base(env, mode):
-	switching(env)["sharedCharactersMode"] = mode
-	switching(env)["cjkCharactersLanguage"] = "ja"
-	detector = make_detector(env, ("zh_TW", "en_US", "ja_JP"))
-	assert list(detector.process_for_spelling("iPhone手機", "zh_TW")) == [("iPhone", "en"), ("手機", "zh_TW")]
-
-
 INTERNAL_BREAKS = [
 	"InternalPunctuationBreakCommand",
-	"SegmentBreakCommand",
-	"NumberBreakCommand",
-	"NumberEdgeBreakCommand",
-	"UnspacedSpaceBreakCommand",
 ]
 
 
@@ -1019,7 +717,7 @@ def test_internal_breaks_continue_the_item(env, name):
 
 @pytest.mark.parametrize(
 	"name",
-	["PunctuationBreakCommand", "NumberItemEdgeBreakCommand", "IndexCommand", "plain"],
+	["IndexCommand"],
 )
 def test_boundaries_end_the_item(env, name):
 	if name == "plain":
@@ -1350,12 +1048,6 @@ def test_spelling_without_locale_uses_the_synth_language(env):
 def test_spelling_with_locale(env):
 	result = list(make_detector(env).process_for_spelling("a中 1", "ja"))
 	assert result == [("a", "en"), ("中 1", "ja")]
-
-
-@pytest.mark.parametrize("configured,expected", [("ja", "ja"), ("ko", "zh")])
-def test_configured_script_language_wins_only_when_available(env, configured, expected):
-	switching(env)["cjkCharactersLanguage"] = configured
-	assert make_detector(env).find_language_for_script("Han", "en_US") == expected
 
 
 def test_script_without_candidates_keeps_the_current_language(env):

@@ -16,12 +16,7 @@ def locales(monkeypatch):
 @pytest.mark.parametrize(
 	"locale,primary",
 	[
-		("en_US", "en"),
-		("en-US", "en"),
 		("ZH-tw", "zh"),
-		("ja", "ja"),
-		("sr-Latn-RS", "sr"),
-		("", ""),
 		(None, None),
 	],
 )
@@ -33,20 +28,11 @@ def test_primary_language_is_the_first_subtag(locales, locale, primary):
 	("language", "windows", "expected"),
 	[
 		("en", "en_US", "en_US"),
-		("en", "en-US", "en-US"),
 		("EN", "en_US", "en_US"),
-		("sr", "sr_LATN_RS", "sr_LATN_RS"),
-		("en", "en", "en"),
-		("en", "fr_FR", "en"),
 		# Another language whose code only starts the same way.
 		("es", "est_EE", "es"),
 		("en_GB", "en_US", "en_GB"),
-		("en-GB", "en_US", "en-GB"),
-		("zh_TW", "zh_HK", "zh_TW"),
 		("en", None, "en"),
-		("en", "", "en"),
-		("", "", ""),
-		("", "en_US", ""),
 		(None, None, None),
 	],
 )

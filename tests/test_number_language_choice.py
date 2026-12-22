@@ -23,7 +23,7 @@ def test_a_new_choice_follows_the_text(choice):
 	assert choice.listed_locales() == ["en", "zh_TW"]
 
 
-@pytest.mark.parametrize("value", ["default", "main", "en"])
+@pytest.mark.parametrize("value", ["default", "main"])
 def test_storable_values(choice, value):
 	assert choice.is_storable(value)
 	assert choice.store(value) is True

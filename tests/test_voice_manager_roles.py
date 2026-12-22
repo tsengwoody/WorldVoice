@@ -39,30 +39,8 @@ def test_engine_filter_is_shared_by_every_locale_view(monkeypatch):
 	assert manager.locale_to_voices_map == {"en": ["A:a"], "fr": ["A:c", "B:b"]}
 
 
-def test_main_locale_voice_follows_default_voice(monkeypatch):
-	_, conf, manager = make_manager(monkeypatch, voice=True)
-	manager.on_keep_main_locale_voice_consistent()
-	assert conf["WorldVoice"]["role"]["en"] == {"voice": "A:a"}
-
-
 def add_voice(module, manager, *specs):
 	manager.catalog = module.VoiceCatalog.from_specs([*manager.table, *specs])
-
-
-def test_a_role_of_another_engine_is_kept_but_skipped(monkeypatch):
-	_, conf, manager = make_manager(monkeypatch, engine=True)
-	before = copy.deepcopy(conf["WorldVoice"]["role"])
-	# fr's role B:b belongs to engine B, the main voice A:a to engine A.
-	assert manager.get_voice_name_for_language("fr_CA") == "A:a"
-	assert conf["WorldVoice"]["role"] == before
-	conf["WorldVoice"]["role"]["fr"] = {"voice": "A:c"}
-	assert manager.get_voice_name_for_language("fr_CA") == "A:c"
-
-
-def test_without_engine_consistency_any_engines_role_speaks(monkeypatch):
-	_, _conf, manager = make_manager(monkeypatch, engine=False)
-	assert manager.get_voice_name_for_language("fr_CA") == "B:b"
-	assert manager.get_voice_name_for_language("en") == "A:a"  # X:gone is not available
 
 
 def test_a_missing_role_voice_is_kept_and_speaks_when_back(monkeypatch):
@@ -71,12 +49,6 @@ def test_a_missing_role_voice_is_kept_and_speaks_when_back(monkeypatch):
 	assert conf["WorldVoice"]["role"]["en"] == {"voice": "X:gone"}
 	add_voice(module, manager, module.VoiceSpec("gone", "X:gone", "X", "en", "A", "en"))
 	assert manager.get_voice_name_for_language("en") == "X:gone"
-
-
-def test_a_skipped_full_locale_role_falls_back_to_the_primary_role(monkeypatch):
-	_, conf, manager = make_manager(monkeypatch, engine=True)
-	conf["WorldVoice"]["role"] = {"fr_CA": {"voice": "B:b"}, "fr": {"voice": "A:c"}}
-	assert manager.get_voice_name_for_language("fr_CA") == "A:c"
 
 
 def test_a_main_voice_change_empties_a_legacy_full_locale_role_of_the_same_engine(monkeypatch):

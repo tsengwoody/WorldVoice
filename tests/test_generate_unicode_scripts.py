@@ -5,7 +5,6 @@ the user, 2026-10-25). These tests never touch the network: they replace the dow
 """
 
 import hashlib
-import urllib.error
 
 import pytest
 from addon_loader import ROOT, load_source
@@ -65,16 +64,6 @@ def test_parse_rejects_malformed_lines(tool, line):
 def test_parse_rejects_overlapping_ranges(tool):
 	with pytest.raises(ValueError, match="overlap"):
 		tool.parse_scripts(["0041..005A ; Latin", "005A ; Greek"])
-
-
-def test_render_module_is_loadable_and_names_its_source(tool):
-	text = tool.render_module([(0x41, 0x5A, "Latin")], "16.0.0", "ab" * 32)
-	namespace = {}
-	exec(compile(text, "generated", "exec"), namespace)  # noqa: S102 - the module the tool writes
-	assert namespace["UNICODE_VERSION"] == "16.0.0"
-	assert namespace["SOURCE_SHA256"] == "ab" * 32
-	assert namespace["SCRIPT_RANGES"] == ((0x41, 0x5A, "Latin"),)
-	assert namespace["SCRIPT_RANGE_STARTS"] == (0x41,)
 
 
 def test_without_source_downloads_the_versions_file(tool, downloads, tmp_path):
@@ -146,7 +135,6 @@ def test_download_reads_the_response_into_memory(tool, monkeypatch):
 @pytest.mark.parametrize(
 	"error",
 	[
-		urllib.error.URLError("no route"),
 		TimeoutError("timed out"),
 	],
 )

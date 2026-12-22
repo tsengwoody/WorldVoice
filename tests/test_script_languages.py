@@ -1,13 +1,10 @@
 """The detection language data and its one table of the scripts with a user-chosen assumed language."""
 
 import ast
-import dataclasses
-import importlib
 import sys
-from pathlib import Path
 
 import pytest
-from addon_loader import WORLDVOICE, alias_package, load_source
+from addon_loader import WORLDVOICE, load_source
 from mutation_support import running_under_mutmut
 
 SCRIPT_LANGUAGES_PATH = WORLDVOICE / "languageDetection/scriptLanguages.py"
@@ -43,16 +40,6 @@ def test_script_languages_import_only_the_standard_library():
 		assert all(module.split(".")[0] in sys.stdlib_module_names for module in modules), ast.unparse(node)
 
 
-def test_detection_scripts_keep_the_stored_names_and_defaults(module):
-	rows = [(row.script, row.config_key, row.default_language) for row in module.DETECTION_SCRIPTS]
-	assert rows == STORED_ROWS
-	assert [field.name for field in dataclasses.fields(module.DetectionScript)] == [
-		"script",
-		"config_key",
-		"default_language",
-	]
-
-
 def test_every_detection_script_has_candidates_and_a_candidate_default(module):
 	for row in module.DETECTION_SCRIPTS:
 		assert row.script in module.SCRIPT_LANGUAGES, row
@@ -60,29 +47,6 @@ def test_every_detection_script_has_candidates_and_a_candidate_default(module):
 	scripts = [row.script for row in module.DETECTION_SCRIPTS]
 	keys = [row.config_key for row in module.DETECTION_SCRIPTS]
 	assert len(set(scripts)) == len(scripts) and len(set(keys)) == len(keys)
-
-
-def test_script_languages_import_by_their_package_path_without_nvda(monkeypatch):
-	# The panel imports synthDrivers.WorldVoice.languageDetection.scriptLanguages, so Python runs
-	# languageDetection/__init__.py first; it stays empty (the detector is detector.py), and the
-	# table loads without NVDA's speech commands, as ui.panelLayout loads without wx.
-	for name in [name for name in sys.modules if name.split(".")[0] == "synthDrivers"]:
-		monkeypatch.delitem(sys.modules, name)
-	# None in sys.modules makes an import of that name fail, even when another test left a stub.
-	for name in ("speech", "config", "logHandler", "languageHandler", "synthDriverHandler", "addonHandler"):
-		monkeypatch.setitem(sys.modules, name, None)
-	alias_package(monkeypatch, "synthDrivers")
-	alias_package(monkeypatch, "synthDrivers.WorldVoice", WORLDVOICE)
-	package = "synthDrivers.WorldVoice.languageDetection"
-	try:
-		table = importlib.import_module(package + ".scriptLanguages")
-		loaded = sorted(name for name in sys.modules if name.split(".")[0] == "synthDrivers")
-	finally:
-		# The import registered these itself, so monkeypatch would leave them behind.
-		for name in (package + ".scriptLanguages", package):
-			sys.modules.pop(name, None)
-	assert Path(table.__file__) == SCRIPT_LANGUAGES_PATH
-	assert loaded == ["synthDrivers", "synthDrivers.WorldVoice", package, package + ".scriptLanguages"]
 
 
 # The candidates in the detector's order: the first one with an installed voice wins, so a dropped

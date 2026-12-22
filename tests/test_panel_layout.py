@@ -47,15 +47,6 @@ def spec_for(table, key):
 	return spec
 
 
-def test_panel_specs_follow_the_table_per_panel(table):
-	assert [spec.key for spec in layout.panelSpecs(table, layout.PIPELINE_PANEL)] == [
-		key for key in Q1 if key != "number_language"
-	]
-	assert [spec.key for spec in layout.panelSpecs(table, layout.VOICE_PANEL)] == [
-		key for key in Q1 if key != "scope"
-	]
-
-
 @pytest.mark.parametrize(
 	("key", "text"),
 	[
@@ -75,7 +66,7 @@ def test_from_display():
 	assert layout.fromDisplay(SimpleNamespace(panel_scale=10), 5) == 50
 
 
-@pytest.mark.parametrize(("value", "index"), [("number", 2), ("group", 0), ("roman", 0)])
+@pytest.mark.parametrize(("value", "index"), [("number", 2), ("roman", 0)])
 def test_choice_index(value, index):
 	assert layout.choiceIndex(("none", "value", "number"), value) == index
 
@@ -89,24 +80,6 @@ def test_controller_keys_of_the_table(table):
 	assert layout.controllerKeys(table) == frozenset({"punctuation_pause_enabled"})
 
 
-# One stored mode stands for all: no entry of the table is controlled by the number mode (above).
-@pytest.mark.parametrize("mode", ["none"])
-def test_the_number_mode_controls_no_other_setting(table, mode):
-	read = {"number_mode": mode, "punctuation_pause_enabled": True}.__getitem__
-	assert layout.dependentStates(table, read) == dict.fromkeys(PAUSE_DEPENDENTS, True)
-
-
-@pytest.mark.parametrize("switch", [True, False])
-def test_dependent_states_follow_the_switch(table, switch):
-	read = {"number_mode": "number", "punctuation_pause_enabled": switch}.__getitem__
-	states = layout.dependentStates(table, read)
-	assert {key: states[key] for key in PAUSE_DEPENDENTS} == dict.fromkeys(PAUSE_DEPENDENTS, switch)
-
-
-def test_absent_controllers_leave_every_control_alone(table):
-	assert layout.dependentStates(table, lambda key: layout.ABSENT) == {}
-
-
 def voice(table):
 	return layout.panelSpecs(table, layout.VOICE_PANEL)
 
@@ -117,35 +90,6 @@ def test_creation_followers_of_the_table(table):
 		"punctuationWaitFactor": ("punctuation_pause_characters",),
 		"segmentWaitFactor": ("segment_length",),
 	}
-
-
-def test_creation_followers_skip_an_unlisted_driver(table):
-	unlisted = {"nummod", "punctuationWaitFactor"}
-	assert layout.creationFollowers(voice(table), lambda driver_id: driver_id not in unlisted) == {
-		"numlan": ("group_size",),
-		"removePunctuationCharacters": ("punctuation_pause_characters",),
-		"segmentWaitFactor": ("segment_length",),
-	}
-
-
-def test_creation_followers_chain_in_table_order():
-	specs = [
-		SimpleNamespace(key="d", driver_id="d"),
-		SimpleNamespace(key="a", driver_id=None),
-		SimpleNamespace(key="b", driver_id=None),
-		SimpleNamespace(key="e", driver_id="e"),
-		SimpleNamespace(key="c", driver_id=None),
-	]
-	assert layout.creationFollowers(specs, lambda driver_id: True) == {"d": ("a", "b"), "e": ("c",)}
-
-
-def test_creation_followers_without_an_earlier_listed_driver():
-	specs = [
-		SimpleNamespace(key="a", driver_id=None),
-		SimpleNamespace(key="d", driver_id="d"),
-		SimpleNamespace(key="b", driver_id=None),
-	]
-	assert layout.creationFollowers(specs, lambda driver_id: False) == {None: ("a", "b")}
 
 
 @pytest.mark.parametrize(

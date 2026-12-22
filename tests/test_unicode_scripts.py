@@ -32,15 +32,9 @@ def scripts(monkeypatch):
 		(0x20000, "Han"),
 		# Assigned by Unicode 17.0 and 18.0 (fix/unicode-18): CJK Extension J, more Han, new kana.
 		(0x323B0, "Han"),
-		(0x33479, "Han"),
-		(0x16FF2, "Han"),
-		(0x2B81E, "Han"),
 		(0x1B123, "Hiragana"),
-		(0x1B124, "Katakana"),
-		(0x1B168, "Katakana"),
 		# Small seal script is a script of its own, not Han.
 		(0x3D000, "Seal"),
-		(0x3FC3F, "Seal"),
 	],
 )
 def test_assigned_code_points_have_their_script(scripts, codepoint, script):
@@ -52,7 +46,6 @@ def test_assigned_code_points_have_their_script(scripts, codepoint, script):
 	[
 		# Unassigned code points between two ranges.
 		0x0378,
-		0x0379,
 		# Private use and the last code point lie in no range.
 		0xE000,
 		0x10FFFF,

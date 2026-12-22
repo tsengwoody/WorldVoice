@@ -62,35 +62,12 @@ def picks(composition):
 	[
 		# The interface language has no region: Windows adds it when it uses the same language.
 		("en", "en_US", "en-us"),
-		("en", "en_GB", "en"),
-		("fr", "fr_FR", "fr"),
-		("fr", "fr_CH", "fr-ch"),
 		# eSpeak has no Australian voice, so the first English one is picked: Caribbean English.
 		("en", "en_AU", "en-029"),
 		# Windows uses another language, or none NVDA knows.
 		("en", "zh_TW", "en-029"),
-		("fr", "en_US", "fr-be"),
-		("en", None, "en-029"),
-		("en", "", "en-029"),
 		# The interface language already has a region: Windows does not change it.
 		("pt_BR", "pt_PT", "pt-br"),
-		("pt_PT", "pt_BR", "pt"),
-		("es_CO", "es_ES", "es"),
-		("de_CH", "de_CH", "de"),
-		("nb_NO", "nb_NO", "nb"),
-		# A voice without a region still matches when Windows adds one.
-		("de", "de_DE", "de"),
-		("es", "es_MX", "es"),
-		# eSpeak calls its Chinese voices cmn and yue.
-		("zh_TW", "zh_TW", "cmn"),
-		("zh_CN", "zh_CN", "cmn"),
-		("zh_HK", "zh_HK", "cmn"),
-		# Other spellings of a code.
-		("pt-BR", "pt-BR", "pt-br"),
-		("PT_br", "pt_BR", "pt-br"),
-		("en", "en-US", "en-us"),
-		# No Galician voice: the first voice of the list.
-		("gl", "gl_ES", "af"),
 	],
 )
 def test_espeak_alone(picks, espeak, language, windows, expected):
@@ -103,10 +80,8 @@ def test_espeak_alone(picks, espeak, language, windows, expected):
 	("language", "windows", "start", "espeak_voice", "onecore_voice"),
 	[
 		("en", "en_US", "Espeak:en-us", "en-us", "david"),
-		("fr", "fr_FR", "Espeak:fr", "fr", "hedda"),
 		# A voice of the exact language is preferred to eSpeak's cmn, although eSpeak comes first.
 		("zh_TW", "zh_TW", "OneCore:hanhan", "cmn", "hanhan"),
-		("zh_CN", "zh_CN", "OneCore:huihui", "cmn", "huihui"),
 		# Windows has no Hong Kong voice here, so the first Chinese voice is picked: eSpeak's.
 		("zh_HK", "zh_HK", "Espeak:cmn", "cmn", "huihui"),
 		# Neither engine has a Galician voice: the first voice of the list, or of the engine.

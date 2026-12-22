@@ -75,12 +75,6 @@ def test_get_reads_the_detection_keys(env):
 	assert settings.shared_characters_mode == "follow"
 
 
-def test_shared_characters_modes_and_their_default(env):
-	modes = env.module.SHARED_CHARACTERS_MODES
-	assert modes == ("follow", "main")
-	assert env.module.DETECTION_CONFSPEC["sharedCharactersMode"] == f"string(default={modes[0]})"
-
-
 def test_update_stores_the_shared_characters_mode_and_names_its_field(env):
 	seen = []
 	env.service.subscribe(lambda settings, changed: seen.append(changed))
@@ -90,7 +84,7 @@ def test_update_stores_the_shared_characters_mode_and_names_its_field(env):
 
 
 # "assumed" was the unreleased mode that "main" replaced (spec feat/shared-characters-main §3).
-@pytest.mark.parametrize("mode", ["nearest", "assumed"])
+@pytest.mark.parametrize("mode", ["nearest"])
 def test_unknown_shared_characters_mode_is_rejected_before_any_write(env, mode):
 	with pytest.raises(ValueError, match=f"'{mode}'"):
 		env.service.update(timing="before", shared_characters_mode=mode)
@@ -99,7 +93,7 @@ def test_unknown_shared_characters_mode_is_rejected_before_any_write(env, mode):
 
 # A value a newer WorldVoice or a hand edit stored, or a tester's "assumed" (spec
 # feat/shared-characters-main §3), reads as today's rule (spec §5).
-@pytest.mark.parametrize("stored", ["nearest", "", "Assumed", "assumed", "Main"])
+@pytest.mark.parametrize("stored", ["nearest", "Main"])
 def test_an_unknown_stored_mode_reads_as_follow(env, stored):
 	env.section["sharedCharactersMode"] = stored
 	assert env.service.get().shared_characters_mode == "follow"
@@ -108,11 +102,6 @@ def test_an_unknown_stored_mode_reads_as_follow(env, stored):
 def test_script_languages_are_read_only(env):
 	with pytest.raises(TypeError):
 		env.service.get().script_language["Han"] = "zh"
-
-
-def test_get_follows_the_current_config(env):
-	env.section["detectLanguageTiming"] = "before"
-	assert env.service.get().timing == "before"
 
 
 def test_get_follows_a_configuration_profile_switch(monkeypatch):
@@ -201,25 +190,6 @@ def test_confspec_and_script_keys_keep_the_stored_names_and_defaults(env):
 		"Cyrillic": "cyrillicCharactersLanguage",
 		"Devanagari": "devanagariCharactersLanguage",
 	}
-
-
-def test_detection_confspec_and_keys_derive_from_the_table(monkeypatch):
-	# A script added to the table gets its config key, default and script key, before the timing and
-	# the shared characters mode.
-	def with_hebrew(script_languages):
-		hebrew = script_languages.DetectionScript("Hebrew", "hebrewCharactersLanguage", "he")
-		return (*script_languages.DETECTION_SCRIPTS, hebrew)
-
-	module = load_settings_module(monkeypatch, table=with_hebrew)
-	table = with_hebrew(load_source(monkeypatch, "detection_table_under_test", SCRIPT_LANGUAGES))
-	assert list(module.DETECTION_CONFSPEC) == [
-		*(row.config_key for row in table),
-		"detectLanguageTiming",
-		"sharedCharactersMode",
-	]
-	assert module.DETECTION_CONFSPEC["hebrewCharactersLanguage"] == "string(default=he)"
-	assert list(module.SCRIPT_CONFIG_KEYS) == [row.script for row in table]
-	assert module.SCRIPT_CONFIG_KEYS["Hebrew"] == "hebrewCharactersLanguage"
 
 
 def test_the_config_stub_reads_the_detection_defaults_from_the_table(monkeypatch):

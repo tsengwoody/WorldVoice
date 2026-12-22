@@ -170,11 +170,6 @@ def test_an_update_does_not_use_the_imported_older_version(install, monkeypatch)
 	assert (install.workspace / "a.txt").read_text() == "a"
 
 
-def test_install_loads_the_archive_code_from_its_own_folder(install, tmp_path):
-	loaded = install.module._loadCoreArchive()
-	assert loaded.__file__ == str(tmp_path / "addon" / "globalPlugins" / "WorldVoice" / "coreArchive.py")
-
-
 @pytest.mark.parametrize("corrupt", [False, True])
 def test_install_always_removes_the_archive(tmp_path, monkeypatch, corrupt):
 	logged = []

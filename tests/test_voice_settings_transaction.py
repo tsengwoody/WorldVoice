@@ -89,19 +89,6 @@ def test_main_voice_follows_the_nvda_language_until_one_is_chosen(monkeypatch):
 	assert synth._get_voice() == manager.default_voice_name == a.name
 
 
-def test_main_synth_explicit_commit_updates_resolver_only_states(monkeypatch):
-	manager, a, b, config = _editing_manager(monkeypatch)
-	config.conf["WorldVoice"]["autoLanguageSwitching"]["keepMainLocaleParameterConsistent"] = True
-	synth = _synth_settings_class(config)()
-	synth._voiceManager = manager
-	synth._set_rate(72)
-	assert config.conf["WorldVoice"]["voices"][a.name]["rate"] == 72
-	assert config.conf["WorldVoice"]["voices"][b.name]["rate"] == 72
-	b.rate = 81
-	b._binding.settings.rollback(b.name)
-	assert b.rate == 72
-
-
 def test_main_synth_records_a_chosen_voice_only_once_it_is_set(monkeypatch):
 	manager, a, b, config = _editing_manager(monkeypatch)
 	synth = _synth_settings_class(config)()

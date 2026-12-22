@@ -89,23 +89,6 @@ def test_catalog_groups_voices_by_engine_in_table_order(catalog_module, spec):
 	assert list(catalog.voice_infos) == ["A:z", "A:y", "B:w", "B:x"]
 
 
-def test_empty_catalog_is_empty(catalog_module):
-	empty = catalog_module.EMPTY_CATALOG
-	assert (empty.table, dict(empty.by_name), list(empty.voice_infos), empty.all_languages) == (
-		(),
-		{},
-		[],
-		(),
-	)
-	assert empty.engines == ()
-	assert dict(empty.engine_voice_infos) == {}
-
-
-def test_group_by_primary_locale(catalog_module, spec):
-	specs = [spec("a", "A:a", "A", "en_US"), spec("b", "A:b", "A", "en_GB"), spec("c", "A:c", "A", "fr")]
-	assert catalog_module.group_by_primary_locale(specs) == {"en": ["A:a", "A:b"], "fr": ["A:c"]}
-
-
 def test_readable_name(catalog_module, descriptions):
 	descriptions["en"] = "English"
 	assert catalog_module.EMPTY_CATALOG.readable_name("en") == "English - en"

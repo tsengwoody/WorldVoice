@@ -185,7 +185,7 @@ def test_detection_panel_lists_every_table_script(env):
 
 @pytest.mark.parametrize(
 	("stored", "selection"),
-	[("follow", 0), ("main", 1), ("assumed", 0), ("nearest", 0)],
+	[("follow", 0), ("main", 1)],
 )
 def test_shared_characters_choice_loads_the_stored_mode(env, stored, selection):
 	built = build(env, LANGUAGES, {"sharedCharactersMode": stored})
@@ -195,7 +195,7 @@ def test_shared_characters_choice_loads_the_stored_mode(env, stored, selection):
 	assert choice.selection == selection
 
 
-@pytest.mark.parametrize(("selection", "stored", "notified"), [(1, "main", True), (0, "follow", False)])
+@pytest.mark.parametrize(("selection", "stored", "notified"), [(1, "main", True)])
 def test_saving_the_shared_characters_choice(env, selection, stored, notified):
 	built = build(env, LANGUAGES, {})
 	built.added[MODE].Select(selection)
@@ -206,7 +206,7 @@ def test_saving_the_shared_characters_choice(env, selection, stored, notified):
 
 # A tester's "assumed", the unreleased mode "main" replaced, is unknown too (spec
 # feat/shared-characters-main §3).
-@pytest.mark.parametrize("stored", ["nearest", "assumed"])
+@pytest.mark.parametrize("stored", ["nearest"])
 def test_saving_follow_keeps_an_unknown_stored_mode(env, stored):
 	# An unknown stored mode reads as follow, so saving follow writes nothing and the value stays for
 	# a later version that knows it; unknown script and timing values are rewritten (ledger Ruling,

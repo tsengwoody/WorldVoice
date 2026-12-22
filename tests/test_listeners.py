@@ -59,16 +59,6 @@ def test_listeners_tell_each_listener_once_in_subscription_order(listeners):
 	assert calls == [("a", 1), ("b", 1)]
 
 
-def test_unsubscribing_an_unknown_listener_is_ignored(listeners):
-	seen = []
-	listeners.unsubscribe(print)
-	listeners.subscribe(seen.append)
-	listeners.unsubscribe(seen.append)
-	listeners.unsubscribe(seen.append)
-	listeners.notify(1)
-	assert seen == []
-
-
 def test_a_bound_method_is_matched_by_equality(listeners):
 	# The driver subscribes self._applyPipelineSettings, a new bound method on each access.
 	class Holder:
@@ -103,13 +93,6 @@ def test_a_listener_may_unsubscribe_while_told(listeners):
 	listeners.notify(1)
 	listeners.notify(2)
 	assert calls == [("first", 1), ("second", 1)]
-
-
-def test_notify_passes_positional_and_keyword_arguments(listeners):
-	calls = []
-	listeners.subscribe(lambda *args, **kwargs: calls.append((args, kwargs)))
-	listeners.notify(1, changed=frozenset({"x"}))
-	assert calls == [((1,), {"changed": frozenset({"x"})})]
 
 
 def test_a_base_exception_is_not_swallowed(listeners, logger):

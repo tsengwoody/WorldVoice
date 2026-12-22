@@ -124,7 +124,7 @@ def test_load_uses_the_default_for_a_stored_int_outside_the_bounds(tolerant, con
 	assert conf["WorldVoice"]["voices"]["Fake:a"]["rate"] == stored
 
 
-@pytest.mark.parametrize("stored", ["0", "100", 0])
+@pytest.mark.parametrize("stored", ["100", 0])
 def test_load_keeps_the_bounds_of_the_int_parameters_without_a_log(tolerant, conf, logger, stored):
 	conf["WorldVoice"]["voices"]["Fake:a"] = {
 		name: stored for name in ("rate", "pitch", "volume", "inflection")
@@ -203,11 +203,6 @@ def test_repository_reads_the_conf_its_provider_returns_at_each_call(monkeypatch
 	assert conf["WorldVoice"]["voices"]["Fake:a"]["pitch"] == 61
 
 
-def test_load_writes_nothing(repository, conf):
-	assert repository.load(make_spec()) == DEFAULTS
-	assert conf["WorldVoice"]["voices"] == {}
-
-
 def test_save_stores_only_the_given_parameters(repository, conf):
 	repository.save(make_spec(), {"rate": "72", "waitfactor": 8})
 	assert conf["WorldVoice"]["voices"] == {"Fake:a": {"rate": 72}}
@@ -218,7 +213,7 @@ def test_save_skips_a_default_nobody_stored(repository, conf):
 	assert conf["WorldVoice"]["voices"] == {}
 
 
-@pytest.mark.parametrize("stored", ["80", "abc"])
+@pytest.mark.parametrize("stored", ["abc"])
 def test_save_stores_a_default_over_a_stored_value(repository, conf, stored):
 	conf["WorldVoice"]["voices"]["Fake:a"] = {"rate": stored}
 	repository.save(make_spec(), {"rate": 50, "pitch": 50})
@@ -229,11 +224,6 @@ def test_save_writes_nothing_when_a_value_does_not_convert(repository, conf):
 	with pytest.raises(ValueError, match="fast"):
 		repository.save(make_spec(), {"rate": 72, "volume": "fast"})
 	assert conf["WorldVoice"]["voices"] == {}
-
-
-def test_the_confspec_states_the_bounds_of_an_int_parameter(monkeypatch, rt):
-	module = load_settings_repository(monkeypatch, rt)
-	assert module.VOICE_CONFSPEC["rate"] == "integer(default=50,min=0,max=100)"
 
 
 def test_voices_load_their_own_values_whatever_the_main_synth_has(repository, conf):

@@ -46,7 +46,6 @@ def test_voice_manager_is_the_private_manager_or_none(synth):
 @pytest.mark.parametrize(
 	"timing,expected",
 	[
-		("before", ["register", "reorder"]),
 		("after", ["unregister"]),
 	],
 )

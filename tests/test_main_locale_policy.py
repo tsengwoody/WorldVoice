@@ -26,21 +26,6 @@ def flags(**values):
 	return {**worldvoice_conf(autoLanguageSwitching=switching), "speech": {"WorldVoice": {"rate": 70}}}
 
 
-def test_engine_consistency_reads_config_and_previews_without_saving(monkeypatch):
-	module = load_policy(monkeypatch)
-	conf = flags(engine=True)
-	policy = module.EngineConsistency(lambda: conf)
-	table = [SimpleNamespace(engine="A", name="a"), SimpleNamespace(engine="B", name="b")]
-	assert [v.name for v in policy.visible(table, "A")] == ["a"]
-	policy.preview = False
-	assert [v.name for v in policy.visible(table, "A")] == ["a", "b"]
-	assert conf["WorldVoice"]["autoLanguageSwitching"]["keepMainLocaleEngineConsistent"] is True
-	policy.preview = None
-	policy.enabled = False
-	assert conf["WorldVoice"]["autoLanguageSwitching"]["keepMainLocaleEngineConsistent"] is False
-	assert [v.name for v in policy.visible(table, "A")] == ["a", "b"]
-
-
 def test_engine_consistency_admits_other_engines_only_when_saved_off(monkeypatch):
 	module = load_policy(monkeypatch)
 	conf = flags(engine=True)

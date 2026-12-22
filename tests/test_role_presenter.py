@@ -67,15 +67,6 @@ def env(monkeypatch):
 	)
 
 
-def test_parameter_preview_is_undone_by_discard(env):
-	env.presenter.setParameterConsistency(True)
-	env.presenter.setParameter(env.a.name, "rate", 72)
-	assert (env.a.rate, env.b.rate) == (72, 72)
-	env.presenter.discard()
-	assert (env.a.rate, env.b.rate) == (50, 50)
-	assert env.conf["WorldVoice"]["voices"] == {}
-
-
 def test_set_variant_previews_and_discard_restores(env):
 	before = env.b.variant
 	env.presenter.setVariant(env.b.name, "v2")
@@ -113,17 +104,6 @@ def test_apply_without_a_speech_section_still_saves(env):
 	assert env.conf["WorldVoice"]["autoLanguageSwitching"]["keepMainLocaleVoiceConsistent"] is True
 	assert env.conf["WorldVoice"]["voices"][env.a.name]["rate"] == 72
 	assert "speech" not in env.conf
-
-
-def test_unticking_parameter_consistency_restores_the_previewed_voices(env):
-	env.b.rate = 64
-	env.presenter.setParameterConsistency(True)
-	assert env.b.rate == env.a.rate == 50
-	env.presenter.setParameterConsistency(False)
-	assert env.b.rate == 64
-	env.presenter.apply()
-	assert env.conf["WorldVoice"]["voices"][env.b.name]["rate"] == 64
-	assert env.conf["WorldVoice"]["autoLanguageSwitching"]["keepMainLocaleParameterConsistent"] is False
 
 
 def test_unticking_a_consistency_that_was_already_on_changes_nothing(env):

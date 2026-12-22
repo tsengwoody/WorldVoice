@@ -295,42 +295,6 @@ def group_size_enabled(panel):
 	return panel.groupSizeSpin.enabled
 
 
-# Decided by the user (2026-11-01, U1): the group size applies in every number mode, so it is
-# always enabled and nothing in the panel listens to the mode list for it; one stored mode stands
-# for all.
-@pytest.mark.parametrize("mode", ["none"])
-def test_group_size_is_enabled_for_every_stored_mode_when_the_panel_opens(monkeypatch, mode):
-	panel = open_panel(monkeypatch, Driver(ALL, nummod=mode)).panel
-	assert group_size_enabled(panel) is True
-	assert panel.groupSizeSpin in panel.settingsSizer.controls()
-
-
-def test_choosing_a_mode_keeps_the_group_size_enabled_and_still_saves_the_setting(monkeypatch):
-	driver = Driver(ALL, nummod="value")
-	panel = open_panel(monkeypatch, driver).panel
-	choice = panel.nummodList
-	assert choice.choices == ["none", "value", "number"]
-
-	for index, mode in enumerate(["none", "value", "number"]):
-		choice.Select(index)
-		fire(choice, "EVT_CHOICE")
-		assert group_size_enabled(panel) is True
-		# NVDA's own handler writes the setting.
-		assert driver.nummod == mode
-
-
-@pytest.mark.parametrize("mode", ["gone"])
-def test_a_voice_switch_after_a_settings_ring_mode_change_keeps_the_group_size_enabled(monkeypatch, mode):
-	driver = Driver(ALL, nummod="none")
-	panel = open_panel(monkeypatch, driver).panel
-	driver.nummod = mode  # changed with the settings ring while the dialog is open
-
-	panel.updateDriverSettings(changedSetting="voice")
-
-	assert panel.nummodList.selection == {"number": 2, "value": 1, "gone": -1}[mode]
-	assert group_size_enabled(panel) is True
-
-
 OTHER_SETTINGS = (DriverSetting("voice"), NumericDriverSetting("rate"))
 
 

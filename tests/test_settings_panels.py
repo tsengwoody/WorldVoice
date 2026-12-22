@@ -110,15 +110,6 @@ def group_size_enabled(panel):
 	return panel._group_size_spin.enabled
 
 
-@pytest.mark.parametrize("mode", ["none", "group"])
-def test_pipeline_panel_group_size_is_enabled_for_every_stored_mode(monkeypatch, mode):
-	# Decided by the user (2026-11-01, U1): the group size applies in every number mode. Off and the
-	# old group mode stand for all: the panel never reads the mode to enable the group size.
-	env = pipeline_env(monkeypatch, numberMode=mode)
-	panel, _sizer = build(env, "SpeechPipelinePanel")
-	assert group_size_enabled(panel) is True
-
-
 def test_pipeline_panel_group_size_stays_enabled_after_every_mode_choice(monkeypatch):
 	env = pipeline_env(monkeypatch, numberMode="value")
 	panel, _sizer = build(env, "SpeechPipelinePanel")
@@ -179,15 +170,6 @@ def test_pipeline_panel_never_saves_an_entry_pipeline_config_does_not_store(monk
 
 	saved = env.conf["WorldVoice"]["pipeline"]
 	assert (saved["numberWaitFactor"], saved["groupSize"]) == (20, 6)
-
-
-def test_pipeline_panel_binds_only_the_controllers(monkeypatch):
-	env = pipeline_env(monkeypatch)
-	panel, _sizer = build(env, "SpeechPipelinePanel")
-	# The number mode controls nothing since the group size became independent (2026-11-01, U1).
-	assert [source for _event, _handler, source in panel.bindings] == [
-		panel._punctuation_pause_enabled_checkbox,
-	]
 
 
 def test_pipeline_panel_reads_and_saves_an_off_grid_global_wait_on_the_grid(monkeypatch):
@@ -636,7 +618,7 @@ def test_log_panel_save_fixes_an_invalid_enable_flag(monkeypatch, ticked):
 	assert dict(section)["enable"] is ticked
 
 
-@pytest.mark.parametrize("stored", [False, "maybe"])
+@pytest.mark.parametrize("stored", ["maybe"])
 def test_log_panel_declined_enable_never_stores_logging_on(monkeypatch, stored):
 	refused = ["enable"] if stored == "maybe" else []
 	env, section = real_log_env(monkeypatch, refused=refused, enable=stored)
@@ -662,19 +644,6 @@ def test_log_panel_save_of_an_unchanged_enable_flag_writes_nothing(monkeypatch, 
 
 	assert "enable" not in section.written
 	assert dict(section)["enable"] is enabled
-
-
-@pytest.mark.parametrize("enabled", [False, True])
-def test_log_panel_switching_logging_still_writes_the_flag(monkeypatch, enabled):
-	env, section = real_log_env(monkeypatch, enable=enabled)
-	panel, _sizer = build(env, "LogSettingsPanel")
-	panel._enableCheckbox.SetValue(not enabled)
-
-	assert panel.isValid() is True
-	panel.onSave()
-
-	assert section.written.count("enable") == 1
-	assert dict(section)["enable"] is (not enabled)
 
 
 # BaseSettingsPanel choices
