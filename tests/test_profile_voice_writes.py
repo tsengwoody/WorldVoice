@@ -5,12 +5,14 @@ Every test runs on NVDA's own AggregatedSection: the normal configuration below 
 
 import copy
 import importlib
+import sys
 from types import SimpleNamespace
 
 import pytest
 from hypothesis import HealthCheck, given, settings, strategies as st
 from nvda_profiles import ProfiledConf, nvda_load_settings
 from pipeline_harness import Base, auto_properties, load_synth
+from worldvoice_harness import load_presenter
 
 
 @pytest.fixture
@@ -27,7 +29,14 @@ def build(composition):
 		voice = c.engine("VE")
 		voice.extraCapabilities = frozenset({*capabilities, *(("waitfactor",) if wait_factor else ())})
 		manager = c.create()
-		return SimpleNamespace(conf=conf, base=base, manager=manager, roles=manager.roles, store=c.store)
+		return SimpleNamespace(
+			conf=conf,
+			base=base,
+			manager=manager,
+			roles=manager.roles,
+			store=c.store,
+			package=c.package,
+		)
 
 	return make
 
@@ -159,7 +168,21 @@ def start(build, monkeypatch):
 			setattr(synth, name, value)
 			env.conf["speech"]["WorldVoice"][name] = value
 
-		env.synth, env.switch, env.ring = synth, switch, ring
+		def role_panel():
+			"""Open the Speech Role panel (panels/role.py)."""
+
+			def set_main_voice(name):
+				change_voice(synth, name)
+				env.conf["speech"]["WorldVoice"]["voice"] = name
+
+			voice_settings = sys.modules[env.package + ".runtime.voiceSettings"]
+			return load_presenter(monkeypatch, voice_settings)(
+				env.manager,
+				speechSection=lambda: env.conf["speech"]["WorldVoice"],
+				setMainVoice=set_main_voice,
+			)
+
+		env.synth, env.switch, env.ring, env.role_panel = synth, switch, ring, role_panel
 		return env
 
 	return make
@@ -235,6 +258,67 @@ def test_cancel_restores_the_values_tried_in_the_voice_panel(start, consistent):
 	assert voices_section(word)["VE:b"] == ({"pitch": "61", "rate": 50} if consistent else {"pitch": "61"})
 
 
+@pytest.fixture
+def word_speaks_with_nvdas_rate(start):
+	"""In Word the main voice is VE:b. It speaks with NVDA's rate 60, though its own is 40."""
+
+	def make(consistent):
+		word = configuration(voice="VE:b")
+		base = configuration(
+			{"VE:b": {"rate": "40"}},
+			consistent=consistent,
+			voice="VE:a",
+			variant="default",
+			rate="60",
+		)
+		env = start(base, word=word)
+		env.switch("word")
+		env.word = word
+		env.conf.dirty.clear()
+		assert (env.synth.voice, env.synth.rate) == ("VE:b", 60)
+		return env
+
+	return make
+
+
+@pytest.mark.parametrize("consistent", [False, True])
+def test_cancel_with_nothing_tried_writes_nothing(word_speaks_with_nvdas_rate, consistent):
+	env = word_speaks_with_nvdas_rate(consistent)
+	env.synth.loadSettings()  # The Voice panel's Cancel.
+	assert (env.synth.rate, voices_section(env.word), env.conf.dirty) == (60, {}, set())
+
+
+def test_cancel_after_trying_another_voice_writes_no_voice_parameter(word_speaks_with_nvdas_rate):
+	env = word_speaks_with_nvdas_rate(False)
+	env.synth.voice = "VE:a"
+	env.synth.loadSettings()
+	assert (env.synth.voice, env.synth.rate, voices_section(env.word)) == ("VE:b", 60, {})
+
+
+@pytest.mark.parametrize("consistent", [False, True])
+def test_cancel_stores_only_the_parameter_that_was_tried(word_speaks_with_nvdas_rate, consistent):
+	env = word_speaks_with_nvdas_rate(consistent)
+	env.synth.pitch = 80
+	env.synth.loadSettings()
+	assert (env.synth.rate, env.synth.pitch) == (60, 50)
+	followers = {"VE:a": {"pitch": 50}} if consistent else {}
+	assert voices_section(env.word) == {"VE:b": {"pitch": 50}, **followers}
+
+
+@pytest.mark.parametrize("apply", [False, True])
+def test_cancel_leaves_an_open_speech_role_panel_its_pending_edits(word_speaks_with_nvdas_rate, apply):
+	# NVDA's settings and WorldVoice's are two dialogs, and neither is modal.
+	env = word_speaks_with_nvdas_rate(False)
+	panel = env.role_panel()
+	panel.setParameter("VE:a", "pitch", 80)
+	env.synth.loadSettings()
+	assert env.store.snapshot("VE:a").pitch == 80
+	panel.apply() if apply else panel.discard()
+	assert env.store.snapshot("VE:a").pitch == (80 if apply else 50)
+	assert voices_section(env.word) == ({"VE:a": {"pitch": 80}} if apply else {})
+	panel.close()
+
+
 def test_a_change_after_a_switch_stores_only_that_parameter(start):
 	word = configuration(voice="VE:b", rate="70")
 	env = start(configuration({"VE:b": {"volume": "90"}}, voice="VE:a"), word=word)
@@ -289,7 +373,7 @@ switches = st.lists(st.sampled_from(((), ("word",), ("excel",), ("word", "excel"
 
 @settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(base=stored_configurations, word=stored_configurations, excel=stored_configurations, sequence=switches)
-def test_switching_writes_no_voice_parameter(start, base, word, excel, sequence):
+def test_switching_and_cancelling_write_no_voice_parameter(start, base, word, excel, sequence):
 	base, word, excel = copy.deepcopy((base, word, excel))
 	base["speech"]["WorldVoice"].setdefault("voice", "VE:a")
 	stored = copy.deepcopy([voices_section(profile) for profile in (base, word, excel)])
@@ -297,6 +381,7 @@ def test_switching_writes_no_voice_parameter(start, base, word, excel, sequence)
 	try:
 		for names in sequence:
 			env.switch(*names)
+			env.synth.loadSettings()  # The Voice panel, opened and cancelled.
 			assert [voices_section(profile) for profile in (base, word, excel)] == stored
 			# The model: later profiles override earlier ones, key by key.
 			own = {"VE:a": {}, "VE:b": {}}

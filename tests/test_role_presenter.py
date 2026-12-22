@@ -5,8 +5,6 @@ import threading
 import types
 
 import pytest
-from addon_loader import ADDON, load_source
-from nvda_stubs import StubModules
 from voice_binding_harness import bind_core
 from waiting import HOLD_TIMEOUT, WAIT_TIMEOUT, stays_unset
 from worldvoice_harness import (
@@ -14,19 +12,9 @@ from worldvoice_harness import (
 	create_f4_voices,
 	init_policies,
 	load_f4_voice_manager,
+	load_presenter,
 	settings_baseline,
 )
-
-PRESENTER = ADDON / "globalPlugins/WorldVoice/rolePresenter.py"
-
-
-def load_presenter(monkeypatch, voice_settings):
-	"""Load the presenter against the runtime voiceSettings module the manager under test uses."""
-	stub = StubModules(monkeypatch)
-	for package in ("synthDrivers", "synthDrivers.WorldVoice", "synthDrivers.WorldVoice.runtime"):
-		stub.module(package, __path__=[])
-	monkeypatch.setitem(sys.modules, "synthDrivers.WorldVoice.runtime.voiceSettings", voice_settings)
-	return load_source(monkeypatch, "role_presenter_under_test", PRESENTER).RolePanelPresenter
 
 
 @pytest.fixture

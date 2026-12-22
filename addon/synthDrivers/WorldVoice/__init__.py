@@ -330,18 +330,24 @@ class SynthDriver(BaseSynthDriver):
 		NVDA calls this at start, when no voice is set yet, and on a profile switch, with onlyChanged:
 		storing a value then would copy it into the profile. The Voice panel's Cancel is the third
 		caller. The values tried there are stored already, so restoring the old ones stores them too.
+		Cancel does not read the voices again: the main voice speaks with NVDA's values, and going
+		back to its own first would make every difference look like a value the user tried. Nor does
+		it adopt values, which would take edits pending in an open Speech Role panel for stored ones.
 		"""
 		manager = self._voiceManager
-		# First, so NVDA compares with this configuration's values, not the previous one's.
-		manager.reload()
-		self._storesVoiceParameters = not onlyChanged and self._voice is not None
+		cancelling = not onlyChanged and self._voice is not None
+		if not cancelling:
+			# First, so NVDA compares with this configuration's values, not the previous one's.
+			manager.reload()
+		self._storesVoiceParameters = cancelling
 		try:
 			super().loadSettings(onlyChanged)
 		finally:
 			self._storesVoiceParameters = True
 			# Pipeline settings are not NVDA driver config; re-read them for this profile.
 			self._applyPipelineSettings(pipeline_settings.get())
-			manager.adopt_loaded_parameters()
+			if not cancelling:
+				manager.adopt_loaded_parameters()
 
 	def _applyPipelineSettings(self, settings):
 		manager = self._voiceManager

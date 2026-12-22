@@ -7,8 +7,8 @@ and the tests built on each expect exactly that setup.
 import sys
 import types
 
-from addon_loader import WORLDVOICE, alias_package, load_definitions, load_source
-from nvda_stubs import worldvoice_conf
+from addon_loader import ADDON, WORLDVOICE, alias_package, load_definitions, load_source
+from nvda_stubs import StubModules, worldvoice_conf
 from voice_binding_harness import install_binding
 
 
@@ -97,6 +97,16 @@ def init_policies(manager):
 	"""Give a bare manager the policies the composition root would inject."""
 	config = sys.modules["config"]
 	manager._init_policies(lambda: config.conf, lambda: "en")
+
+
+def load_presenter(monkeypatch, voice_settings):
+	"""Load the presenter against the runtime voiceSettings module the manager under test uses."""
+	stub = StubModules(monkeypatch)
+	for package in ("synthDrivers", "synthDrivers.WorldVoice", "synthDrivers.WorldVoice.runtime"):
+		stub.module(package, __path__=[])
+	monkeypatch.setitem(sys.modules, "synthDrivers.WorldVoice.runtime.voiceSettings", voice_settings)
+	path = ADDON / "globalPlugins/WorldVoice/rolePresenter.py"
+	return load_source(monkeypatch, "role_presenter_under_test", path).RolePanelPresenter
 
 
 def load_f4_voice_manager(monkeypatch):
