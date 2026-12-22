@@ -327,7 +327,7 @@ ITEM_EDGE_SETTINGS = {
 	# The punctuation settings act only on an item with a mark at its end, so only on "mark-before".
 	"groups-punctuation": (3, 0, True, False, 10),
 	"number-pause-punctuation": (0, 10, True, False, 10),
-	# Removal drops the last mark of the item before a number language's wrapper too (fix review N2).
+	# Removal drops the last mark of the item before a number language's wrapper too.
 	"punctuation-remove": (0, 0, True, True, 10),
 	"punctuation-remove-item0": (0, 0, True, True, 0),
 }

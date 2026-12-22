@@ -246,8 +246,8 @@ def test_stages_space_among_punctuation_characters(env, remove):
 
 @pytest.mark.parametrize(("mode", "wait"), [(m, w) for m in ("value", "number") for w in (0, 10)])
 def test_stages_script_digits(env, mode, wait):
-	# F6: Thai digits are Thai. Only number mode with a number pause replace the space
-	# between two numbers with their own break first (number edge pause spec O3).
+	# Thai digits are Thai. Only number mode with a number pause first replaces the space between two
+	# numbers with its own break (2026-10-24-feat-number-edge-pause-design.md).
 	result = every_stage(env, ["๑ ๒"], space=10, mode=mode, wait=wait)
 	expected = ("NumberBreakCommand", 10) if mode != "value" and wait > 0 else B10
 	assert result == ["๑", expected, "๒"]

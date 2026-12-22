@@ -289,7 +289,7 @@ ROWS = [
 	# number pause between them, as ["1", "2"] does.
 	pytest.param(["第1", "2章"], {}, ["第", E, "1", E, "2", E, "章"], "same", id="m1-items"),
 	*ITEM_ROWS,
-	# O4: a sign after a word stays with the word.
+	# A sign after a word stays with the word (2026-10-24-feat-number-edge-pause-design.md).
 	pytest.param(["中+2"], {}, ["中+", E, "2"], "same", id="o4-plus"),
 ]
 # The worked examples of the independent group size (feat/number-group-independent spec §5, decided
