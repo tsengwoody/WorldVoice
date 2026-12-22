@@ -77,8 +77,6 @@ class CompletionPolicy:
 		def unsupported(reason):
 			return DrainSupport(False, moduleName, reason)
 
-		if getattr(voiceClass, "drainProfile", None) is None:
-			return unsupported("The Voice declares no drain profile")
 		driver = getattr(voiceClass, "synthDriverClass", None)
 		if not isinstance(driver, type) or not isinstance(core, driver):
 			return unsupported("The opened core is not the Voice's custom outer SynthDriver")
