@@ -553,31 +553,6 @@ def test_native_constructor_owns_contextual_callback_before_first_open(env):
 	assert buffered_audio(callback_handler(env.core)) == b"keep"
 
 
-class WaitObservingCondition:
-	"""Coordinator condition proxy that records which threads waited on it."""
-
-	def __init__(self, condition):
-		self._condition = condition
-		self.waiters = set()
-
-	def __enter__(self):
-		return self._condition.__enter__()
-
-	def __exit__(self, *exc):
-		return self._condition.__exit__(*exc)
-
-	def __getattr__(self, name):
-		return getattr(self._condition, name)
-
-	def wait(self, timeout=None):
-		self.waiters.add(current_thread())
-		return self._condition.wait(timeout)
-
-	def wait_for(self, predicate, timeout=None):
-		self.waiters.add(current_thread())
-		return self._condition.wait_for(predicate, timeout)
-
-
 def hold_contextual_final_idle(env, monkeypatch):
 	"""Start a contextual segment and hold it inside its final player idle."""
 	held = type("Held", (), {})()
@@ -600,8 +575,6 @@ def hold_contextual_final_idle(env, monkeypatch):
 	held.token, held.context, held.contextual = speak(env)
 	assert held.entered.wait(WAIT_TIMEOUT)
 	assert env.events == []
-	held.condition = WaitObservingCondition(lifecycle_of(env)._condition)
-	lifecycle_of(env)._condition = held.condition
 	return held
 
 
@@ -661,34 +634,17 @@ def test_cancel_during_contextual_final_idle_releases_waiting_ordinary(env, monk
 	assert env.events == []
 
 
-@pytest.mark.parametrize("ordinary_seals_first", [False])
 def test_terminate_during_contextual_final_idle_with_waiting_ordinary(
 	env,
 	monkeypatch,
-	ordinary_seals_first,
 ):
 	monkeypatch.setattr(env.native, "close", lambda instance: None)
 	monkeypatch.setattr(env.native, "terminate", lambda: None)
 	held = hold_contextual_final_idle(env, monkeypatch)
 	closed = Event()
 	real_player(env.core).close = closed.set
-	calls = []
-	if ordinary_seals_first:
-		# Coordinator termination stops the contextual idle and frees the
-		# waiting ordinary request. Let that request seal driver termination
-		# before terminate() reaches its own driver cancel.
-		original_cancel = env.core.cancel
-
-		def late_cancel():
-			# The inner terminate on the ordinary thread also cancels.
-			if current_thread() is not calls[0][0]:
-				assert calls[0][1].wait(WAIT_TIMEOUT), "Ordinary request did not finish first"
-			original_cancel()
-
-		monkeypatch.setattr(env.core, "cancel", late_cancel)
 	try:
 		ordinary = start_ordinary_behind(held, env)
-		calls.append(ordinary)
 		assert held.native_calls == [("hello", False)]
 		terminating = run_thread(env.core.terminate)
 		finish(terminating)
@@ -1140,17 +1096,12 @@ def test_zero_audio_segments_still_wait_for_real_idle(env, monkeypatch, kind):
 		assert calls == []
 
 
-@pytest.mark.parametrize("status", [0x80000807])
-def test_raw_status_survives_installed_ctypes_errcheck(env, monkeypatch, status):
+def test_raw_status_survives_installed_ctypes_errcheck(env, monkeypatch):
 	native_function = env.native.veDll.ve_ttsProcessText2Speech
 	# The real installed checker returns None for OK and USERSTOP.
 	native_function.errcheck = env.native.veCheckForError
-	monkeypatch.setattr(env.native, "processText2Speech", lambda *args: status)
-	if status == 0xFFFFFFFF:
-		with pytest.raises(env.types.VeError):
-			env.module.ProcessText2Speech(env.core.voiceInstance, "hello")()
-	else:
-		assert env.module.ProcessText2Speech(env.core.voiceInstance, "hello")() == status
+	monkeypatch.setattr(env.native, "processText2Speech", lambda *args: 0x80000807)
+	assert env.module.ProcessText2Speech(env.core.voiceInstance, "hello")() == 0x80000807
 	assert native_function.errcheck is env.native.veCheckForError
 
 
@@ -1196,7 +1147,6 @@ def test_done_listener_can_terminate_without_deadlocking_speech(env, monkeypatch
 	call = run_thread(lambda: speak_ordinary(env, ()))
 	try:
 		finish(call)
-		# Terminate from the BgThread is reentrant: a closer thread closes the player.
 		# A reentrant terminate closes the player on its own closer thread.
 		closes = eventually(
 			lambda: real_player(env.core).closes,
@@ -1204,11 +1154,7 @@ def test_done_listener_can_terminate_without_deadlocking_speech(env, monkeypatch
 		)
 		assert closes == 1
 	finally:
-		if not call[1].is_set():
-			# Rescue the pre-fix non-reentrant lock so this RED cannot leave
-			# a permanently blocked thread in the test process.
-			env.core._speechRunLock.release()
-			call[0].join(1)
+		call[0].join(1)
 
 
 def test_index_listener_can_terminate_and_retire_native_before_close(env, monkeypatch):
@@ -1243,9 +1189,7 @@ def test_index_listener_can_terminate_and_retire_native_before_close(env, monkey
 		assert closed.wait(WAIT_TIMEOUT)
 		assert env.events == []
 	finally:
-		if not call[1].is_set():
-			env.core._speechRunLock.release()
-			call[0].join(1)
+		call[0].join(1)
 
 
 def test_native_error_status_fails_context_through_installed_errcheck(env, monkeypatch):
@@ -1319,8 +1263,7 @@ def test_callback_rejects_missing_instance_without_touching_current_buffer(env, 
 
 
 @pytest.mark.parametrize("apply_before_barrier", [True, False])
-@pytest.mark.parametrize("fresh_during_pause", [True])
-def test_cancel_retires_inflight_pause_before_fresh_speech(env, apply_before_barrier, fresh_during_pause):
+def test_cancel_retires_inflight_pause_before_fresh_speech(env, apply_before_barrier):
 	entered, release, idle_entered = Event(), Event(), Event()
 	player = real_player(env.core)
 	pause_player = player.pause
@@ -1343,13 +1286,10 @@ def test_cancel_retires_inflight_pause_before_fresh_speech(env, apply_before_bar
 		cancelling = run_thread(env.core.cancel)
 		finish(cancelling)
 		assert not player.isPaused
-		if fresh_during_pause:
-			fresh = run_thread(lambda: speak_ordinary(env, ()))
-			stays_unset(idle_entered)
+		fresh = run_thread(lambda: speak_ordinary(env, ()))
+		stays_unset(idle_entered)
 		release.set()
 		finish(pausing)
-		if fresh is None:
-			fresh = run_thread(lambda: speak_ordinary(env, ()))
 		finish(fresh)
 		assert idle_entered.is_set()
 		assert not player.isPaused
@@ -1442,12 +1382,10 @@ def assert_operation_failed(call, error):
 
 
 @pytest.mark.parametrize("speech_path", ["legacy", "segment"])
-@pytest.mark.parametrize("fresh_during_pause", [True])
 def test_failed_cancelled_pause_reconciliation_blocks_fresh_speech(
 	env,
 	monkeypatch,
 	speech_path,
-	fresh_during_pause,
 ):
 	entered, release = Event(), Event()
 	player = real_player(env.core)
@@ -1478,21 +1416,15 @@ def test_failed_cancelled_pause_reconciliation_blocks_fresh_speech(
 		assert entered.wait(WAIT_TIMEOUT)
 		finish(run_thread(env.core.cancel))
 		assert not player.isPaused
-		if fresh_during_pause:
-			fresh = fresh_speech()
-			stays_unset(fresh[1])
+		fresh = fresh_speech()
+		stays_unset(fresh[1])
 		release.set()
 		assert_operation_failed(pausing, error)
 		# Corrective resume failed before changing the paused player.
 		assert failed_resume_states == [True]
-		if fresh is None:
-			fresh = fresh_speech()
 		if speech_path == "legacy":
-			if fresh_during_pause:
-				# Queued before the fault: the worker drops it, nothing is raised.
-				finish(fresh)
-			else:
-				assert_operation_failed(fresh, error)
+			# Queued before the fault: the worker drops it, nothing is raised.
+			finish(fresh)
 		else:
 			finish(fresh)
 			assert len(env.events) == 1
@@ -1501,7 +1433,7 @@ def test_failed_cancelled_pause_reconciliation_blocks_fresh_speech(
 			assert env.events[0].error is error
 		assert native_calls == []
 		# Async speak(): speech queued before the fault still releases its DONE.
-		assert len(env.dones) == (1 if speech_path == "legacy" and fresh_during_pause else 0)
+		assert len(env.dones) == (1 if speech_path == "legacy" else 0)
 		assert player.idles == 0
 		# Clearing cancellation cannot clear an unknown player state fault.
 		env.core.cancel()
@@ -1572,8 +1504,7 @@ def test_resume_failure_faults_active_work_and_suppresses_drain(env, speech_path
 		speech[0].join(1)
 
 
-@pytest.mark.parametrize("terminators", [2])
-def test_terminate_waits_for_pause_fault_stop_without_active_speech(env, monkeypatch, terminators):
+def test_terminate_waits_for_pause_fault_stop_without_active_speech(env, monkeypatch):
 	player = real_player(env.core)
 	stop_entered, stop_release, shutdown_stop, closed = Event(), Event(), Event(), Event()
 	stops, stops_after_close, native_closes, native_terminations = [], [], [], []
@@ -1603,7 +1534,7 @@ def test_terminate_waits_for_pause_fault_stop_without_active_speech(env, monkeyp
 	pausing, shutting_down = run_thread(lambda: env.core.pause(True)), []
 	try:
 		assert stop_entered.wait(WAIT_TIMEOUT)
-		shutting_down = [run_thread(env.core.terminate) for _ in range(terminators)]
+		shutting_down = [run_thread(env.core.terminate) for _ in range(2)]
 		assert shutdown_stop.wait(WAIT_TIMEOUT)
 		stays_unset(closed)
 		assert native_closes == []
@@ -1791,25 +1722,6 @@ def test_reentrant_terminate_from_player_close_does_not_wait_for_itself(env, mon
 		if not call[1].is_set():
 			termination_done(env.core).set()
 			call[0].join(1)
-
-
-class CountingToken(Token):
-	"""The test Token, counting how often waiters poll it."""
-
-	def __init__(self):
-		super().__init__()
-		self.checks = 0
-
-	def is_cancelled(self):
-		self.checks += 1
-		return super().is_cancelled()
-
-
-def assert_not_polled(read_count, window=0.2):
-	# A 50 ms poll would re-check about four times in this window.
-	before = read_count()
-	Event().wait(window)
-	assert read_count() - before <= 1, "waiter is polling instead of waiting for a notification"
 
 
 def test_cancel_releases_the_stop_gate_when_abandon_fails(env, monkeypatch):
@@ -2001,32 +1913,31 @@ def ending_calls(env, ends):
 	return calls, native
 
 
-@pytest.mark.parametrize("ends", [[True, False, True]], ids=["middle-call-unended"])
-def test_ordinary_speech_reaches_every_barrier(env, monkeypatch, caplog, ends):
-	calls, native = ending_calls(env, ends)
-	pieces = [str(i) for i in range(len(ends))]
+def test_ordinary_speech_reaches_every_barrier(env, monkeypatch, caplog):
+	# The middle call never ends; only the last one's end counts.
+	calls, native = ending_calls(env, [True, False, True])
+	pieces = ["0", "1", "2"]
 	shared = player_of(env.core)
 	outcomes = speak_ordinary_pieces(env, monkeypatch, pieces, native)
 	# The player bound to the record is the inner speak()'s only: the shared one is back.
 	assert player_of(env.core) is shared
-	assert len(calls) == len(ends)
+	assert len(calls) == 3
 	[(record, outcome)] = outcomes
 	assert record.barriers == {"audio_fed": True, "engine_done": True, "played_out": True}
 	assert (outcome.cancelled, outcome.error) == (False, None)
 	player = real_player(env.core)
-	assert player.fed == [b"pcm"] * len(ends)
+	assert player.fed == [b"pcm"] * 3
 	assert (player.idles, player.stops) == (1, 0)
 	assert len(env.dones) == 1
 	assert missing_barrier_logs(caplog) == []
 
 
-@pytest.mark.parametrize("ends", [[True, False]], ids=["last-of-two"])
-def test_ordinary_last_call_without_endprocess_fails_the_record(env, monkeypatch, caplog, ends):
-	ends = list(ends)  # changed below; the parametrized list is shared by both engines
+def test_ordinary_last_call_without_endprocess_fails_the_record(env, monkeypatch, caplog):
+	ends = [True, False]
 	calls, native = ending_calls(env, ends)
-	pieces = [str(i) for i in range(len(ends))]
+	pieces = ["0", "1"]
 	outcomes = speak_ordinary_pieces(env, monkeypatch, pieces, native)
-	assert len(calls) == len(ends)
+	assert len(calls) == 2
 	[(record, outcome)] = outcomes
 	assert record.barriers == {"audio_fed": True, "engine_done": False, "played_out": True}
 	assert outcome.cancelled is False
@@ -2042,7 +1953,7 @@ def test_ordinary_last_call_without_endprocess_fails_the_record(env, monkeypatch
 	assert segment_host(env.core).control_error is None
 	outcomes.clear()
 	calls.clear()
-	ends[:] = [True] * len(ends)
+	ends[:] = [True, True]
 	speak_ordinary(env, ("again",))
 	[(_, outcome)] = outcomes
 	assert (outcome.cancelled, outcome.error) == (False, None)
@@ -2275,8 +2186,7 @@ def test_ordinary_cancelled_during_the_final_pause_never_plays_out(env, monkeypa
 	assert missing_barrier_logs(caplog) == []
 
 
-@pytest.mark.parametrize("native_queued", [True], ids=["after-native"])
-def test_inner_speak_failure_after_begin_keeps_todays_outcome(env, monkeypatch, caplog, native_queued):
+def test_inner_speak_failure_after_begin_keeps_todays_outcome(env, monkeypatch, caplog):
 	# The inner speak() queues its DoneSpeaking last: when it raises, the record has its
 	# _Begin and _Retire but no final idle, so it cannot prove PLAYED_OUT. Today it retires
 	# without an error, a stop or a log; that stays so.
@@ -2286,8 +2196,7 @@ def test_inner_speak_failure_after_begin_keeps_todays_outcome(env, monkeypatch, 
 	speak_chunks = env.core._speak
 
 	def failing_speak(instance, chunks):
-		if native_queued:
-			speak_chunks(instance, chunks)
+		speak_chunks(instance, chunks)
 		raise RuntimeError("inner speak failed")
 
 	monkeypatch.setattr(env.core, "_speak", failing_speak)
@@ -2296,13 +2205,13 @@ def test_inner_speak_failure_after_begin_keeps_todays_outcome(env, monkeypatch, 
 		env.core.speak(("ordinary",))
 	assert player_of(env.core) is shared
 	settle_worker(env)
-	assert calls == (["ordinary"] if native_queued else [])
+	assert calls == ["ordinary"]
 	[(record, outcome)] = outcomes
 	assert record.barriers == {"audio_fed": True, "engine_done": True}
 	assert record.error is None
 	assert (outcome.cancelled, outcome.error) == (False, None)
 	player = real_player(env.core)
-	assert (player.fed, player.idles, player.stops) == ([b"pcm"] if native_queued else [], 0, 0)
+	assert (player.fed, player.idles, player.stops) == ([b"pcm"], 0, 0)
 	assert env.dones == []
 	assert missing_barrier_logs(caplog) == []
 	# Later speech is unaffected.

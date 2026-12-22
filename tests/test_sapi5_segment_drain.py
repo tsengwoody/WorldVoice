@@ -600,15 +600,14 @@ def test_pcm_arriving_after_final_idle_cannot_feed_the_completed_segment(env):
 	assert wait_event(events).kind is env.rt.models.EventKind.SEGMENT_DRAINED
 
 
-@pytest.mark.parametrize("operation", ["writeShort"])
-def test_com_sonic_failure_before_feed_fails_and_wakes_exact_work(env, monkeypatch, operation):
+def test_com_sonic_failure_before_feed_fails_and_wakes_exact_work(env, monkeypatch):
 	_, context, events = speak(env)
 	env.native.wait_calls(1)
 
 	def fail(*args):
 		raise OSError("COM Sonic operation failed")
 
-	monkeypatch.setattr(env.driver.sonicStream, operation, fail)
+	monkeypatch.setattr(env.driver.sonicStream, "writeShort", fail)
 	with pytest.raises(OSError, match="COM Sonic operation failed"):
 		env.native.audio.ISequentialStream_RemoteWrite(None, None, 8, None)
 	event = wait_event(events)

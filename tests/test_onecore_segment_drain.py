@@ -347,14 +347,13 @@ def test_suppressed_conversion_failure_retires_accepted_membership(env, monkeypa
 		release_failure.set()
 
 
-@pytest.mark.parametrize("failure", [True])
-def test_late_cancelled_callback_is_consumed_before_next_submission(env, failure):
+def test_late_cancelled_callback_is_consumed_before_next_submission(env):
 	_, _, old_events = speak(env)
 	env.native.wait_calls(1)
 	env.driver.cancel()
 	_, new, new_events = speak(env, segment=18)
 	assert len(env.native.calls) == 1
-	env.native.respond(failure=failure)
+	env.native.respond(failure=True)
 	env.native.wait_calls(2)
 	assert old_events == [] and new_events == []
 	env.native.respond()
@@ -396,21 +395,17 @@ def test_observable_player_errors_fail_without_drain(env):
 	assert [event.kind for event in events] == [env.rt.models.EventKind.SEGMENT_FAILED]
 
 
-@pytest.mark.parametrize("fault", ["idle"])
-def test_a_player_failure_fails_only_its_segment(env, fault):
+def test_a_player_failure_fails_only_its_segment(env):
 	_, original, failed = speak(env)
 	env.native.wait_calls(1)
-	env.player.error = fault
+	env.player.error = "idle"
 	env.player.sync_release.set()
-	if fault == "sync":
-		env.native.respond()
-	else:
-		env.native.respond(markers="")
+	env.native.respond(markers="")
 	wait_events(failed)
 	assert [(event.kind, event.source_id) for event in failed] == [
 		(env.rt.models.EventKind.SEGMENT_FAILED, original.source_id),
 	]
-	assert str(failed[0].error) == f"{fault} failed"
+	assert str(failed[0].error) == "idle failed"
 	# The drain (and the lifecycle after it) stopped the player before reporting; a successor
 	# may use it. The drain's own stop is defensive: the lifecycle's stops alone pass this test.
 	assert env.player.stops >= 1
@@ -758,7 +753,7 @@ def test_late_pause_retires_before_cancel_handoff_or_native_close(env, mode, ter
 	if not terminate:
 		if mode == "legacy":
 			env.native.respond(failure=True)
-		env.native.wait_calls(3 if mode == "legacy_after_segment" else 2)
+		env.native.wait_calls(2)
 		assert not env.player.pause_switch, "A retired pause affected successor playback"
 		env.native.respond(markers="")
 		wait_events(successor_events)
@@ -893,13 +888,11 @@ def test_cancelled_legacy_sync_does_not_emit_done(env):
 	assert env.dones == []
 
 
-@pytest.mark.parametrize("correlated", [True])
-def test_terminated_driver_is_collected_while_late_native_callback_stays_callable(env, correlated):
-	if correlated:
-		speak(env)
-		env.native.wait_calls(1)
-		env.player.sync_release.set()
-		env.native.respond()
+def test_terminated_driver_is_collected_while_late_native_callback_stays_callable(env):
+	speak(env)
+	env.native.wait_calls(1)
+	env.player.sync_release.set()
+	env.native.respond()
 	callback = env.native.callback
 	driver_ref = weakref.ref(env.driver)
 	touched = []

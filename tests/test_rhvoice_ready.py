@@ -14,7 +14,6 @@ from rhvoice_drain_harness import finish, load_rhvoice
 # Where the inner module sits under NVDA's config directory once installed: its
 # __get_resource_paths takes that directory as the folder eight levels above the module file.
 INNER_UNDER_CONFIG = "addons/WorldVoice/synthDrivers/WorldVoice/driver/RHVoice/driver/__init__.py"
-DATA_FOLDERS = ("data", "langdata", "lang2data")
 
 
 class _Addon:
@@ -92,9 +91,8 @@ def test_ignores_a_running_add_on_with_another_name(env, name):
 	assert env.logged == _unavailable(env)
 
 
-@pytest.mark.parametrize("subfolder", ["data"])
-def test_ready_with_a_workspace_voice_with_data(env, subfolder):
-	_workspace_voice(env, "RHVoice-language-Russian", subfolder)
+def test_ready_with_a_workspace_voice_with_data(env):
+	_workspace_voice(env, "RHVoice-language-Russian", "data")
 	assert env.outer.Voice.ready() is True
 	assert env.logged == []
 

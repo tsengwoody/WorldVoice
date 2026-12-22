@@ -237,8 +237,7 @@ def test_terminal_sink_can_terminate_after_native_retirement(env):
 	assert env.native.terminated
 
 
-@pytest.mark.parametrize("terminate", [True])
-def test_cancel_or_terminate_before_deferred_delivery_keeps_event_silent(env, monkeypatch, terminate):
+def test_terminate_before_deferred_delivery_keeps_event_silent(env, monkeypatch):
 	entered, release, delivered = Event(), Event(), Event()
 	original = env.driver._segmentHost._deliver
 	# terminate() gives up on the held delivery after its join bound; keep that bound short here.
@@ -257,7 +256,7 @@ def test_cancel_or_terminate_before_deferred_delivery_keeps_event_silent(env, mo
 	call.return_release.set()
 	assert entered.wait(WAIT_TIMEOUT)
 	try:
-		env.driver.terminate() if terminate else env.driver.cancel()
+		env.driver.terminate()
 	finally:
 		release.set()
 	assert delivered.wait(WAIT_TIMEOUT)

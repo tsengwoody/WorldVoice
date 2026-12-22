@@ -131,11 +131,10 @@ def test_a_degraded_index_only_segment_still_drains_and_reports_its_indexes(monk
 		c.close()
 
 
-@pytest.mark.parametrize("engine", ["OneCore"])
-def test_cached_voice_still_has_two_segment_drains(composition, engine):
+def test_cached_voice_still_has_two_segment_drains(composition):
 	c = composition
-	request = c.submit(("first", c.rt.models.Pause(0.001), "second"), engine)
-	control = c.controls[engine]
+	request = c.submit(("first", c.rt.models.Pause(0.001), "second"), "OneCore")
+	control = c.controls["OneCore"]
 	first = control.tail()
 	assert len(control.calls) == 1
 	first.release.set()
@@ -276,13 +275,12 @@ def test_old_sink_is_revoked_across_unbind_rebind(composition):
 	assert old.state is c.scheduler.RequestState.CANCELLED
 
 
-@pytest.mark.parametrize("engine", ["OneCore"])
-def test_setting_revision_reapplies_without_reusing_segment_context(composition, engine):
+def test_setting_revision_reapplies_without_reusing_segment_context(composition):
 	c = composition
-	request = c.submit(("first", c.rt.models.Pause(0.001), "second"), engine)
-	control = c.controls[engine]
+	request = c.submit(("first", c.rt.models.Pause(0.001), "second"), "OneCore")
+	control = c.controls["OneCore"]
 	barrier = control.tail()
-	c.store.state(c.key(engine)).update(rate=72, pitch=61, volume=83)
+	c.store.state(c.key("OneCore")).update(rate=72, pitch=61, volume=83)
 	barrier.release.set()
 	control.wait_call(2)
 	barrier = control.tail(2)

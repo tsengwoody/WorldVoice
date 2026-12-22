@@ -363,11 +363,6 @@ def sonic_state(handler):
 	)
 
 
-def cached_instances(core):
-	"""The voice instances the inner driver keeps open."""
-	return dict(core._instanceCache)
-
-
 def has_segment_host(core):
 	"""Whether the wrapper speaks through a SegmentHost (VE does, the legacy path does not)."""
 	return hasattr(core, "_segmentHost")
@@ -403,9 +398,3 @@ def stop_gate_clear(core):
 def native_call(core):
 	"""The native call the wrapper has in flight, or None."""
 	return getattr(core, "_nativeCall", None)
-
-
-def queued_done_speaking(core):
-	"""The inner driver's DoneSpeaking tasks still queued for the inner BgThread, in order."""
-	done = sys.modules[f"{type(core).__module__}.driver"].DoneSpeaking
-	return [task for task in tuple(core._bgQueue.queue) if isinstance(task, done)]

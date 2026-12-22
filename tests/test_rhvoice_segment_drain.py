@@ -823,10 +823,6 @@ def test_terminate_does_not_wait_for_a_segment_conversion(env, monkeypatch):
 	assert tracked_segments(env.driver) == {}
 
 
-def failing_conversion(converter, commands):
-	raise ValueError("conversion failed")
-
-
 def test_speech_the_inner_queue_refuses_leaks_nothing(env, monkeypatch):
 	def refuse(task):
 		raise OSError("queue refused")

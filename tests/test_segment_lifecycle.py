@@ -586,7 +586,6 @@ def test_terminate_invalidates_queued_and_active_before_worker_shutdown(env, mon
 	release_first = Event()
 	active_at_boundary = Event()
 	release_active = Event()
-	cancel_entered = Event()
 	allow_cancel = Event()
 
 	def first_sink(event):
@@ -610,12 +609,11 @@ def test_terminate_invalidates_queued_and_active_before_worker_shutdown(env, mon
 	original_cancel = lifecycle.cancel
 
 	def paused_cancel(operation):
-		cancel_entered.set()
 		assert allow_cancel.wait(HOLD_TIMEOUT)
 		original_cancel(operation)
 
-	# Pause the old terminate() between publishing shutdown and cancel().
-	# The corrected implementation invalidates under the condition first.
+	# terminate() must invalidate the work under the condition that publishes the shutdown: a
+	# cancel() held here must not leave the queued work valid.
 	monkeypatch.setattr(lifecycle, "cancel", paused_cancel)
 	termination = None
 	active_call = None
@@ -627,12 +625,9 @@ def test_terminate_invalidates_queued_and_active_before_worker_shutdown(env, mon
 		assert active_at_boundary.wait(WAIT_TIMEOUT)
 		termination = Call(lifecycle.terminate)
 		eventually(lambda: lifecycle_terminated(lifecycle))
-		old_gap = queued.work.is_valid()
-		if old_gap:
-			assert cancel_entered.wait(WAIT_TIMEOUT)
-		else:
-			allow_cancel.set()
-			assert termination.done.wait(WAIT_TIMEOUT)
+		assert not queued.work.is_valid(), "terminate() published shutdown before invalidating the queue"
+		allow_cancel.set()
+		assert termination.done.wait(WAIT_TIMEOUT)
 		release_first.set()
 		delivery_thread(lifecycle).join(WAIT_TIMEOUT)
 		assert not delivery_thread(lifecycle).is_alive()
@@ -893,19 +888,13 @@ def test_queued_run_does_not_poll_its_token(env):
 	owner_call.finish()
 
 
-@pytest.mark.parametrize("cancel", ["work"])
-def test_queued_run_wakes_when_cancelled(env, cancel):
+def test_queued_run_wakes_when_cancelled(env):
 	lifecycle, hooks, _events, accept = env
 	_, owner_call = _hold_resource(env)
 	queued, _ = accept(2)
 	waiting = Call(lambda: lifecycle.run(queued, ("queued",)))
 	waiting.blocked()
-	if cancel == "token":
-		queued.work.token.cancel()
-	elif cancel == "work":
-		queued.work.cancel()
-	else:
-		queued.work.fail(RuntimeError("failed while queued"))
+	queued.work.cancel()
 	assert waiting.done.wait(WAIT_TIMEOUT), "queued run was not woken by cancellation"
 	waiting.finish()
 	assert len(hooks.submitted) == 1
