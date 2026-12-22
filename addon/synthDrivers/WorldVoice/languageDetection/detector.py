@@ -148,7 +148,7 @@ class LanguageDetector:
 class _SequenceDetection:
 	"""One add_detected_language_commands call: the values read once for it, and the language state.
 
-	cur_lang is the language of the last language command (the base), tmp_lang the language of the run
+	base_language is the language of the last language command (the base), current_language the language of the run
 	in progress; both carry from one utterance to the next (spec fix/leading-punctuation-language D11).
 	Leading punctuation follows the text after it: the characters at an item's start that decide
 	nothing take the language of the first character that decides.
@@ -159,8 +159,8 @@ class _SequenceDetection:
 		self.settings = settings
 		self.digits_by_script = digits_by_script
 		self.default_lang = default_lang
-		self.cur_lang = default_lang
-		self.tmp_lang = default_lang
+		self.base_language = default_lang
+		self.current_language = default_lang
 
 	def decides(self, character):
 		"""Whether character decides the language of the characters before it (spec D1): a character
@@ -190,19 +190,24 @@ class _SequenceDetection:
 		"""
 		# The state at the start of each stretch, (language in force, base language), and the state the
 		# deciding character meets.
-		stretch_states = [(self.tmp_lang, self.cur_lang)]
-		tmp_lang, cur_lang = self.tmp_lang, self.cur_lang
+		stretch_states = [(self.current_language, self.base_language)]
+		current_language, base_language = self.current_language, self.base_language
 		for i in range(index, len(commands)):
 			command = commands[i]
 			if isinstance(command, str):
 				for k, character in enumerate(command):
 					if self.decides(character):
-						return (i, k), self.stretch_targets(character, stretch_states, tmp_lang, cur_lang)
+						return (i, k), self.stretch_targets(
+							character,
+							stretch_states,
+							current_language,
+							base_language,
+						)
 			elif isinstance(command, WVLangChangeCommand) or (came_before and self.ends_item(command)):
 				return (i, 0), [None] * len(stretch_states)
 			elif isinstance(command, LangChangeCommand):
-				tmp_lang = cur_lang = command.lang or self.default_lang
-				stretch_states.append((tmp_lang, cur_lang))
+				current_language = base_language = command.lang or self.default_lang
+				stretch_states.append((current_language, base_language))
 		return (len(commands), 0), [None] * len(stretch_states)
 
 	def keeps(self, language, base_language, script):
@@ -217,7 +222,7 @@ class _SequenceDetection:
 		kept = self.detector.find_language_for_script(script, language, self.settings, base_language)
 		return primary_language(kept) == primary_language(language)
 
-	def stretch_targets(self, character, stretch_states, tmp_lang, cur_lang):
+	def stretch_targets(self, character, stretch_states, current_language, base_language):
 		"""The target of each stretch of a run that the deciding character ends (spec D2, D10).
 
 		target is what the character gets with the state it meets. Every stretch keeps its language when
@@ -232,8 +237,8 @@ class _SequenceDetection:
 		script = get_script(ord(character))
 		target = self.detector._language_for_character(
 			character,
-			tmp_lang,
-			cur_lang,
+			current_language,
+			base_language,
 			self.settings,
 			self.digits_by_script,
 		)
@@ -257,8 +262,8 @@ class _SequenceDetection:
 		run_end, run_targets = (0, 0), [None]
 		for index, command in enumerate(commands):
 			if isinstance(command, (LangChangeCommand, WVLangChangeCommand)):
-				self.cur_lang = command.lang or self.default_lang
-				self.tmp_lang = self.cur_lang
+				self.base_language = command.lang or self.default_lang
+				self.current_language = self.base_language
 				if isinstance(command, WVLangChangeCommand):
 					# A number wrapper continues the item; what follows it is no longer at its start (D3).
 					at_item_start = False
@@ -284,17 +289,17 @@ class _SequenceDetection:
 					if target is None:
 						target = self.detector._language_for_character(
 							character,
-							self.tmp_lang,
-							self.cur_lang,
+							self.current_language,
+							self.base_language,
 							self.settings,
 							self.digits_by_script,
 						)
-					if primary_language(target) != primary_language(self.tmp_lang):
+					if primary_language(target) != primary_language(self.current_language):
 						if buffer:
 							yield "".join(buffer)
 							buffer = []
 						yield WVLangChangeCommand(target)
-						self.tmp_lang = target
+						self.current_language = target
 					buffer.append(character)
 				if buffer:
 					yield "".join(buffer)

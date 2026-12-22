@@ -78,28 +78,28 @@ def master_detection(detector, speech_sequence):
 	settings = detector._settings.get()
 	digits_by_script = detector._number_language() == module.FOLLOW
 	default_lang = detector._language()
-	cur_lang = tmp_lang = default_lang
+	base_language = current_language = default_lang
 	for command in speech_sequence:
 		if isinstance(command, (module.LangChangeCommand, module.WVLangChangeCommand)):
-			cur_lang = command.lang or default_lang
-			tmp_lang = cur_lang
+			base_language = command.lang or default_lang
+			current_language = base_language
 			yield command
 		elif isinstance(command, str):
 			buffer = []
 			for character in command:
 				target = detector._language_for_character(
 					character,
-					tmp_lang,
-					cur_lang,
+					current_language,
+					base_language,
 					settings,
 					digits_by_script,
 				)
-				if module.primary_language(target) != module.primary_language(tmp_lang):
+				if module.primary_language(target) != module.primary_language(current_language):
 					if buffer:
 						yield "".join(buffer)
 						buffer = []
 					yield module.WVLangChangeCommand(target)
-					tmp_lang = target
+					current_language = target
 				buffer.append(character)
 			if buffer:
 				yield "".join(buffer)
