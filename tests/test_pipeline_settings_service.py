@@ -245,24 +245,17 @@ def test_update_converts_normalizes_and_writes_every_passed_key(monkeypatch):
 	assert result.punctuation_pause_characters == "  .,  "
 
 
-@pytest.mark.parametrize(
-	"characters",
-	[" "],
-	ids=[
-		"space",
-	],
-)
-def test_the_characters_are_stored_and_read_exactly_as_typed(monkeypatch, characters):
+def test_the_characters_are_stored_and_read_exactly_as_typed(monkeypatch):
 	# Decided by the user (2026-10-23): every character typed is kept, spaces included.
 	conf = {"WorldVoice": {"pipeline": {}}}
 	module = load_settings_module(monkeypatch, conf)
 	service = module.PipelineSettingsService(module.ConfigPipelineRepository(lambda: conf))
 
-	result = service.update(punctuation_pause_characters=characters)
+	result = service.update(punctuation_pause_characters=" ")
 
-	assert conf["WorldVoice"]["pipeline"]["punctuationPauseCharacters"] == characters
-	assert result.punctuation_pause_characters == characters
-	assert service.get().punctuation_pause_characters == characters
+	assert conf["WorldVoice"]["pipeline"]["punctuationPauseCharacters"] == " "
+	assert result.punctuation_pause_characters == " "
+	assert service.get().punctuation_pause_characters == " "
 
 
 @pytest.mark.parametrize(
@@ -365,17 +358,11 @@ def test_effective_matches_the_old_synth_scoping(monkeypatch):
 	assert global_scope.effective(False) is global_scope
 
 
-@pytest.mark.parametrize(
-	("changes", "method", "expected"),
-	[
-		# The global factor scales in whole tens; what is left over is dropped.
-		({"global_wait_factor": 25, "number_wait_factor": 7}, "scaled_number_wait", 14),
-	],
-)
-def test_scaled_waits_are_the_global_units_times_the_factor(monkeypatch, changes, method, expected):
+def test_the_global_factor_scales_in_whole_tens(monkeypatch):
 	module = load_settings_module(monkeypatch, {"WorldVoice": {"pipeline": {}}})
-	settings = module.PipelineSettings(**{**OLD_DEFAULTS, **changes})
-	assert getattr(settings, method)() == expected
+	settings = module.PipelineSettings(**{**OLD_DEFAULTS, "global_wait_factor": 25, "number_wait_factor": 7})
+	# 25 is two whole tens; what is left over is dropped.
+	assert settings.scaled_number_wait() == 14
 
 
 def refusing_conf(values=(), refused=None):

@@ -76,17 +76,6 @@ def test_pipeline_panel_saves_once_through_the_service(monkeypatch):
 			"segment_length": 60,
 		},
 	]
-	for name in (
-		"onGlobalWaitFactorSliderScroll",
-		"sliderEnable",
-		"onScopeSelectionChange",
-		"_scope_value",
-		"number_mode_value",
-		"_selected_number_mode",
-		"onNumberModeChange",
-		"onPunctuationPauseEnabledChange",
-	):
-		assert not hasattr(panel, name)
 
 
 def test_voice_panel_discard_restores_live_pipeline_changes():

@@ -1,13 +1,10 @@
 """STAGES is the single order and log-key source, and stages read settings from their arguments."""
 
 import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from pipeline_harness import LOG_SWITCH_ORDER, ORDER, load_pipeline_module, punctuation_settings
-
-SYNTH = Path(__file__).resolve().parents[1] / "addon/synthDrivers/WorldVoice/__init__.py"
 
 
 class OrderedFilter:
@@ -199,10 +196,9 @@ def test_number_language_and_number_wait_pause_between_numbers(monkeypatch, text
 	] == ["en", first, "zh", ("NB", 10), "en", second, "zh"]
 
 
-@pytest.mark.parametrize(("mode", "spoken"), [("value", "12345678")])
-def test_thousands_removal_runs_before_number_language(monkeypatch, mode, spoken):
+def test_thousands_removal_runs_before_number_language(monkeypatch):
 	settings = punctuation_settings(0)
-	settings.number_mode = mode
+	settings.number_mode = "value"
 	module, _ = load_pipeline_module(monkeypatch, settings)
 	ctx = module.SpeechContext(
 		supports_roles=True,
@@ -216,7 +212,7 @@ def test_thousands_removal_runs_before_number_language(monkeypatch, mode, spoken
 	sequence = ["12,345,678"]
 	for stage in module.STAGES:
 		sequence = stage.handler(sequence)
-	assert [getattr(item, "lang", item) for item in sequence] == ["en", spoken, "zh"]
+	assert [getattr(item, "lang", item) for item in sequence] == ["en", "12345678", "zh"]
 
 
 def test_symbol_names_without_a_number_language_voice_use_the_default_voice_locale(monkeypatch):
@@ -276,21 +272,11 @@ def break_types(sequence):
 
 # Scope "all" with another synth: NVDA's speechXml (OneCore) finds a command's converter by
 # its class name, so a BreakCommand subclass would end the utterance there.
-@pytest.mark.parametrize(
-	("number_mode", "expected"),
-	[
-		("value", {("BreakCommand", 10), ("BreakCommand", 20)}),
-	],
-)
-def test_other_synths_get_only_plain_breaks_from_the_stages(monkeypatch, number_mode, expected):
-	module, _ = load_pipeline_module(monkeypatch, pause_settings(number_mode))
+def test_other_synths_get_only_plain_breaks_from_the_stages(monkeypatch):
+	module, _ = load_pipeline_module(monkeypatch, pause_settings("value"))
 	monkeypatch.setattr(module.registry, "current_context", lambda: module.GENERIC_CONTEXT)
-	assert break_types(run_stages(module, ["共 12 34 個. 5678 and 3"])) == expected
-
-
-# "個." pauses inside its item: the internal class (spec fix/leading-punctuation-language D12).
-EDGES = {("NumberBreakCommand", 10), ("NumberEdgeBreakCommand", 10), ("InternalPunctuationBreakCommand", 20)}
-NO_EDGES = {("NumberBreakCommand", 10), ("InternalPunctuationBreakCommand", 20)}
+	result = run_stages(module, ["共 12 34 個. 5678 and 3"])
+	assert break_types(result) == {("BreakCommand", 10), ("BreakCommand", 20)}
 
 
 # Which breaks language detection reads through: the pauses a stage puts inside one NVDA item

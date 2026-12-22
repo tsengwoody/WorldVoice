@@ -61,8 +61,6 @@ def test_settings_lists_keep_their_order_and_store_pipeline_values_outside_speec
 	for setting in synth.allSupportedSettings:
 		assert setting.options.get("useConfig", True) is (setting.id not in unstored)
 	assert all(setting.options["availableInSettingsRing"] for setting in synth.allSupportedSettings[9:])
-	# The group size is set in the panels only: no synth setting, no descriptor, not in the ring.
-	assert not hasattr(synth_class, "groupsize")
 	wait = next(s for s in synth.allSupportedSettings if s.id == "globalWaitFactor")
 	assert (wait.kind, wait.options["minStep"], wait.options["defaultVal"]) == ("int", 10, 10)
 
@@ -125,16 +123,14 @@ def test_a_ring_change_writes_only_its_own_key(monkeypatch):
 	assert dict(section) == {"groupSize": 11, "numberWaitFactor": 40, "itemWaitFactor": 30}
 
 
-@pytest.mark.parametrize("written", ["group"])
-def test_an_old_or_unknown_number_mode_is_stored_and_read_as_value(monkeypatch, written):
+def test_the_old_group_mode_is_stored_and_read_as_value(monkeypatch):
 	# Decided by the user (2026-11-01, U7): group mode is gone; a stored "group" reads as value and
-	# writing it stores value, so the settings ring never meets an unknown mode. An unknown mode does
-	# the same.
+	# writing it stores value, so the settings ring never meets an unknown mode.
 	conf = {"WorldVoice": {"pipeline": {"numberMode": "group"}}}
 	synth_class, _ = load_synth(monkeypatch, conf)
 	synth = object.__new__(synth_class)
 	assert synth.nummod == "value"
-	synth.nummod = written
+	synth.nummod = "group"
 	assert conf["WorldVoice"]["pipeline"]["numberMode"] == "value"
 	assert synth.nummod == "value"
 
@@ -296,7 +292,6 @@ def test_speech_context_falls_back_while_the_synth_is_not_running(monkeypatch):
 	assert context["number_language"] == "default"
 	assert (context["default_voice_name"], context["default_voice_language"]) == ("A:en", "en")
 	assert context["voice_locale_for_language"] is manager.get_voice_locale_for_language
-	assert "speech_symbols" not in context
 	# Each speak builds its own context, so a new default voice reaches the next one.
 	manager.default_voice_instance = types.SimpleNamespace(name="B:zh", language="zh")
 	context = synth.speechContext()

@@ -358,9 +358,6 @@ def test_property_two_numbers_never_share_a_run(env, numbers, mode, size, item, 
 		)
 
 
-THOUSANDS_TEXT = st.text(alphabet="0123456789,.a -", max_size=16)
-
-
 NONE_TEXT = st.text(alphabet="0123456789+-.,:aZ共第章。  　", max_size=16)
 
 

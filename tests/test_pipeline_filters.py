@@ -42,27 +42,17 @@ def ctx(module, names, default):
 	)
 
 
-@pytest.mark.parametrize(
-	"sequence,expected",
-	[
-		(["", "b"], ["", ("BreakCommand", 30), "b"]),
-	],
-)
-def test_item_wait_factor_edges(env, sequence, expected):
+def test_an_empty_item_still_takes_the_item_pause(env):
 	env.settings.scaled_item_wait = lambda: 30
-	assert shape(env.module.item_wait_factor(sequence, env.settings, env.module.GENERIC_CONTEXT)) == expected
+	result = env.module.item_wait_factor(["", "b"], env.settings, env.module.GENERIC_CONTEXT)
+	assert shape(result) == ["", ("BreakCommand", 30), "b"]
 
 
-@pytest.mark.parametrize(
-	("wait", "expected"),
-	[(1, ["a", ("BreakCommand", 1), "b"])],
-	ids=["1-ms"],
-)
-def test_the_shortest_item_wait_breaks(env, wait, expected):
-	# An item wait of 1 ms is a pause; 0 is none (review M4, mutmut).
-	sequence = ["a", "b"]
-	env.settings.scaled_item_wait = lambda: wait
-	assert shape(env.module.item_wait_factor(sequence, env.settings, env.module.GENERIC_CONTEXT)) == expected
+def test_the_shortest_item_wait_breaks(env):
+	# An item wait of 1 ms is a pause; 0 is none.
+	env.settings.scaled_item_wait = lambda: 1
+	result = env.module.item_wait_factor(["a", "b"], env.settings, env.module.GENERIC_CONTEXT)
+	assert shape(result) == ["a", ("BreakCommand", 1), "b"]
 
 
 def test_item_wait_factor_breaks_only_between_adjacent_text(env):
@@ -228,14 +218,9 @@ def test_number_wait_breaks_between_numbers_across_language_commands(env, kind):
 	]
 
 
-@pytest.mark.parametrize(
-	"kind,lang",
-	[(1, None)],
-	ids=["LangChangeCommand"],
-)
-def test_number_wait_breaks_after_a_single_language_command(env, kind, lang):
-	command = language_commands(env.module)[kind](lang)
-	assert shape(number_wait(env, ["1", command, "2"])) == ["1", ("lang", lang), B40, "2"]
+def test_number_wait_breaks_after_a_single_language_command(env):
+	command = sys.modules["speech.commands"].LangChangeCommand(None)
+	assert shape(number_wait(env, ["1", command, "2"])) == ["1", ("lang", None), B40, "2"]
 
 
 def test_number_wait_does_not_break_across_other_commands(env):
@@ -308,7 +293,6 @@ def joined(pieces):
 
 
 E50 = ("NumberEdgeBreakCommand", 50)
-B50 = ("NumberBreakCommand", 50)
 # Keyed by (mode, group size, number pause). The group size is independent of the mode (decided by
 # the user, 2026-11-01, U1, U2): 0 keeps a number whole, above 0 cuts it in every mode.
 NUMBER_MODES = {
@@ -458,13 +442,10 @@ def counting_lookup(env, monkeypatch, unnamed=""):
 	return calls
 
 
-@pytest.mark.parametrize("mode", ["value"])
-def test_value_and_off_leave_symbols_alone(env, monkeypatch, mode):
+def test_value_mode_without_groups_leaves_symbols_alone(env, monkeypatch):
 	calls = counting_lookup(env, monkeypatch)
-	env.settings.number_mode = mode
-	assert list(env.module.inject_numbers(["2×3"], env.settings, env.module.GENERIC_CONTEXT)) == [
-		"2×3",
-	]
+	env.settings.number_mode = "value"
+	assert list(env.module.inject_numbers(["2×3"], env.settings, env.module.GENERIC_CONTEXT)) == ["2×3"]
 	assert calls == []
 
 
@@ -571,18 +552,13 @@ def test_long_symbol_runs_look_each_symbol_up_once_per_item(env, monkeypatch):
 	assert result == [" ".join(["1", N(".")] * 3000 + ["1"])]
 
 
-@pytest.mark.parametrize("mode", ["group"])
-@pytest.mark.parametrize(
-	("size", "expected"),
-	[({"groupSize": 2}, ["12", ("NumberBreakCommand", 10), "34"])],
-	ids=["size-2"],
-)
-def test_a_stored_group_mode_reads_numbers_as_values(env, monkeypatch, mode, size, expected):
+def test_a_stored_group_mode_reads_numbers_as_values(env, monkeypatch):
 	# An unknown stored mode, the old group mode included, reads as value; a stored group size groups
 	# in value mode, with no migration (decided by the user, 2026-11-01, U7).
-	conf = {"WorldVoice": {"pipeline": {"numberMode": mode, **size}}}
+	conf = {"WorldVoice": {"pipeline": {"numberMode": "group", "groupSize": 2}}}
 	stored = load_settings_module(monkeypatch, conf).pipeline_settings.get()
-	assert shape(env.module.inject_numbers(["1234"], stored, env.module.GENERIC_CONTEXT)) == expected
+	result = env.module.inject_numbers(["1234"], stored, env.module.GENERIC_CONTEXT)
+	assert shape(result) == ["12", ("NumberBreakCommand", 10), "34"]
 
 
 @pytest.mark.parametrize(
@@ -594,24 +570,17 @@ def test_a_stored_group_mode_reads_numbers_as_values(env, monkeypatch, mode, siz
 		("１２３４,５６７", "１２３４,５６７"),
 	],
 )
-@pytest.mark.parametrize("mode", ["value"])
-def test_thousands_separators_of_other_digits(env, mode, text, expected):
-	env.settings.number_mode = mode
+def test_thousands_separators_of_other_digits(env, text, expected):
+	env.settings.number_mode = "value"
 	result = env.module.remove_thousands_separators([text], env.settings, env.module.GENERIC_CONTEXT)
 	assert list(result) == [expected]
 
 
-@pytest.mark.parametrize(
-	("mode", "size", "text", "expected"),
-	[
-		("number", 0, "٣٤", ["٣ ٤"]),
-	],
-)
-def test_every_mode_keeps_the_original_digits(env, mode, size, text, expected):
+def test_number_mode_keeps_the_original_digits(env):
 	# Decided by the user (2026-10-23): pieces keep the characters they were written with.
-	env.settings.number_mode = mode
-	env.settings.group_size = size
-	assert shape(env.module.inject_numbers([text], env.settings, env.module.GENERIC_CONTEXT)) == expected
+	env.settings.number_mode = "number"
+	env.settings.group_size = 0
+	assert shape(env.module.inject_numbers(["٣٤"], env.settings, env.module.GENERIC_CONTEXT)) == ["٣ ٤"]
 
 
 def test_main_number_language_passes_through_the_early_stage(env):
@@ -676,17 +645,12 @@ def test_the_dot_rule_reads_the_language_in_force(env):
 	assert shape(result) == [("lang", "en"), "12 . Next"]
 
 
-@pytest.mark.parametrize("numlan", ["default"])
-def test_off_mode_wraps_only_for_a_locale(env, numlan):
+def test_off_mode_with_the_default_number_language_hands_on_the_same_text(env):
 	env.settings.number_mode = "none"
 	sequence = ["第3章"]
-	result = list(
-		env.module.inject_numbers(sequence, env.settings, roles_context(env.module, "zh_TW", numlan)),
-	)
-	if numlan == "en":
-		assert shape(result) == ["第", ("lang", "en"), "3", ("lang", "zh_TW"), "章"]
-	else:
-		assert len(result) == 1 and result[0] is sequence[0]
+	context = roles_context(env.module, "zh_TW", "default")
+	[item] = env.module.inject_numbers(sequence, env.settings, context)
+	assert item is sequence[0]
 
 
 @pytest.mark.parametrize(
@@ -698,8 +662,6 @@ def test_off_mode_wraps_only_for_a_locale(env, numlan):
 	],
 )
 def test_run_logged_records_only_when_switched_on(env, monkeypatch, level, enable, label_on, writes):
-	import sys
-
 	conf = sys.modules["config"].conf
 	conf["general"]["loggingLevel"] = level
 	conf["WorldVoice"]["log"] = {"enable": enable, "numberMode": label_on}

@@ -382,24 +382,22 @@ def run_row(monkeypatch, options):
 	return module, settings, context(module, numlan)
 
 
-@pytest.mark.parametrize("wait", [0])
-def test_no_edge_break_without_a_number_pause(monkeypatch, wait):
+def test_no_edge_break_without_a_number_pause(monkeypatch):
 	# Decided by the user (2026-10-24, U4): a number pause of 0 means no edge break at all; the
 	# pieces of a number still reach the synth apart with a group size (2026-11-01, O1).
-	module, settings, ctx = run_row(monkeypatch, {"mode": "value", "size": 2, "wait": wait})
+	module, settings, ctx = run_row(monkeypatch, {"mode": "value", "size": 2, "wait": 0})
 	result = list(module.inject_numbers(["第123章"], settings, ctx))
 	breaks = [item for item in result if not isinstance(item, str)]
 	assert breaks
-	assert all(type(item) is module.NumberBreakCommand and item.time == wait for item in breaks)
+	assert all(type(item) is module.NumberBreakCommand and item.time == 0 for item in breaks)
 
 
-@pytest.mark.parametrize("wait", [0])
-def test_no_break_at_all_in_number_mode_without_a_number_pause(monkeypatch, wait):
+def test_no_break_at_all_in_number_mode_without_a_number_pause(monkeypatch):
 	# Number mode joins the digits with spaces (decided by the user, 2026-11-01), so at a number
 	# pause of 0 the number stays in the text of its item, without and with a group size.
-	module, settings, ctx = run_row(monkeypatch, {"mode": "number", "size": 0, "wait": wait})
+	module, settings, ctx = run_row(monkeypatch, {"mode": "number", "size": 0, "wait": 0})
 	assert list(module.inject_numbers(["第123章"], settings, ctx)) == ["第1 2 3章"]
-	module, settings, ctx = run_row(monkeypatch, {"mode": "number", "size": 3, "wait": wait})
+	module, settings, ctx = run_row(monkeypatch, {"mode": "number", "size": 3, "wait": 0})
 	assert list(module.inject_numbers(["第123章"], settings, ctx)) == ["第1 2 3章"]
 
 
@@ -549,9 +547,8 @@ def test_an_utterance_end_is_the_end_of_the_sequence(monkeypatch, sequence, item
 	assert shape(items) == (sequence if expected == "same" else expected)
 
 
-@pytest.mark.parametrize("item", [10])
-def test_language_commands_between_items_do_not_hide_the_text(monkeypatch, item):
-	module, settings, ctx = run_row(monkeypatch, {"item": item})
+def test_language_commands_between_items_do_not_hide_the_text(monkeypatch):
+	module, settings, ctx = run_row(monkeypatch, {"item": 10})
 	LangChangeCommand = sys.modules["speech.commands"].LangChangeCommand
 	sequence = ["第3", LangChangeCommand("en"), "abc", LangChangeCommand(None), "4"]
 	for stage in module.STAGES:
@@ -680,14 +677,8 @@ def test_number_mode_joins_the_pieces_of_a_number_with_spaces(monkeypatch, seque
 	assert shape(sequence) == expected
 
 
-@pytest.mark.parametrize(
-	("mode", "expected"),
-	[
-		("number", ["1 2 3"]),
-	],
-)
-def test_number_wait_factor_splits_spaced_numbers_except_in_number_mode(monkeypatch, mode, expected):
+def test_number_wait_factor_keeps_the_spaces_of_number_mode(monkeypatch):
 	# Number mode's spaces join the pieces of one number: inject_numbers already put a break between
 	# any two numbers that only whitespace separated in the source, so the stage must not split them.
-	module, settings, ctx = run_row(monkeypatch, {"mode": mode})
-	assert shape(module.number_wait_factor(["1 2 3"], settings, ctx)) == expected
+	module, settings, ctx = run_row(monkeypatch, {"mode": "number"})
+	assert shape(module.number_wait_factor(["1 2 3"], settings, ctx)) == ["1 2 3"]

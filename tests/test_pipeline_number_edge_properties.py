@@ -15,10 +15,9 @@ from pipeline_harness import load_pipeline_module, punctuation_settings, read_ba
 SHARED_ENV = settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 
 TEXT = st.text(alphabet="0123456789+-.,:aZ共第章。，，  　", max_size=16)
-MODES = st.sampled_from(["none", "value", "number"])
 # The edge pause follows the group size in every mode (decided by the user, 2026-11-01, U4): the
 # edge properties run every mode with a group size of 1 to 10.
-SPACED_MODES = MODES
+MODES = st.sampled_from(["none", "value", "number"])
 NUMBER_LANGUAGES = st.sampled_from(["default", "main", "en"])
 
 
@@ -98,7 +97,7 @@ def numbers_and_gaps(env, text):
 @SHARED_ENV
 @given(
 	text=TEXT,
-	mode=SPACED_MODES,
+	mode=MODES,
 	size=st.integers(1, 10),
 	numlan=NUMBER_LANGUAGES,
 	wait=st.integers(-5, 60),
@@ -153,7 +152,7 @@ def test_property_no_edge_without_a_group_or_a_pause(env, sequence, mode, numlan
 @SHARED_ENV
 @given(
 	text=TEXT,
-	mode=SPACED_MODES,
+	mode=MODES,
 	size=st.integers(1, 10),
 	numlan=NUMBER_LANGUAGES,
 	wait=st.integers(1, 60),
@@ -181,7 +180,7 @@ def test_property_one_break_between_numbers(env, text, mode, size, numlan, wait)
 @SHARED_ENV
 @given(
 	text=TEXT,
-	mode=SPACED_MODES,
+	mode=MODES,
 	size=st.integers(1, 10),
 	numlan=NUMBER_LANGUAGES,
 	wait=st.integers(1, 60),
@@ -306,7 +305,7 @@ TOKENS = st.builds(
 @SHARED_ENV
 @given(
 	items=TOKENS,
-	mode=SPACED_MODES,
+	mode=MODES,
 	size=st.integers(1, 10),
 	numlan=NUMBER_LANGUAGES,
 	wait=st.integers(1, 60),

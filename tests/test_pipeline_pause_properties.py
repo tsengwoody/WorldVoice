@@ -234,7 +234,6 @@ NO_BREAK_SPACES = "\u00a0\u202f\u2007"
 # the Arabic decimal separator.
 OTHER_DIGITS = "１２٣٤۵۶१२"
 NOT_DIGITS = "²①٫"
-ANY_DIGITS = "0123456789" + OTHER_DIGITS
 NUMBER_TEXT = st.text(
 	alphabet="0123456789+-.,:/\u00d7\u00b0aZ共\uff0c\uff0e \t\n\r\u3000"
 	+ NO_BREAK_SPACES
@@ -264,7 +263,6 @@ def test_property_zero_number_wait_changes_nothing(env, data):
 
 # Number modes name each symbol (spec 6.4, P5-P7), with and without a group size (2026-11-01, U1, U2)
 
-SHAPED_SYMBOLS = ".,:/-+\u00d7\u00b0"
 # Numbers with runs of symbols between digit runs, where named and unnamed symbols meet.
 NUMBER_SHAPED = st.from_regex(r"[+-]?[0-9]{1,3}(?:[.,:/+\u00d7\u00b0-]{1,3}[0-9]{1,3}){0,4}", fullmatch=True)
 GROUP_SIZES = st.sampled_from([(mode, size) for mode in ("value", "number") for size in range(1, 11)])
@@ -662,7 +660,7 @@ def test_property_number_breaks_never_touch_another_break(env, data):
 		remove_characters=data.draw(st.booleans()),
 	)
 	stage_settings.punctuation_pause_characters = ".,/"
-	stage_settings.number_mode = data.draw(st.sampled_from(["none", "value", "number", "group"]))
+	stage_settings.number_mode = data.draw(st.sampled_from(["none", "value", "number"]))
 	stage_settings.group_size = data.draw(st.integers(1, 10))
 	number_wait, item_wait = (data.draw(st.integers(0, 60)) for _ in range(2))
 	stage_settings.scaled_number_wait = lambda: number_wait
@@ -734,7 +732,7 @@ def test_property_the_number_language_changes_no_words_or_breaks(env, data, text
 	"""
 	stage_settings = punctuation_settings(0)
 	stage_settings.punctuation_pause_enabled = False
-	stage_settings.number_mode = data.draw(st.sampled_from(["none", "value", "number", "group"]))
+	stage_settings.number_mode = data.draw(st.sampled_from(["none", "value", "number"]))
 	stage_settings.group_size = data.draw(st.integers(1, 10))
 	number_wait = data.draw(st.integers(0, 60))
 	stage_settings.scaled_number_wait = lambda: number_wait

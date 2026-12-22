@@ -96,22 +96,15 @@ def test_every_unspaced_common_character_is_unspaced(env):
 	assert all(env._is_unspaced(character) for character in env.UNSPACED_COMMON)
 
 
-@pytest.mark.parametrize(
-	"character",
-	["㈱"],
-)
-def test_common_characters_of_unspaced_scripts_are_unspaced(env, character):
-	assert env._is_unspaced(character) is True
-
-
-@pytest.mark.parametrize("character", ["、"])
-def test_common_punctuation_and_ascii_are_not_unspaced(env, character):
-	assert env._is_unspaced(character) is False
+def test_a_common_symbol_of_an_unspaced_script_is_unspaced(env):
+	assert env._is_unspaced("㈱") is True
 
 
 @pytest.mark.parametrize(
 	"character",
 	[
+		# Common, and used with unspaced scripts, but punctuation.
+		"、",
 		"한",
 		"1",
 		"　",
@@ -253,7 +246,7 @@ def test_stages_space_among_punctuation_characters(env, remove):
 
 @pytest.mark.parametrize(("mode", "wait"), [(m, w) for m in ("value", "number") for w in (0, 10)])
 def test_stages_script_digits(env, mode, wait):
-	# F6: Thai digits are Thai. Only the number and group modes with a number pause replace the space
+	# F6: Thai digits are Thai. Only number mode with a number pause replace the space
 	# between two numbers with their own break first (number edge pause spec O3).
 	result = every_stage(env, ["๑ ๒"], space=10, mode=mode, wait=wait)
 	expected = ("NumberBreakCommand", 10) if mode != "value" and wait > 0 else B10
