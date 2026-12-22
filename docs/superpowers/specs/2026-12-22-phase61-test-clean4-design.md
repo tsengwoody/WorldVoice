@@ -112,4 +112,20 @@ The inner drivers and the generated Unicode data are not touched.
 
 ## 9. Corrections
 
-Filled in during the work: removals kept, gaps found already covered, and other differences from this text.
+**Counts.** G is 32. Base 3932, step 1 3964, step 2 3856, step 3 2991, step 4 2992. Step 2 is 21 below section 7: merging `test_number_stage_worked_examples` away also takes its 21 rows of the removal list. Step 4 is one above it: the RHVoice test below.
+
+**Removals kept.** None. All 837 removals, 88 merges and 49 decisions were carried out.
+
+**Coverage.** Against `d5a1564`, the lost arcs outside deleted code are the ones section 1.3 of the audit lists: `pipeline/punctuation.py` 213 to 218, `bridge/commands.py` 48, the Sonic exits of VE and Cerence and the empty `ui/__init__.py`. Three more arcs of `synthDrivers/WorldVoice/__init__.py` only join the `def` lines of methods a harness no longer loads; the methods still run.
+
+**One test more than planned.** `RHVoice`'s `cancel` drops the records that are still queued. After the removals only thread timing reached that loop, and the removed tests had checked nothing in it. `test_cancel_drops_queued_speech_and_leaks_nothing` reaches it every time and fails when a queued record stays behind.
+
+**Faults.** 37 faults in scratch copies. In 31 of them a removed test failed on the old code, and a remaining test fails now. For A9 (VE ignores an error result), and for a stop gate that forgets nested stops, neither the old nor the remaining tests fail; four others are caught now, though the old tests picked for them did not fail.
+
+**Rulings.**
+
+- `test_without_configobj_a_read_error_is_not_hidden` is now `test_a_read_error_other_than_a_refused_value_is_not_hidden`: its old name no longer fits. Other tests left with one row are renamed for the same reason.
+- `start_controlled_playback` keeps its `legacy_after_segment` branch: `test_a_cancelled_late_feed_is_stopped_before_its_successor` uses it.
+- `test_worldvoice_request_manager.py` and `test_worldvoice_request_builder.py` stay two files.
+- `test_lint_rewrites.py` is now `test_spelling_and_context.py`, after what it tests.
+- `test_say_all.py` and `test_worldvoice_speak.py` give the add-on a stub of `configobj`: the import fallback had hidden that it was missing there.
