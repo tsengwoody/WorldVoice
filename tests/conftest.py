@@ -247,8 +247,6 @@ def composition(monkeypatch):
 		engine_classes=None,
 		get_language=lambda: "en",
 		get_windows_language=lambda: "en_US",
-		parameter_consistency=None,
-		roles=None,
 	):
 		manager = manager_module.VoiceManager(
 			tasks,
@@ -260,8 +258,6 @@ def composition(monkeypatch):
 			conf_provider=lambda: config.conf,
 			get_language=get_language,
 			get_windows_language=get_windows_language,
-			parameter_consistency=parameter_consistency,
-			roles=roles,
 		)
 		managers.append(manager)
 		return manager

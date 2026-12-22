@@ -46,8 +46,6 @@ class VoiceManager:
 		conf_provider: Callable[[], Any],
 		get_language: Callable[[], str],
 		get_windows_language: Callable[[], str],
-		parameter_consistency: ParameterConsistency | None = None,
-		roles: ConfigRoleRepository | None = None,
 	):
 		self.task_manager = task_manager
 		self.settings = settings
@@ -62,12 +60,7 @@ class VoiceManager:
 		self._terminated = False
 		self._default_voice_instance = None
 		try:
-			self._init_policies(
-				conf_provider,
-				get_language,
-				roles=roles,
-				parameter_consistency=parameter_consistency,
-			)
+			self._init_policies(conf_provider, get_language)
 			self.settings.set_inheritance(self._inherited_parameters)
 			self._initialize(engine_classes)
 		except BaseException:
@@ -75,12 +68,12 @@ class VoiceManager:
 			self.terminate(commit=False)
 			raise
 
-	def _init_policies(self, conf_provider, get_language, *, roles=None, parameter_consistency=None):
+	def _init_policies(self, conf_provider, get_language):
 		self._get_language = get_language
-		self.roles = roles or ConfigRoleRepository(conf_provider)
+		self.roles = ConfigRoleRepository(conf_provider)
 		self.engine_consistency = EngineConsistency(conf_provider)
 		self.voice_consistency = VoiceConsistency(conf_provider, self.roles, get_language)
-		self.parameter_consistency = parameter_consistency or ParameterConsistency(conf_provider)
+		self.parameter_consistency = ParameterConsistency(conf_provider)
 
 	def _initialize(self, engine_classes: Mapping[str, type]):
 		for name, cls in engine_classes.items():
