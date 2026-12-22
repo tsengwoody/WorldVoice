@@ -16,8 +16,6 @@ SHARED_ENV = settings(suppress_health_check=[HealthCheck.function_scoped_fixture
 # CJK punctuation, two Inherited marks, a Bopomofo tone mark, a parenthesized ideograph, and whitespace.
 TEXT = st.text(alphabet="中㐀\U00020000かカーｰก한a1。゙́ˇ㈱ \n　 ", max_size=16)
 WHITESPACE = re.compile(r"\s+")
-# Today's rule, kept as an oracle: a run between two ideographs of U+4E00-U+9FA5.
-HAN_RULE = re.compile(r"(?<=[一-龥])\s+(?=[一-龥])")
 
 
 class Marker:
@@ -84,18 +82,13 @@ def test_property_text_is_kept(env, text, wait):
 
 @SHARED_ENV
 @given(text=TEXT, wait=st.integers(1, 60))
-def test_property_no_pause_next_to_a_spaced_character(env, text, wait):
+def test_property_pauses_exactly_between_unspaced_characters(env, text, wait):
 	output = run(env, [text], wait)
-	assert all(may_pause(env, text, start, end) for start, end in replaced_runs(env, text, output))
+	assert replaced_runs(env, text, output) == [
+		match.span() for match in WHITESPACE.finditer(text) if may_pause(env, text, *match.span())
+	]
 	if not any(env.module._is_unspaced(character) for character in text):
 		assert output == ([text] if text else [])
-
-
-@SHARED_ENV
-@given(text=TEXT, wait=st.integers(1, 60))
-def test_property_superset_of_the_han_rule(env, text, wait):
-	runs = replaced_runs(env, text, run(env, [text], wait))
-	assert {match.span() for match in HAN_RULE.finditer(text)} <= set(runs)
 
 
 @SHARED_ENV

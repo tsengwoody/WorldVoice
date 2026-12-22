@@ -83,40 +83,23 @@ def test_number_language_values_import_only_the_standard_library(monkeypatch):
 	assert (module.FOLLOW, module.MAIN) == ("default", "main")
 
 
-# The modules pipeline/__init__.py was split into (phase 38) and the log's recorder.py: the stages,
-# logging and registry.
-STAGE_MODULES = [
-	"registry",
-	"sequence",
-	"breaks",
-	"items",
-	"numberStages",
-	"punctuation",
-	"unspaced",
-	"languageCommands",
-	"recorder",
-	"segments",
-]
+# Symbol lookup and file probing, and the only modules of the pipeline that may reach for them. The
+# others need only speech's commands and its filter extension point.
+LOOKUPS = {"os", "unicodedata", "characterProcessing", "globalVars", "languageHandler", "speech"}
+LOOKUP_MODULES = {
+	"numbers": {"unicodedata"},
+	"sayAll": {"speech"},
+	"speechDictionary": {"globalVars", "speech"},
+	"symbols": {"characterProcessing", "globalVars", "languageHandler", "os", "speech"},
+}
 
 
-@pytest.mark.parametrize("module", STAGE_MODULES)
-def test_pipeline_package_keeps_only_stages_logging_and_registry(module):
-	package = WORLDVOICE / "pipeline" / f"{module}.py"
-	# Symbol lookup and file probing stay in symbols.py. The stages need only speech's commands and
-	# its filter extension point; any other part of speech, or os by any submodule, is a lookup or a
-	# probe coming back.
-	assert (
-		packages(imported_modules(package) - {"speech.commands", "speech.extensions"})
-		& {
-			"os",
-			"unicodedata",
-			"characterProcessing",
-			"globalVars",
-			"languageHandler",
-			"speech",
-		}
-		== set()
-	)
+def test_only_the_lookup_modules_of_the_pipeline_look_anything_up():
+	found = {
+		path.stem: packages(imported_modules(path) - {"speech.commands", "speech.extensions"}) & LOOKUPS
+		for path in (WORLDVOICE / "pipeline").glob("*.py")
+	}
+	assert {name: used for name, used in found.items() if used} == LOOKUP_MODULES
 
 
 def test_symbols_module_has_no_relative_imports():

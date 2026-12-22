@@ -119,16 +119,6 @@ def test_register_puts_stages_first_in_order_and_unregister_removes_them(monkeyp
 	assert installs == ["install", "uninstall"]
 
 
-def test_handler_passes_effective_settings_and_context(monkeypatch):
-	settings = punctuation_settings(0)
-	module, _ = load_pipeline_module(monkeypatch, settings)
-	seen = []
-	monkeypatch.setattr(module.registry, "current_context", lambda: module.GENERIC_CONTEXT)
-	stage = module.Stage("speech_viewer", lambda sequence, s, ctx: seen.append((s, ctx)) or list(sequence))
-	assert stage.handler(["a"]) == ["a"]
-	assert seen == [(settings, module.GENERIC_CONTEXT)]
-
-
 def test_handler_asks_for_the_settings_of_the_contexts_synth(monkeypatch):
 	settings = punctuation_settings(0)
 	module, _ = load_pipeline_module(monkeypatch, settings)
@@ -138,12 +128,14 @@ def test_handler_asks_for_the_settings_of_the_contexts_synth(monkeypatch):
 		"pipeline_settings",
 		SimpleNamespace(effective=lambda roles: asked.append(roles) or settings),
 	)
-	stage = module.Stage("speech_viewer", lambda sequence, s, ctx: list(sequence))
+	seen = []
+	stage = module.Stage("speech_viewer", lambda sequence, s, ctx: seen.append((s, ctx)) or list(sequence))
 	roles = module.SpeechContext(supports_roles=True, language="en", number_language="default")
 	for ctx in [module.GENERIC_CONTEXT, roles]:
 		monkeypatch.setattr(module.registry, "current_context", lambda ctx=ctx: ctx)
-		stage.handler(["a"])
+		assert stage.handler(["a"]) == ["a"]
 	assert asked == [False, True]
+	assert seen == [(settings, module.GENERIC_CONTEXT), (settings, roles)]
 
 
 def test_a_failing_log_write_neither_silences_the_stage_nor_floods_the_log(monkeypatch):

@@ -102,19 +102,12 @@ M = Marker()
 B10, B20 = ("B", 10), ("B", 20)
 
 
-# The ids of the item_rows rows at an item wait other than 0. The number stage never reads the item
-# wait, so test_number_stage_worked_examples leaves them out; every stage still runs them.
-ITEM_WAIT_IDS = set()
-
-
 def item_rows(sequence, stage, by_item_wait, name):
 	"""Rows of *sequence* at each item wait of *by_item_wait*: its output after STAGES ("same": *stage*)."""
-	rows = [
+	return [
 		pytest.param(sequence, {"item": item}, stage, full, id=f"{name}-item{item}")
 		for item, full in by_item_wait.items()
 	]
-	ITEM_WAIT_IDS.update(row.id for row, item in zip(rows, by_item_wait, strict=True) if item != 0)
-	return rows
 
 
 # Corrected by fix/number-edge-pause-items (decided by the user, 2026-10-24; replaces O2 and D1): a
@@ -441,7 +434,6 @@ INDEPENDENT_ROWS = [
 	pytest.param(["10", " 20"], {"size": 0}, None, ["1 0", E, "2 0"], id="blank-before-the-next-number"),
 ]
 ROWS += INDEPENDENT_ROWS
-STAGE_ROWS = [row for row in ROWS if row.values[2] is not None and row.id not in ITEM_WAIT_IDS]
 
 
 def run_row(monkeypatch, options):
@@ -450,12 +442,6 @@ def run_row(monkeypatch, options):
 	settings = make_settings(**options)
 	module, _ = load_pipeline_module(monkeypatch, settings)
 	return module, settings, context(module, numlan)
-
-
-@pytest.mark.parametrize(("sequence", "options", "stage", "full"), STAGE_ROWS)
-def test_number_stage_worked_examples(monkeypatch, sequence, options, stage, full):
-	module, settings, ctx = run_row(monkeypatch, options)
-	assert shape(module.inject_numbers(sequence, settings, ctx)) == stage
 
 
 @pytest.mark.parametrize("wait", [0, -5])
@@ -558,6 +544,8 @@ def test_a_long_item_of_numbers_stays_linear(monkeypatch):
 @pytest.mark.parametrize(("sequence", "options", "stage", "full"), ROWS)
 def test_worked_examples_through_every_stage(monkeypatch, sequence, options, stage, full):
 	module, settings, ctx = run_row(monkeypatch, options)
+	if stage is not None:
+		assert shape(module.inject_numbers(sequence, settings, ctx)) == stage
 	for each in module.STAGES:
 		sequence = list(each.fn(sequence, settings, ctx))
 	assert shape(sequence) == (stage if full == "same" else full)

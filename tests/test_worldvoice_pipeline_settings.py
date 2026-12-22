@@ -194,13 +194,7 @@ def test_global_wait_change_reaches_the_voice_manager(monkeypatch):
 	synth.globalWaitFactor = 30
 
 
-@pytest.mark.parametrize(
-	("consistent", "name"),
-	[
-		*((False, name) for name in ["volume", "rate", "pitch", "inflection", "variant", "rateBoost"]),
-		(True, "volume"),
-	],
-)
+@pytest.mark.parametrize(("consistent", "name"), [(True, "volume")])
 def test_voice_parameters_commit_and_follow_the_consistency_policy(monkeypatch, name, consistent):
 	conf = worldvoice_conf(autoLanguageSwitching={"keepMainLocaleParameterConsistent": consistent})
 	synth_class, _ = load_synth(monkeypatch, conf)
@@ -233,6 +227,7 @@ def test_parameter_getters_read_the_main_voice(monkeypatch, name, value):
 	conf = worldvoice_conf()
 	synth_class, _ = load_synth(monkeypatch, conf)
 	synth = object.__new__(synth_class)
+	calls = []
 	# Every parameter starts with a value of its own, so a getter reading another one fails.
 	instance = types.SimpleNamespace(
 		volume=1,
@@ -241,7 +236,7 @@ def test_parameter_getters_read_the_main_voice(monkeypatch, name, value):
 		inflection=4,
 		variant="v5",
 		rateBoost=False,
-		commit=lambda: None,
+		commit=lambda: calls.append("commit"),
 	)
 	synth._voiceManager = types.SimpleNamespace(
 		default_voice_instance=instance,
@@ -255,6 +250,7 @@ def test_parameter_getters_read_the_main_voice(monkeypatch, name, value):
 	assert (type(get()), get()) == (type(initial), initial)
 	getattr(synth, f"_set_{name}")(value)
 	assert (type(get()), get()) == (type(value), value)
+	assert calls == ["commit"]
 
 
 def test_pipeline_settings_are_descriptors_on_the_class(monkeypatch):

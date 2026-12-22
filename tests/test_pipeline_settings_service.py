@@ -337,42 +337,28 @@ def test_update_notifies_subscribers_and_survives_a_failing_one(monkeypatch):
 
 def test_effective_matches_the_old_synth_scoping(monkeypatch):
 	module = load_settings_module(monkeypatch, {"WorldVoice": {"pipeline": {}}})
+	# Read from the fields, so a new wait factor that effective() forgets fails here. The global
+	# factor only scales the others.
+	names = {field.name for field in fields(module.PipelineSettings) if field.name.endswith("_wait_factor")}
+	factors = dict.fromkeys(names - {"global_wait_factor"}, 30)
+	assert "segment_wait_factor" in factors
 	settings = module.PipelineSettings(
 		**{
 			**OLD_DEFAULTS,
+			**factors,
 			"remove_punctuation_characters": True,
-			"punctuation_wait_factor": 30,
 			"group_size": 5,
-			"segment_wait_factor": 20,
 			"segment_length": 6,
 			"global_wait_factor": 0,
 		},
 	)
 	assert settings.effective(True) is settings
-	scoped = settings.effective(False)
-	assert (
-		scoped.number_wait_factor,
-		scoped.item_wait_factor,
-		scoped.sayall_wait_factor,
-		scoped.unspaced_script_space_wait_factor,
-		scoped.punctuation_wait_factor,
-		scoped.punctuation_pause_enabled,
-		scoped.remove_punctuation_characters,
-		scoped.group_size,
-		scoped.segment_wait_factor,
-		scoped.segment_length,
-	) == (
-		0,
-		0,
-		0,
-		0,
-		0,
-		False,
-		False,
-		5,
-		0,
-		6,
-	)
+	assert asdict(settings.effective(False)) == {
+		**asdict(settings),
+		**dict.fromkeys(factors, 0),
+		"punctuation_pause_enabled": False,
+		"remove_punctuation_characters": False,
+	}
 	# Scope "all": other synthesizers get the settings as stored, whatever the global wait (V6).
 	global_scope = module.PipelineSettings(
 		**{
@@ -385,18 +371,6 @@ def test_effective_matches_the_old_synth_scoping(monkeypatch):
 		},
 	)
 	assert global_scope.effective(False) is global_scope
-
-
-def test_no_wait_factor_reaches_another_synthesizer_outside_scope_all(monkeypatch):
-	# Read from the fields, so a new wait factor that effective() forgets fails here. The global
-	# factor only scales the others.
-	module = load_settings_module(monkeypatch, {"WorldVoice": {"pipeline": {}}})
-	names = {field.name for field in fields(module.PipelineSettings) if field.name.endswith("_wait_factor")}
-	factors = dict.fromkeys(names - {"global_wait_factor"}, 30)
-	assert "segment_wait_factor" in factors
-	settings = module.PipelineSettings(**{**module.DEFAULT_PIPELINE_SETTINGS, **factors})
-	scoped = settings.effective(False)
-	assert {name: getattr(scoped, name) for name in factors} == dict.fromkeys(factors, 0)
 
 
 @pytest.mark.parametrize(
