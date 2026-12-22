@@ -93,7 +93,7 @@ Remove `prune_assignments` (`roles:9-18`), `ConfigRoleRepository.prune` (`roles:
 - Role voice of a removed voice: skipped, main voice speaks; stored; speaks again once the voice is back (new catalog).
 - Engine option off: any engine's available role speaks (unchanged); toggling the option on in the panel changes only the lists until OK, then other engines' roles are skipped; off again → they speak again.
 - Explicit "no-select" for a locale in the panel removes it, also when the stored role is another engine's (reachable with the option unticked in the panel, or by choosing a voice and then "no-select").
-- Profile switch to a profile whose voice is another engine's: ~~no role write any more (the old prune wrote into the active profile's `role` section)~~ Corrected by `fix/profile-voice-writes`: with "keep main speech role and locale speech role consistent" on, the switch still saved the roles, and saving rewrote the whole `role` section, so every role was copied into the profile. Now only the main locale's role is written, and only when it differs.
+- Profile switch to a profile whose voice is another engine's: ~~no role write any more (the old prune wrote into the active profile's `role` section)~~ Corrected by `fix/profile-voice-writes`: with "keep main speech role and locale speech role consistent" on, the switch still saved the roles, and saving rewrote the whole `role` section, so every role was copied into the profile. Now only the main locale's role is written, and only when it differs; a legacy full-locale role of the normal configuration is also emptied in the profile.
 - Main voice of another engine than a full-locale legacy key: D2 falls through to the primary key.
 
 ## 5. Panel layout and strings

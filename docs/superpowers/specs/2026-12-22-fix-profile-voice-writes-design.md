@@ -18,7 +18,7 @@ Paths without a prefix are under `addon/synthDrivers/WorldVoice/`; line numbers 
 | D1: loading a configuration (start, profile switch) writes no voice parameter at all, not even the main voice's or those of voices kept consistent with it (§3.3) | Decided by orchestrator with the recommended default; user may override before merge |
 | D2: "keep main speech role and locale speech role consistent" still writes the main locale's role into a profile whose main voice differs; no other role (§3.1) | as D1 |
 | D3: every role save still removes legacy full-locale roles (`zh_TW`), now as an empty voice, also in a profile (§3.1) | as D1 |
-| D4: turning "keep parameters consistent" off keeps, and stores, the values the loaded voices have at that moment, as today (§3.4) | as D1 |
+| D4: turning "keep parameters consistent" off keeps, and stores, the values the loaded voices have at that moment, as today (§3.4). Turning it on also stores values for every loaded voice, as today: the main voice's parameters, where a voice's differ | as D1 |
 | D5: a value set back to what the normal configuration says is stored in the profile, like NVDA's own settings; this includes the Voice panel's Cancel (§4) | as D1 |
 
 ## 2. Problem
@@ -41,6 +41,8 @@ Reading the paths around A to D showed three more of the same kind:
 ### 3.1 Roles (`voices/roles.py`)
 
 `save(assignments)` compares each locale with the stored role and writes `{"voice": voice}` only where it differs. A stored role missing from `assignments`, or stored under a full locale, is written as `{"voice": ""}`; both readers already treat that as unassigned (`:42`, `:51`). A value that is not a section stays, and its locale is not written, as today.
+
+A switch to a profile with another main voice is such a save (D2). If the normal configuration still has a legacy full-locale role, the switch therefore also writes, for example, `zh_TW` with an empty voice into the profile (D3).
 
 The full-locale cleanup keeps its rule (every save) because the Speech Role panel can neither show nor remove such a role. In a profile the empty voice hides a normal-configuration role the lookup should not use either; the normal configuration's own next save empties it there.
 
@@ -68,16 +70,22 @@ Steps 3 and 4 also run when NVDA aborts step 2 with an error. NVDA hands over a 
 
 The Voice panel's Cancel also calls `loadSettings()` (`ref/nvda/source/gui/settingsDialogs.py:1628`). Values tried in the panel were saved as they were tried, so there step 2 must save. NVDA has three callers: start (no voice set yet, `sdh:384`), profile switch (`onlyChanged=True`, `sdh:600`) and Cancel (neither). `loadSettings` saves only in the third case.
 
+*Corrected after review (2026-12-22), I1:* Cancel skips steps 1 and 4.
+
+- Step 1 would set the main voice back to its own values. Where NVDA's differ, step 2 would then save the difference though nobody tried a value. Without step 1 the state holds the loaded values plus the tried ones, and only the tried ones change.
+- Step 4 would mark every current value as loaded. NVDA's and WorldVoice's settings are two dialogs that can be open together, so values pending in the Speech Role panel would count as loaded: its OK would not save them, and its Cancel would not undo them.
+
 Consequence of D1: where NVDA's speech section and the voice's own values differ, the main voice speaks with NVDA's value, as today, but the difference is no longer copied into the voice's own values. Example: a profile only selects voice Y; the normal configuration's rate goes from 50 to 60, then back to 50. Y speaks at 60, then 50. Before, the first visit stored 60 for Y in the profile and the second visit spoke at 60.
 
 ### 3.4 Speech Role panel (`rolePresenter.py`)
 
 - When OK turns parameter consistency off, all current values are saved (`commit(..., everything=True)`): the voices then keep what they inherited, which was never stored. Otherwise a restart would bring back each voice's older own values. In every other case only changed values are saved.
+- The main voice's variant goes to NVDA's speech section too (*Corrected after review (2026-12-22), I2*). NVDA's value wins on the next load, so without it the old variant, or the previous main voice's, came back after a restart or a profile switch. The synth offers NVDA the variant for every engine, so an engine without variants writes `default`.
 - `inflection` and `rateBoost` go to NVDA's speech section only if the main voice's engine has them, matching the settings the synth offers NVDA (`__init__.py:145-153`).
 
 ### 3.5 The three consistency options on a profile switch
 
-- **Roles:** the setter runs with the new profile's option and roles; only the main locale's role can be written, and only if it differs (D2).
+- **Roles:** the setter runs with the new profile's option and roles; only the main locale's role can be written, and only if it differs (D2), besides emptying legacy full-locale roles (D3; *Corrected after review (2026-12-22), M4*).
 - **Parameters:** read again on every load. On → values follow the main voice in memory only. Off → each voice reads its own values.
 - **Engine:** only filters which role speaks; it writes nothing (`voices/mainLocalePolicy.py:41-43`).
 
@@ -85,13 +93,15 @@ Consequence of D1: where NVDA's speech section and the voice's own values differ
 
 - **Set back to the default in a profile** where the normal configuration says 80: 50 differs from 80, so 50 is stored in the profile and stays there.
 - **Set back to the normal configuration's value in a profile that has its own:** stored in the profile (D5). NVDA offers no way to remove a key, and its own settings behave the same.
-- **Cancel in the Voice panel inside a profile:** values and main-locale roles tried in the panel were written live, and Cancel writes the old values back. They are right, but the profile now has its own copy (D5). Avoiding this needs the panel to hold its writes until OK; not done here. Also unchanged: Cancel does not restore the parameters of a voice tried and left, or another language's role that followed a voice tried.
+- **Cancel in the Voice panel inside a profile:** values and main-locale roles tried in the panel were written live, and Cancel writes the old values back. They are right, but the profile now has its own copy (D5). With parameter consistency on, that is a copy for every loaded voice. A value nobody tried is not written (§3.3). Avoiding this needs the panel to hold its writes until OK; not done here. Also unchanged: Cancel does not restore the parameters of a voice tried and left, or another language's role that followed a voice tried.
 - **Repeated save without a change:** no write; the profile is not marked for saving.
 - **Other engines' roles:** kept and skipped at lookup as before; no longer copied.
 - **Removed role in the normal configuration:** leaves `voice = ""` there; harmless.
 - **Data already copied into profiles** stays (U2). To make a profile follow again, the user can recreate it.
 - **Role removed in a profile, later changed in the normal configuration:** stays removed in the profile.
-- **Parameter consistency on, main voice's engine without `inflection`:** a reload now takes the main voice's stored `inflection` instead of keeping the previous one. That engine does not use it.
+- **Parameter consistency on, main voice's engine without `inflection`:** a reload now takes the main voice's stored `inflection` instead of keeping the previous one. ~~That engine does not use it.~~ *Corrected after review (2026-12-22), M2:* a role voice of another engine may use it. The other voices inherit during `reload()`, from a main voice that still is the previous configuration's, and NVDA then sets no `inflection` for an engine without it. So such a role voice's `inflection` depends on which configuration was active before. Example: main voice eSpeak NG with 70 in the normal configuration, VE in Word and Excel; an eSpeak NG role voice has 70 after normal → Word and 50 after Excel → Word. It needs parameter consistency on and engine consistency off, both not the default. Accepted; nothing is stored.
+- **Main voice changed where its values were NVDA's, not its own (review M1):** the voice left behind keeps NVDA's values in memory until the next profile switch or restart; nothing is stored. Rereading it at the change is not a safe fix. Going back to it in the settings ring would then speak with other values than before, and Cancel after trying another voice would store NVDA's values again (I1).
+- **Another voice chosen inside a profile:** NVDA saves all its settings with the voice, so the voice's rate, pitch and others that differ from the normal configuration are stored in the profile's speech section and stay there. This is NVDA's behaviour, unchanged.
 
 ## 5. Compatibility
 
@@ -101,7 +111,7 @@ Consequence of D1: where NVDA's speech section and the voice's own values differ
 
 ## 6. Tests
 
-Real two-layer configuration: `tests/nvda_profiles.py` runs NVDA's own `AggregatedSection` (from `ref/nvda`) over plain dicts, with the real WorldVoice spec shape, and NVDA's own `SynthDriver.loadSettings`. On it, `tests/test_profile_voice_writes.py` covers A to G, the round trips of §4, both consistency options, Cancel, ending the synth after a switch, repeated saves, and a Hypothesis property: whatever the profiles contain, switching writes no voice parameter and leaves each voice with the values the merged configuration gives.
+Real two-layer configuration: `tests/nvda_profiles.py` runs NVDA's own `AggregatedSection` (from `ref/nvda`) over plain dicts, with the real WorldVoice spec shape, and NVDA's own `SynthDriver.loadSettings`. On it, `tests/test_profile_voice_writes.py` covers A to G, the round trips of §4, both consistency options, Cancel (nothing tried, one parameter, another voice, with edits pending in the Speech Role panel), the Speech Role panel's OK, ending the synth after a switch, repeated saves, and a Hypothesis property: whatever the profiles contain, switching, or cancelling the Voice panel untouched, writes no voice parameter and leaves each voice with the values the merged configuration gives.
 
 Unit tests: store (only changed values, everything, failed save), repository (no write on load, subset, unstored default), roles (only changed, empty voice, scalars), presenter (consistency turned off, unsupported parameters).
 
@@ -117,6 +127,8 @@ Mutation: `voices/roles.py` and the changed functions of the other modules, on a
 4. A VE or Cerence role voice with rate 80 in Word and 50 in the normal configuration: 80 right after switching to Word. Change the synthesizer there and back: still 80.
 5. A profile that uses eSpeak NG as the synthesizer: switch between it and Word a few times; no `[[voices]]` entries appear in it.
 6. In Word: Voice panel, change the rate, Cancel: the old rate is back, also after a restart.
+7. Word has its own main voice, whose own rate differs from NVDA's. In Word, open NVDA's voice settings and press Escape: `profiles/word.ini` is unchanged after NVDA+Ctrl+C.
+8. Speech Role panel: change the main voice's variant, OK. Switch to a profile and back, then restart: the new variant stays. The same after choosing another voice for the main language: it keeps its own variant.
 
 ## 7. Strings and documentation
 
