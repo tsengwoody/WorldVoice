@@ -241,8 +241,8 @@ class _SequenceDetection:
 		if not self.detector._covers(target, script):
 			return targets
 		for index in range(len(stretch_states) - 1, -1, -1):
-			language, base_language = stretch_states[index]
-			if not self.keeps(language, base_language, script):
+			language, stretch_base = stretch_states[index]
+			if not self.keeps(language, stretch_base, script):
 				targets[index] = target
 			elif primary_language(language) != primary_language(target):
 				break
