@@ -41,7 +41,7 @@ def remove_thousands_separators(speech_sequence, settings: "PipelineSettings", c
 _WORD_CHARACTER_RE = re.compile(r"\w")
 
 
-def _split_numbers_for_language(text: str, number_re: re.Pattern = NUMBER_RE) -> Iterator[tuple[str, str]]:
+def _split_numbers_for_language(text: str) -> Iterator[tuple[str, str]]:
 	"""Yield ("text", str) and ("number", str) parts of *text* for a number-language wrapper.
 
 	A sign right after a word character is a hyphen, as in "COVID-19" or "中-1", and stays with the
@@ -52,7 +52,7 @@ def _split_numbers_for_language(text: str, number_re: re.Pattern = NUMBER_RE) ->
 	NUMBER_RE's matches.
 	"""
 	position = 0
-	for match in number_re.finditer(text):
+	for match in NUMBER_RE.finditer(text):
 		start = match.start()
 		if text[start] in "+-" and start > 0 and _WORD_CHARACTER_RE.match(text[start - 1]):
 			start += 1

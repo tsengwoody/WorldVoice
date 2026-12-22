@@ -3,7 +3,7 @@ which the stage may also remove."""
 
 import re
 from collections.abc import Iterable, Iterator
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from speech.commands import BreakCommand
 
@@ -20,18 +20,6 @@ from .sequence import SpeechCmd, _is_spoken, _opens_item
 
 if TYPE_CHECKING:
 	from .settings import PipelineSettings
-
-
-def _split_by(regex: re.Pattern, text: str) -> Iterator[tuple[Literal["text", "match"], str | re.Match]]:
-	"""Yield ("text", str) for the non-empty parts between matches and ("match", Match) for each match."""
-	pos = 0
-	for match in regex.finditer(text):
-		if match.start() > pos:
-			yield ("text", text[pos : match.start()])
-		yield ("match", match)
-		pos = match.end()
-	if pos < len(text):
-		yield ("text", text[pos:])
 
 
 _PUNCTUATION_RE_CACHE: dict[str, re.Pattern] = {}
@@ -62,11 +50,14 @@ def _split_punctuation_segments(
 	punctuation run surrounded by digits (e.g. the comma in "12,500" or the
 	dot in "3.5") is part of a "text" segment.
 	"""
-	for kind, value in _split_by(regex, text):
-		if kind == "text":
-			yield ("text", value)
-		else:
-			yield ("punct", value.group())
+	position = 0
+	for match in regex.finditer(text):
+		if match.start() > position:
+			yield ("text", text[position : match.start()])
+		yield ("punct", match.group())
+		position = match.end()
+	if position < len(text):
+		yield ("text", text[position:])
 
 
 def inject_punctuation_pause(
