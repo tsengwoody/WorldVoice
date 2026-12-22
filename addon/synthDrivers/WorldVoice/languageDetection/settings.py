@@ -116,7 +116,8 @@ class DetectionSettingsService:
 
 
 def _shared_characters_mode(stored: str) -> str:
-	"""The stored mode, or SHARED_FOLLOW for a value this version does not know (spec §5)."""
+	"""The stored mode, or SHARED_FOLLOW for a value this version does not know, such as one
+	a newer version stored."""
 	return stored if stored in SHARED_CHARACTERS_MODES else SHARED_FOLLOW
 
 

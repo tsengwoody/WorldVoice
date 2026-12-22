@@ -115,16 +115,15 @@ DETECTION_SCRIPTS: tuple[DetectionScript, ...] = (
 	DetectionScript("Latin", "latinCharactersLanguage", "en"),
 	DetectionScript("Han", "cjkCharactersLanguage", "ja"),
 	DetectionScript("Arabic", "arabicCharactersLanguage", "ar"),
-	# The first candidates of their scripts, which detection took before these choices existed.
+	# The first candidates of their scripts, so the default agrees with the candidate order.
 	DetectionScript("Cyrillic", "cyrillicCharactersLanguage", "ru"),
 	DetectionScript("Devanagari", "devanagariCharactersLanguage", "hi"),
 )
 
-# The order in which a character of a script several languages share tries its languages (spec
-# feat/shared-characters-main §2): the current language first, as before this choice existed (follow),
-# or, when detection switched the current language away from the main language, the main language,
-# then the language assumed for the script, then the current one (main). In the Unicode Detection
-# panel's order.
+# The order in which a character of a script several languages share tries its languages: the current
+# language first (follow, the default), or, when detection switched the current language away from
+# the main language, the main language, then the language assumed for the script, then the current
+# one (main). In the Unicode Detection panel's order.
 SHARED_FOLLOW = "follow"
 SHARED_MAIN = "main"
 SHARED_CHARACTERS_MODES = (SHARED_FOLLOW, SHARED_MAIN)

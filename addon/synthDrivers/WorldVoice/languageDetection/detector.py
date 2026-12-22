@@ -41,10 +41,10 @@ class LanguageDetector:
 
 	def _candidate_order(self, script, current_language, base_language, settings):
 		"""The current language (A), the base language (B) and the language assumed for script (C) in
-		the order the shared characters mode tries them (spec feat/shared-characters-main §2): A B C, or
-		B C A under "Follow main language" when A is a language detection switched to (another primary
-		language than B's). A missing base or assumed language is left out, so with no base nothing
-		counts as switched."""
+		the order the shared characters mode tries them: A B C, or B C A under "Follow main language"
+		when A is a language detection switched to (another primary language than B's). A missing base
+		or assumed language is left out, so with no base nothing counts as switched.
+		2026-12-20-feat-shared-characters-main-design.md has the cases."""
 		current = (current_language,)
 		base = () if base_language is None else (base_language,)
 		configured = settings.script_language.get(script)
@@ -91,7 +91,7 @@ class LanguageDetector:
 		# (pipeline.numberStages.detect_with_number_language), so a decimal digit of any script stays
 		# in the run. Under "Follow surrounding text language" (digits_by_script) a digit with a
 		# script, such as a Devanagari one, follows the letter rule of its script, as a voice of
-		# another script may not read it (spec fix/script-digit-language G1).
+		# another script may not read it.
 		if character.isdecimal() and not digits_by_script:
 			return current_language
 		return self._script_language(character, current_language, base_language, settings)
@@ -148,10 +148,13 @@ class LanguageDetector:
 class _SequenceDetection:
 	"""One add_detected_language_commands call: the values read once for it, and the language state.
 
-	base_language is the language of the last language command (the base), current_language the language of the run
-	in progress; both carry from one utterance to the next (spec fix/leading-punctuation-language D11).
+	base_language is the language of the last language command, current_language the language of the
+	run in progress. Both carry from one utterance to the next, as the voice does: when detection runs
+	before NVDA's speech manager, that replays the last switch at the next utterance.
+
 	Leading punctuation follows the text after it: the characters at an item's start that decide
-	nothing take the language of the first character that decides.
+	nothing take the language of the first character that decides
+	(2026-11-09-fix-leading-punctuation-language-design.md).
 	"""
 
 	def __init__(self, detector, settings, digits_by_script, default_lang):
@@ -163,17 +166,18 @@ class _SequenceDetection:
 		self.current_language = default_lang
 
 	def decides(self, character):
-		"""Whether character decides the language of the characters before it (spec D1): a character
-		with a script of its own, or a decimal digit under "main" or a locale (a stop)."""
+		"""Whether character decides the language of the characters before it: a character with a
+		script of its own, or a decimal digit under "main" or a locale (a stop)."""
 		return self.is_stop(character) or get_script(ord(character)) not in _NO_SCRIPT
 
 	def is_stop(self, character):
-		"""A decimal digit under "main" or a locale: it keeps the run before it in the current language
-		(spec D2, D9); such numbers are wrapped before detection."""
+		"""A decimal digit under "main" or a locale: it keeps the run before it in the current
+		language, as such numbers are wrapped in their number language before detection."""
 		return character.isdecimal() and not self.digits_by_script
 
 	def ends_item(self, command):
-		"""Whether command, which is no text and no number wrapper, ends an item (spec U5, D5)."""
+		"""Whether command, which is no text and no number wrapper, ends an item: every command but a
+		pause a stage put inside the item. A document language command always does."""
 		return isinstance(command, LangChangeCommand) or not self.detector._is_internal_break(command)
 
 	def plan(self, commands, index, came_before):
@@ -182,11 +186,12 @@ class _SequenceDetection:
 
 		The run ends at the item's first deciding character. When nothing decided earlier in the
 		utterance (came_before is False), an item with no deciding character looks ahead across items
-		and commands to the first one in the utterance (spec U7). A number wrapper or a stop ends the
-		run without deciding (D2, D3, D9), and so does the utterance's end.
+		and commands to the first one in the utterance. A number wrapper or a stop ends the run
+		without deciding, and so does the utterance's end.
 
 		Returns where the run ends, as (index, offset) of the first position after it, and the target
-		of each stretch of the run between NVDA language commands (None: today's rule).
+		of each stretch of the run between NVDA language commands (None: each character is read by the
+		per-character rule, _language_for_character, which keeps the language in force).
 		"""
 		# The state at the start of each stretch, (language in force, base language), and the state the
 		# deciding character meets.
@@ -215,22 +220,23 @@ class _SequenceDetection:
 		letter of script: language covers the script and a letter of script met in that state would
 		stay in it. Under "Follow main language" a language detection switched to keeps it only when the
 		base language cannot read script and the assumed language cannot either or is of language's own
-		primary language (spec feat/shared-characters-main §2); asking find_language_for_script keeps
-		reading and leading punctuation in one order."""
+		primary language; asking find_language_for_script keeps reading and leading punctuation in one
+		order."""
 		if not self.detector._covers(language, script):
 			return False
 		kept = self.detector.find_language_for_script(script, language, self.settings, base_language)
 		return primary_language(kept) == primary_language(language)
 
 	def stretch_targets(self, character, stretch_states, current_language, base_language):
-		"""The target of each stretch of a run that the deciding character ends (spec D2, D10).
+		"""The target of each stretch of a run that the deciding character ends; None keeps the
+		stretch in its own language.
 
 		target is what the character gets with the state it meets. Every stretch keeps its language when
-		target does not cover the script (no installed voice reads it: nothing changes, spec §4.4).
+		target does not cover the script: no installed voice reads it, so a switch would gain nothing.
 		Otherwise the stretches are decided from the last one back: a stretch that keeps its language
 		(keeps) keeps it, and once one keeps a language of another primary than target, every stretch
-		before it keeps today's rule too, so the run never goes target, that language, target (spec D6,
-		review I2). Within one item, where a run has one stretch, this is D2.
+		before it keeps its own too. So the run never goes target, that language, target: following the
+		text never adds a voice switch. Within one item a run has one stretch.
 		"""
 		if self.is_stop(character):
 			return [None] * len(stretch_states)
@@ -256,7 +262,8 @@ class _SequenceDetection:
 	def detect(self, commands):
 		"""Detect one utterance."""
 		at_item_start = True
-		# Whether a deciding character or a number wrapper came earlier in the utterance (spec U7, D9).
+		# Whether a deciding character or a number wrapper came earlier in the utterance: with one, an
+		# item with no deciding character of its own does not look ahead (plan).
 		came_before = False
 		# The planned run: where it ends and the targets of its stretches still to come.
 		run_end, run_targets = (0, 0), [None]
@@ -265,7 +272,7 @@ class _SequenceDetection:
 				self.base_language = command.lang or self.default_lang
 				self.current_language = self.base_language
 				if isinstance(command, WVLangChangeCommand):
-					# A number wrapper continues the item; what follows it is no longer at its start (D3).
+					# A number wrapper continues the item: what follows it is not at the item's start.
 					at_item_start = False
 					came_before = True
 				else:
@@ -310,7 +317,7 @@ class _SequenceDetection:
 
 
 def _utterances(speech_sequence):
-	"""The sequence cut into utterances, each with the command that ends it (spec U8): NVDA's speech
+	"""The sequence cut into utterances, each with the command that ends it: NVDA's speech
 	manager ends one at an EndUtteranceCommand and before a ConfigProfileTriggerCommand, as
 	pipeline.sequence._ends_utterance reads them (this package imports no pipeline module)."""
 	utterance = []
