@@ -644,12 +644,6 @@ def test_log_panel_save_of_an_unchanged_enable_flag_writes_nothing(monkeypatch, 
 	assert dict(section)["enable"] is enabled
 
 
-# BaseSettingsPanel choices
-
-
-# UnicodeDetectionSettingsPanel
-
-
 # What NVDA calls on each panel after building it; none may reach the settings it would edit.
 AFTER = {
 	"SpeechRoleSettingsPanel": ("postInit", "onDiscard", "onSave"),

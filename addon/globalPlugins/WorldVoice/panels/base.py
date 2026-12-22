@@ -26,34 +26,17 @@ class BaseSettingsPanel(SettingsPanel):
 	settings = OrderedDict({})  # noqa: RUF012
 	field = "WorldVoice"
 
-	def makeSettings(self, settingsSizer, settingsSizerHelper=None):
-		if not settingsSizerHelper:
-			settingsSizerHelper = guiHelper.BoxSizerHelper(self, sizer=settingsSizer)
+	def makeSettings(self, settingsSizer):
+		settingsSizerHelper = guiHelper.BoxSizerHelper(self, sizer=settingsSizer)
 		for k, v in self.settings.items():
-			if "options" in v:
-				attr = k + "Selection"
-				options = v["options"]
-				widget = settingsSizerHelper.addLabeledControl(
-					v["label"],
-					wx.Choice,
-					choices=list(options.values()),
-				)
-				setattr(self, attr, widget)
-				try:
-					index = list(v["options"].keys()).index(str(config.conf["WorldVoice"][self.field][k]))
-				except Exception:  # noqa: BLE001 - a missing or invalid stored value selects the first option
-					log.debugWarning(f"Invalid stored WorldVoice {self.field} {k}", exc_info=True)
-					index = 0
-				widget.Selection = index
-			else:
-				setattr(
-					self,
-					k + "CheckBox",
-					settingsSizerHelper.addItem(wx.CheckBox(self, label=v["label"])),
-				)
-				# A value NVDA refuses on read shows the default, so the panel still opens.
-				value = read_stored(config.conf["WorldVoice"][self.field], k, v.get("default", False))
-				getattr(self, k + "CheckBox").SetValue(_asBool(value))
+			setattr(
+				self,
+				k + "CheckBox",
+				settingsSizerHelper.addItem(wx.CheckBox(self, label=v["label"])),
+			)
+			# A value NVDA refuses on read shows the default, so the panel still opens.
+			value = read_stored(config.conf["WorldVoice"][self.field], k, v.get("default", False))
+			getattr(self, k + "CheckBox").SetValue(_asBool(value))
 		return settingsSizerHelper
 
 	def onSave(self) -> None:
@@ -65,13 +48,7 @@ class BaseSettingsPanel(SettingsPanel):
 		Every widget is read before anything is written, so a failed read leaves config untouched.
 		"""
 		try:
-			values = {}
-			for k, v in self.settings.items():
-				if "options" in v:
-					widget = getattr(self, k + "Selection")
-					values[k] = list(v["options"].keys())[widget.GetSelection()]
-				else:
-					values[k] = getattr(self, k + "CheckBox").IsChecked()
+			values = {k: getattr(self, k + "CheckBox").IsChecked() for k in self.settings}
 			for k, value in values.items():
 				config.conf["WorldVoice"][self.field][k] = value
 		except Exception:

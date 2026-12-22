@@ -13,7 +13,6 @@ from logHandler import log
 from ..workspace import workspace_path
 from .discovery import (
 	EngineSpec,
-	coerce_bool,
 	discover_engine_specs,
 	get_engine_enabled as _get_engine_enabled,
 	load_enabled_engine_classes,
@@ -54,7 +53,4 @@ def available_engine_specs() -> tuple[EngineSpec, ...]:
 
 
 def get_engine_enabled(engine_name: str, engine_config) -> bool:
-	spec = ENGINE_SPEC_INDEX.get(engine_name)
-	if spec is None:
-		return engine_name in engine_config and coerce_bool(engine_config[engine_name])
-	return _get_engine_enabled(engine_config, spec)
+	return _get_engine_enabled(engine_config, ENGINE_SPEC_INDEX[engine_name])
