@@ -120,7 +120,10 @@ class RolePanelPresenter:
 		manager = self._manager
 		if self.keepParameters:
 			manager.preview_voice_parameter_consistent(manager.default_voice_instance)
-		self._edit.apply()  # A failure leaves everything below unsaved.
+		# Voices kept consistent follow the main voice without storing its values. When the option is
+		# turned off they keep the values they have now, so those are stored too, changed or not.
+		released = manager.parameter_consistency.enabled and not self.keepParameters
+		self._edit.apply(everything=released)  # A failure leaves everything below unsaved.
 
 		# Only the locales the user changed are written; the rest, other engines' roles included, stay.
 		assignments = manager.roles.assignments()
@@ -145,9 +148,14 @@ class RolePanelPresenter:
 		except KeyError:
 			section = None
 		if section is not None:
-			snapshot = manager.settings.snapshot(manager.default_voice_name)
+			main = manager.default_voice_name
+			snapshot = manager.settings.snapshot(main)
+			# The synth offers NVDA these only if the main voice's engine has them. NVDA then has no
+			# value to compare one with, and would copy it into the active configuration profile.
+			unsupported = {"inflection", "rateBoost"} - self.capabilities(main)
 			for parameter in PARAMETER_NAMES:
-				section[parameter] = getattr(snapshot, parameter)
+				if parameter not in unsupported:
+					section[parameter] = getattr(snapshot, parameter)
 
 		self._pending.clear()
 		self._beforeParameterPreview = None

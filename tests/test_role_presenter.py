@@ -52,6 +52,7 @@ def env(monkeypatch):
 	manager.catalog = module.VoiceCatalog.from_specs(voice._state.spec for voice in voices.values())
 	manager._default_voice_instance = a
 	manager.get_voice_instance = voices.__getitem__
+	manager.get_voice_capabilities = lambda name: types.SimpleNamespace(settings=frozenset())
 	conf["speech"] = {"WorldVoice": {"voice": a.name}}
 	switched = []
 
@@ -145,6 +146,34 @@ def test_unticking_a_consistency_that_was_already_on_changes_nothing(env):
 	assert env.b.rate == 64
 	env.presenter.setParameterConsistency(True)
 	assert env.b.rate == 50
+
+
+def test_turning_parameter_consistency_off_stores_the_values_the_voices_have(env):
+	# A voice loaded while the option is on follows the main voice without storing its values.
+	# Turned off, the voices keep them, so a restart must find them too.
+	env.a.rate = 72
+	env.a.commit()
+	env.conf["WorldVoice"]["autoLanguageSwitching"]["keepMainLocaleParameterConsistent"] = True
+	env.manager.settings.set_inheritance(
+		lambda spec: env.manager.parameter_consistency.inherited(env.manager.settings, env.a.name),
+	)
+	late = env.manager.settings.ensure(type(env.a._state.spec)("late", "A:late", "A:late", "en", "A", "en"))
+	env.presenter.discard()  # re-read pending flags from config
+	env.presenter.apply()
+	assert "A:late" not in env.conf["WorldVoice"]["voices"]
+	env.presenter.setParameterConsistency(False)
+	env.presenter.apply()
+	assert env.conf["WorldVoice"]["voices"]["A:late"] == {"rate": 72}
+	env.manager.settings.reload("A:late")
+	assert late.get("rate") == 72
+
+
+@pytest.mark.parametrize("optional", [frozenset(), frozenset({"inflection", "rateBoost"})])
+def test_apply_writes_nvdas_section_only_what_the_main_voice_supports(env, optional):
+	env.manager.get_voice_capabilities = lambda name: types.SimpleNamespace(settings=optional)
+	env.presenter.apply()
+	section = env.conf["speech"]["WorldVoice"]
+	assert set(section) == {"voice", "rate", "pitch", "volume", *optional}
 
 
 def test_engine_consistency_preview_cancel_and_apply(env):
