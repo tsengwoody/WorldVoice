@@ -161,7 +161,15 @@ def test_apply_writes_nvdas_section_only_what_the_main_voice_supports(env, optio
 	env.manager.get_voice_capabilities = lambda name: types.SimpleNamespace(settings=optional)
 	env.presenter.apply()
 	section = env.conf["speech"]["WorldVoice"]
-	assert set(section) == {"voice", "rate", "pitch", "volume", *optional}
+	assert set(section) == {"voice", "variant", "rate", "pitch", "volume", *optional}
+
+
+def test_apply_gives_nvda_the_variant_of_a_main_voice_without_variants(env):
+	# The synth offers NVDA the variant for every engine, so an engine without variants must not
+	# leave the previous main voice's there.
+	env.conf["speech"]["WorldVoice"]["variant"] = "old"
+	env.presenter.apply()
+	assert env.conf["speech"]["WorldVoice"]["variant"] == "default"
 
 
 def test_engine_consistency_preview_cancel_and_apply(env):

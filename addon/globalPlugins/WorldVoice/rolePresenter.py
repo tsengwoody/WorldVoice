@@ -120,8 +120,8 @@ class RolePanelPresenter:
 		manager = self._manager
 		if self.keepParameters:
 			manager.preview_voice_parameter_consistent(manager.default_voice_instance)
-		# Voices kept consistent follow the main voice without storing its values. When the option is
-		# turned off they keep the values they have now, so those are stored too, changed or not.
+		# A voice that takes the main voice's values as it loads does not store them. When the option is
+		# turned off the voices keep the values they have now, so those are stored too, changed or not.
 		released = manager.parameter_consistency.enabled and not self.keepParameters
 		self._edit.apply(everything=released)  # A failure leaves everything below unsaved.
 
@@ -153,7 +153,8 @@ class RolePanelPresenter:
 			# The synth offers NVDA these only if the main voice's engine has them. NVDA then has no
 			# value to compare one with, and would copy it into the active configuration profile.
 			unsupported = {"inflection", "rateBoost"} - self.capabilities(main)
-			for parameter in PARAMETER_NAMES:
+			# The variant too, which the synth always offers: NVDA's value wins at the next load.
+			for parameter in (*PARAMETER_NAMES, "variant"):
 				if parameter not in unsupported:
 					section[parameter] = getattr(snapshot, parameter)
 

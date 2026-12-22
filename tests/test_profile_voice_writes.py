@@ -319,6 +319,32 @@ def test_cancel_leaves_an_open_speech_role_panel_its_pending_edits(word_speaks_w
 	panel.close()
 
 
+def test_a_variant_chosen_in_the_speech_role_panel_survives_a_profile_switch(start):
+	base = configuration({"VE:a": {"variant": "old"}}, voice="VE:a", variant="old")
+	env = start(base, word={})
+	panel = env.role_panel()
+	panel.setVariant("VE:a", "new")
+	panel.apply()
+	panel.close()
+	env.switch("word")
+	env.switch()
+	assert env.synth.variant == "new"
+
+
+@pytest.mark.parametrize("own", ["own", "default"])
+def test_a_main_voice_chosen_in_the_speech_role_panel_keeps_its_own_variant(start, own):
+	base = configuration({"VE:b": {"variant": own}}, voice="VE:a", variant="old")
+	env = start(base, word={})
+	panel = env.role_panel()
+	panel.selectVoice("en", "VE:b")  # The main locale's role: the main voice follows it.
+	panel.apply()
+	panel.close()
+	assert (env.synth.voice, env.synth.variant) == ("VE:b", own)
+	env.switch("word")
+	env.switch()
+	assert (env.synth.voice, env.synth.variant) == ("VE:b", own)
+
+
 def test_a_change_after_a_switch_stores_only_that_parameter(start):
 	word = configuration(voice="VE:b", rate="70")
 	env = start(configuration({"VE:b": {"volume": "90"}}, voice="VE:a"), word=word)
