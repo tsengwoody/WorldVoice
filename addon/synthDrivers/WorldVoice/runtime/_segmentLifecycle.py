@@ -331,6 +331,7 @@ class SegmentLifecycle:
 		with self._condition:
 			if not operation._admitting or not operation.work.is_valid():
 				return None
+			# Never true today: an operation is discarded only after one of the above. Kept as a guard.
 			if operation not in self._operations:
 				return None
 			lease = ProducerLease(operation)

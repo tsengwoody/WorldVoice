@@ -25,8 +25,9 @@ def inject_segment_pause(
 
 	A run is what lies between two breaks of any kind (0 ms included: in WorldVoice each one ends a
 	segment) or utterance ends: the count restarts there, and not at a language, index or callback
-	command, which add no pause. Commands keep their order and never count. A segment length or
-	pause of 0 leaves the sequence alone, the same objects. The stage reads no context.
+	command, so a segment length means the same for every synth. Commands keep their order and never
+	count. A segment length or pause of 0 leaves the sequence alone, the same objects. The stage
+	reads no context.
 	"""
 	length = settings.segment_length
 	pause = settings.scaled_segment_wait()

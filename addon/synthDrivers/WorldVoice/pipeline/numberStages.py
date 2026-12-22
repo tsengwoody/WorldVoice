@@ -252,7 +252,9 @@ def _translate_number(
 
 @dataclass(frozen=True)
 class _NumberPauses:
-	"""The breaks the number stage adds, one instance of each per run, as the synth only reads their time."""
+	"""The breaks around and between numbers, one instance of each per run, as the synth only reads their
+	time. The breaks inside a number come from _translate_number.
+	"""
 
 	# Between a number and the spoken text next to it in its item; None without groups.
 	edge: SpeechCmd | None
@@ -268,10 +270,11 @@ class _NumberPauses:
 
 
 def _number_pauses(settings: "PipelineSettings") -> _NumberPauses | None:
-	"""The number stage's breaks, or None when it adds none.
+	"""The breaks around and between numbers, or None for none.
 
 	With a group size above 0 the number pause goes before and after a number, whatever the mode;
-	without groups only number mode adds breaks, between two numbers. A pause of 0 adds none.
+	without groups only number mode adds breaks, between two numbers. A pause of 0 adds none of
+	them; the pieces of a grouped number still get breaks between them (_translate_number).
 	"""
 	pause = settings.scaled_number_wait()
 	grouped = settings.group_size > 0
