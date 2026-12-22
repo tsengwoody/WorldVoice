@@ -387,6 +387,18 @@ def test_effective_matches_the_old_synth_scoping(monkeypatch):
 	assert global_scope.effective(False) is global_scope
 
 
+def test_no_wait_factor_reaches_another_synthesizer_outside_scope_all(monkeypatch):
+	# Read from the fields, so a new wait factor that effective() forgets fails here. The global
+	# factor only scales the others.
+	module = load_settings_module(monkeypatch, {"WorldVoice": {"pipeline": {}}})
+	names = {field.name for field in fields(module.PipelineSettings) if field.name.endswith("_wait_factor")}
+	factors = dict.fromkeys(names - {"global_wait_factor"}, 30)
+	assert "segment_wait_factor" in factors
+	settings = module.PipelineSettings(**{**module.DEFAULT_PIPELINE_SETTINGS, **factors})
+	scoped = settings.effective(False)
+	assert {name: getattr(scoped, name) for name in factors} == dict.fromkeys(factors, 0)
+
+
 @pytest.mark.parametrize(
 	("changes", "method", "expected"),
 	[
