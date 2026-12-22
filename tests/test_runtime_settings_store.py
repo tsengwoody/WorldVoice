@@ -180,8 +180,11 @@ def test_commit_saves_only_the_values_changed_since_the_last_save(store, repo):
 	state.update(rate=72)
 	store.commit("Fake:a")
 	assert repo.saves == [("Fake:a", {"rate": 72}), ("Fake:a", {})]
+	# Values read from another configuration are not changes.
+	repo.values["Fake:a"] = {"rate": 90}
 	store.reload("Fake:a")
 	store.commit("Fake:a")
+	assert state.get("rate") == 90
 	assert repo.saves[-1] == ("Fake:a", {})
 
 

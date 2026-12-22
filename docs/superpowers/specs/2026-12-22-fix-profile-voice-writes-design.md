@@ -64,6 +64,8 @@ NVDA keeps the main voice's parameters twice: in its speech section, which wins,
 3. The pipeline's wait factor is applied, as today.
 4. `VoiceManager.adopt_loaded_parameters()` lets the other voices follow the main voice (if kept consistent) and marks all values as loaded, so a later commit does not write them.
 
+Steps 3 and 4 also run when NVDA aborts step 2 with an error. NVDA hands over a setting its spec lacks as stored text ("70", "False"): it has the spec of the engine WorldVoice started with. The voice's setters (`bridge/voiceFacade.py`) now convert the six parameters; until now the later reload did.
+
 The Voice panel's Cancel also calls `loadSettings()` (`ref/nvda/source/gui/settingsDialogs.py:1628`). Values tried in the panel were saved as they were tried, so there step 2 must save. NVDA has three callers: start (no voice set yet, `sdh:384`), profile switch (`onlyChanged=True`, `sdh:600`) and Cancel (neither). `loadSettings` saves only in the third case.
 
 Consequence of D1: where NVDA's speech section and the voice's own values differ, the main voice speaks with NVDA's value, as today, but the difference is no longer copied into the voice's own values. Example: a profile only selects voice Y; the normal configuration's rate goes from 50 to 60, then back to 50. Y speaks at 60, then 50. Before, the first visit stored 60 for Y in the profile and the second visit spoke at 60.
