@@ -295,7 +295,7 @@ def test_first_voice_resolution_inherits_main_values_and_keeps_cancel_baseline(c
 		assert c.store.state("ok:b") is state
 		edit.discard()
 		assert voice.rate == 83
-		assert conf["WorldVoice"]["voices"]["ok:b"]["rate"] == 50
+		assert conf["WorldVoice"]["voices"] == {"ok:a": {"rate": "83"}}
 	finally:
 		if edit is not None:
 			edit.close()

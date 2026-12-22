@@ -84,8 +84,7 @@ def test_parameter_preview_is_undone_by_discard(env):
 	assert (env.a.rate, env.b.rate) == (72, 72)
 	env.presenter.discard()
 	assert (env.a.rate, env.b.rate) == (50, 50)
-	assert env.conf["WorldVoice"]["voices"][env.a.name]["rate"] == 50
-	assert env.conf["WorldVoice"]["voices"][env.b.name]["rate"] == 50
+	assert env.conf["WorldVoice"]["voices"] == {}
 
 
 def test_set_variant_previews_and_discard_restores(env):
@@ -224,7 +223,7 @@ def test_late_voice_is_restored_on_discard(env):
 	env.presenter.discard()
 	assert late.get("rate") == 50
 	assert env.b.rate == 50
-	assert env.conf["WorldVoice"]["voices"][env.b.name]["rate"] == 50
+	assert env.conf["WorldVoice"]["voices"] == {}
 
 
 def test_apply_rebases_voice_and_role_edit_state(env):

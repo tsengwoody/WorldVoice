@@ -83,3 +83,22 @@ def test_a_legacy_full_locale_role_is_emptied_in_a_profile(build):
 	assert role_section(word) == {"zh_TW": {"voice": ""}, "zh": {"voice": "VE:a"}}
 	env.roles.assign("zh", "VE:b")
 	assert env.roles.voice_for("zh_TW") == "VE:b"
+
+
+def voices_section(profile):
+	return profile.get("WorldVoice", {}).get("voices", {})
+
+
+def test_a_voice_first_used_in_a_profile_follows_the_normal_configuration(build):
+	word = {}
+	env = build({}, word=word)
+	env.conf.activate("word")
+	assert env.manager.resolve_playback("VE:b") is not None
+	assert (word, env.base, env.conf.dirty) == ({}, {}, set())
+	env.conf.activate()
+	env.store.state("VE:b").update(rate=80)
+	env.store.commit("VE:b")
+	assert voices_section(env.base) == {"VE:b": {"rate": 80}}
+	env.conf.activate("word")
+	env.store.reload("VE:b")
+	assert env.store.snapshot("VE:b").rate == 80
