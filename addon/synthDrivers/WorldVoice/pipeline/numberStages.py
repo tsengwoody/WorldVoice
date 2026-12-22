@@ -3,6 +3,7 @@ the pause between numbers (number_wait_factor); and the number language for lang
 
 import re
 from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from speech.commands import LangChangeCommand
@@ -251,6 +252,40 @@ def _translate_number(
 		yield piece
 
 
+@dataclass(frozen=True)
+class _NumberPauses:
+	"""The breaks the number stage adds, one instance of each per run, as the synth only reads their time."""
+
+	# Between a number and the spoken text next to it in its item; None without groups.
+	edge: SpeechCmd | None
+	# In place of the whitespace between two numbers.
+	gap: SpeechCmd
+	# At the start or end of the number's item.
+	item_edge: SpeechCmd
+
+	@property
+	def between_numbers_only(self) -> bool:
+		"""Whether numbers are only paused apart from each other, not from the text around them."""
+		return self.edge is None
+
+
+def _number_pauses(settings: "PipelineSettings") -> _NumberPauses | None:
+	"""The number stage's breaks, or None when it adds none.
+
+	With a group size above 0 the number pause goes before and after a number, whatever the mode;
+	without groups only number mode adds breaks, between two numbers. A pause of 0 adds none.
+	"""
+	pause = settings.scaled_number_wait()
+	grouped = settings.group_size > 0
+	if pause <= 0 or not (grouped or settings.number_mode == "number"):
+		return None
+	return _NumberPauses(
+		edge=NumberEdgeBreakCommand(pause) if grouped else None,
+		gap=NumberBreakCommand(pause),
+		item_edge=NumberItemEdgeBreakCommand(pause),
+	)
+
+
 def inject_numbers(
 	speech_sequence: Iterable[SpeechCmd],
 	settings: "PipelineSettings",
@@ -292,18 +327,11 @@ def inject_numbers(
 	if mode == "none" and group_size <= 0 and not wraps:
 		yield from speech_sequence
 		return
-	pause = settings.scaled_number_wait()
-	# Decided by the user (2026-11-01, U4, U5): the number pause goes before and after a number when
-	# the group size is above 0, whatever the mode; a pause of 0 adds no break at all. One instance
-	# each per run, as the synth only reads their time.
-	if pause > 0 and group_size > 0:
-		edges = (NumberEdgeBreakCommand(pause), NumberBreakCommand(pause), NumberItemEdgeBreakCommand(pause))
-	elif pause > 0 and mode == "number":
-		edges = (None, NumberBreakCommand(pause), NumberItemEdgeBreakCommand(pause))
-	else:
+	pauses = _number_pauses(settings)
+	if pauses is None:
 		yield from _inject_item_numbers(speech_sequence, settings, ctx, wraps, None)
 		return
-	yield from _merge_edge_breaks(_inject_item_numbers(list(speech_sequence), settings, ctx, wraps, edges))
+	yield from _merge_edge_breaks(_inject_item_numbers(list(speech_sequence), settings, ctx, wraps, pauses))
 
 
 def _spoken_kinds(text: str) -> list[str]:
@@ -331,29 +359,24 @@ def _inject_item_numbers(
 	settings: "PipelineSettings",
 	ctx: SpeechContext,
 	wraps: bool,
-	edges: tuple[SpeechCmd | None, SpeechCmd, SpeechCmd | None] | None,
+	pauses: _NumberPauses | None,
 ) -> Iterator[SpeechCmd]:
 	"""inject_numbers, item by item, without the merge of the breaks around an edge break.
 
-	*edges* is None, or the edge break, the break between two numbers that only whitespace
-	separates, and the edge break at an item's start or end; with it, *speech_sequence* is a list.
-	The edge break is None in number mode without groups: there the item edge break only goes
-	between a number that ends a spoken item and one that starts the next (spec G2, O2), at the end
+	With *pauses*, *speech_sequence* is a list. Where they are between numbers only, the item edge
+	break only goes between a number that ends a spoken item and one that starts the next, at the end
 	of the first item: an edge_before at the start of the second would sit in the same run, with the
-	same time, after it, so _merge_edge_breaks would always drop it (review M1).
+	same time, after it, so _merge_edge_breaks would always drop it.
 	"""
 	mode = settings.number_mode
 	group_size = settings.group_size
-	pause = settings.scaled_number_wait()
-	edge, gap_break, item_edge = edges or (None, None, None)
-	numbers_only = edge is None
+	item_edge = pauses.item_edge if pauses is not None else None
+	numbers_only = pauses is not None and pauses.between_numbers_only
 	# Whether a spoken item comes before this one in its utterance, and after it (review I1: an
 	# utterance, what the synth gets, is the sequence the rule speaks of); with *numbers_only*,
 	# whether the next spoken item starts with a number, and no edge_before (review M1).
 	spoken_before = False
-	spoken_after = (
-		_spoken_later(speech_sequence, numbers_only=numbers_only) if item_edge is not None else None
-	)
+	spoken_after = _spoken_later(speech_sequence, numbers_only=numbers_only) if pauses is not None else None
 	number_language = ctx.number_language if wraps else None
 	# Symbols are named for the number language, the language of the wrapper around every number;
 	# with no number language, for the language in force at that point of the sequence. The locale
@@ -383,12 +406,11 @@ def _inject_item_numbers(
 			# space could be a new punctuation pause point (review I1).
 			dot_rule=mode != "none" and not (wraps and kept[language]),
 			group_size=group_size,
-			pause=pause,
+			pause=settings.scaled_number_wait(),
 			name_of=namer(number_language or language),
 			number_language=number_language,
 			language=language,
-			edge=edge,
-			gap_break=gap_break,
+			pauses=pauses,
 			edge_before=item_edge if spoken_before and not numbers_only else None,
 			edge_after=item_edge if spoken_after and spoken_after[index] else None,
 		)
@@ -409,8 +431,7 @@ def _number_item_segments(
 	name_of: Callable[[str], str | None],
 	number_language: str | None,
 	language: str | None,
-	edge: SpeechCmd | None,
-	gap_break: SpeechCmd | None,
+	pauses: _NumberPauses | None,
 	edge_before: SpeechCmd | None,
 	edge_after: SpeechCmd | None,
 ) -> Iterator[SpeechCmd]:
@@ -420,15 +441,15 @@ def _number_item_segments(
 	*language*, the language in force. With *dot_rule*, a "." right after a number, or right before
 	one, is spoken apart from it.
 
-	With an *edge* break, a number gets it on each side where its item has spoken text, whatever
-	that text is (U3), outside the wrapper (O1). With a *gap_break*, whitespace between two numbers
-	becomes it, one pause between two numbers (O3; with or without an edge break since
-	feat/number-group-independent, U5). Text parts and numbers alternate, so the text next to a
-	number decides. An item that a number begins, or ends, with only whitespace before it, or after
+	With *pauses*, whitespace between two numbers becomes the gap break, one pause between two
+	numbers, and a number gets the edge break, when there is one, on each side where its item has
+	spoken text, whatever that text is, outside the wrapper. Text parts and numbers alternate, so the
+	text next to a number decides. An item that a number begins, or ends, with only whitespace before it, or after
 	it, starts with *edge_before*, or ends with *edge_after*, when that is not None: inject_numbers
 	passes one where spoken text comes before or after the item (corrected by
 	fix/number-edge-pause-items; this replaces O2 and D1, no edge break at an item's start or end).
 	"""
+	edge = pauses.edge if pauses is not None else None
 	parts = list(_split_numbers_for_language(item))
 	last = len(parts) - 1
 	spoken_kinds = [kind for kind, value in parts if value.strip()]
@@ -436,8 +457,8 @@ def _number_item_segments(
 		yield edge_before
 	for index, (kind, value) in enumerate(parts):
 		if kind == "text":
-			if gap_break is not None and 0 < index < last and value.isspace():
-				yield gap_break
+			if pauses is not None and 0 < index < last and value.isspace():
+				yield pauses.gap
 				continue
 			if dot_rule and index > 0 and value[0] == ".":
 				yield " "
