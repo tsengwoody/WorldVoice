@@ -192,3 +192,22 @@ spec 的理由是 O5（`2026-11-03-feat-segment-pause-design.md:96`）：「so N
 - Windows、真正的 NVDA、真正的語音引擎與語音、wx 介面。spec §4 的手動項目（安裝到 7.1 上、內建引擎朗讀、檔案匯入、載入外掛）仍需在 Windows 上做。
 - 更新時 DLL 被鎖住的情況。
 - 較舊的 NVDA 使用的 Python 3.11（只抽查了 3.10 與 3.13）。
+
+## 修正記錄
+
+日期：2026-12-22。四項都先對照程式與 spec 確認屬實，在同一個 commit `d142c89` 修正，只改註解與 docstring。
+
+| 項目 | 結果 | 修改 |
+| --- | --- | --- |
+| M1 | 已修正 | `_NumberPauses` 與 `_number_pauses` 改稱「數字前後與數字之間的停頓」，並說明停頓 0 時，分組數字的各段之間仍會加停頓（`_translate_number`） |
+| M2 | 已修正 | 理由改回 spec 的 O5：不在語言、索引、callback 命令重新計數，同樣的分段字數在每個合成器才有相同的意思 |
+| M3 | 已修正 | 重新換行，沒有超過 110 個字元的行 |
+| D4 | 保留檢查，加一行理由 | 現在到不了：operation 都是在停止接受 producer 或工作失效之後才移除，前一個檢查已先擋下；留著當保護 |
+
+驗證（在 `d142c89` 上）：
+
+- `prove_comments.py`：4 個檔案除了註解與 docstring 都和修改前相同。
+- 完整測試 3932 passed、0 failed、0 skipped；`compare_behaviour.py` 120,000 行，0 行不同。
+- `prek run --all-files` 8 個 hook 全部 Passed；`git diff --check` 乾淨；受保護路徑沒有修改。
+
+只有 Minor，所以不需要再審閱修正。
