@@ -12,6 +12,11 @@ from runtime_harness import (
 )
 from waiting import WAIT_TIMEOUT
 
+# The legacy boundary runs all the production code a native row runs. A few tests run on both, to show
+# that the runtime needs no NVDA; the others run on the legacy boundary only.
+legacy_contract = pytest.mark.parametrize("contract", ["legacy"], indirect=True)
+legacy_marker_contract = pytest.mark.parametrize("marker_contract", ["legacy"], indirect=True)
+
 
 @pytest.fixture(params=["native", "legacy"])
 def contract(monkeypatch, request):
@@ -50,6 +55,7 @@ def test_cached_a_b_a_restores_voice_language_and_parameters(contract):
 	assert c.repo.saves == []
 
 
+@legacy_contract
 def test_apply_rebases_discard_and_next_segment_uses_restored_settings(contract):
 	c = contract
 	edit = c.store.begin_edit()
@@ -75,6 +81,7 @@ def test_apply_rebases_discard_and_next_segment_uses_restored_settings(contract)
 		edit.close()
 
 
+@legacy_contract
 def test_synchronous_done_completes_once_and_filters_indexes(contract):
 	c = contract
 	request, futures = submit(c, "Contract:a")
@@ -105,6 +112,7 @@ def test_cancel_suppresses_completion_and_allows_following_request(contract):
 	assert [entry[1] for entry in c.core.spoken] == ["a", "b"]
 
 
+@legacy_contract
 def test_repeated_shutdown_closes_engine_once(contract):
 	c = contract
 	_, futures = submit(c, "Contract:a")
@@ -149,6 +157,7 @@ def completed(c, request):
 	assert request.remaining == 0
 
 
+@legacy_marker_contract
 def test_original_indexes_round_trip_without_internal_marker_leak(marker_contract):
 	c = marker_contract
 	originals = [c.index_command(123), c.index_command(124)]
@@ -179,6 +188,7 @@ def test_complete_select_pause_sequence_has_exactly_three_markers(marker_contrac
 	assert c.output.done_count == 1
 
 
+@legacy_marker_contract
 def test_repeated_selection_and_unavailable_segments_add_no_markers(marker_contract):
 	c = marker_contract
 	select, pause = c.rt.models.SelectVoice, c.rt.models.Pause
@@ -232,7 +242,11 @@ def test_cancel_a_b_a_rejects_same_source_late_callbacks(marker_contract):
 	assert c.output.done_count == 2
 
 
-@pytest.mark.parametrize("failure", ["generator", "invalid_index"])
+@pytest.mark.parametrize(
+	("marker_contract", "failure"),
+	[("native", "invalid_index"), ("legacy", "generator"), ("legacy", "invalid_index")],
+	indirect=["marker_contract"],
+)
 def test_errors_before_core_entry_never_speak(marker_contract, failure):
 	c = marker_contract
 	if failure == "generator":
@@ -257,6 +271,7 @@ def test_errors_before_core_entry_never_speak(marker_contract, failure):
 	assert tracked_requests(c.tasks) == {}
 
 
+@legacy_marker_contract
 def test_a_segment_too_large_for_the_range_speaks_and_reports_indexes_at_its_marker(marker_contract):
 	c = marker_contract
 	# Sixteen originals and a marker need 17 of the 16 indexes 501..516.
@@ -273,6 +288,7 @@ def test_a_segment_too_large_for_the_range_speaks_and_reports_indexes_at_its_mar
 	assert c.output.done_count == 1
 
 
+@legacy_marker_contract
 def test_synchronous_terminal_marker_output_cancel_wins(marker_contract):
 	c = marker_contract
 	# Hardware reports only END; the production ledger flushes original indexes.
@@ -303,7 +319,7 @@ def test_synchronous_terminal_marker_output_cancel_wins(marker_contract):
 	assert request.token.is_cancelled()
 
 
-@pytest.mark.parametrize("marker_contract", ["legacy"], indirect=True)
+@legacy_marker_contract
 def test_cancelled_token_prevents_core_entry(marker_contract):
 	c = marker_contract
 	token = c.scheduler.CancellationToken()
@@ -318,6 +334,7 @@ def test_cancelled_token_prevents_core_entry(marker_contract):
 	assert c.output.done_count == 0
 
 
+@legacy_marker_contract
 def test_reentrant_end_preserves_all_indexes_in_accepted_batch(marker_contract):
 	c = marker_contract
 	c.core.complete_synchronously = False

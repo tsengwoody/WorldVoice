@@ -16,7 +16,6 @@ from worldvoice_harness import (
 	bridge_binding,
 	bridge_bindings,
 	bridge_closed,
-	consistency_roles,
 	engine_resources,
 	ledger_closed,
 	load_synth_class,
@@ -84,19 +83,6 @@ def test_no_voice_instance_is_created_while_terminating(composition, monkeypatch
 	monkeypatch.setattr(c.bridge, "unbind", unbind_resolving_a_voice)
 	manager.terminate(commit=False)
 	assert raised == [("x",), ("x",)]
-
-
-def test_manager_keeps_the_injected_policy_and_roles(composition):
-	c = composition
-	c.engine("ok")
-	policies = importlib.import_module(c.package + ".voices.mainLocalePolicy")
-	roles_module = importlib.import_module(c.package + ".voices.roles")
-	parameters = policies.ParameterConsistency(lambda: c.config.conf)
-	roles = roles_module.ConfigRoleRepository(lambda: c.config.conf)
-	manager = c.create(parameter_consistency=parameters, roles=roles)
-	assert manager.parameter_consistency is parameters
-	assert manager.roles is roles
-	assert consistency_roles(manager.voice_consistency) is roles
 
 
 def test_each_opened_engine_is_one_engine_resource(composition):

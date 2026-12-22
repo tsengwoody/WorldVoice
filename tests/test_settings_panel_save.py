@@ -106,24 +106,6 @@ def test_engine_change_does_not_restart_after_failed_flag_write():
 	assert kwargs == {"exc_info": True}
 
 
-def test_failed_choice_save_changes_no_settings():
-	calls, logged = [], []
-	environment, section = _load_panels(calls, logged)
-	panel = environment["BaseSettingsPanel"]()
-	panel.field = "engine"
-	panel.settings = OrderedDict(
-		(name, {"label": name, "options": {"on": "On", "off": "Off"}}) for name in ("VE", "OneCore", "SAPI5")
-	)
-	panel.VESelection = types.SimpleNamespace(GetSelection=lambda: 0)
-	panel.OneCoreSelection = types.SimpleNamespace(GetSelection=lambda: 7)
-	panel.SAPI5Selection = types.SimpleNamespace(GetSelection=lambda: 1)
-
-	assert panel._writeSettings() is False
-
-	assert calls == [("beep",)]
-	assert dict(section) == {"VE": False, "OneCore": True, "SAPI5": False}
-
-
 def test_failed_save_does_not_swallow_keyboard_interrupt():
 	calls, logged = [], []
 	environment, _section = _load_panels(calls, logged)

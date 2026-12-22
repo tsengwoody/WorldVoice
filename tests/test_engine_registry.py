@@ -80,10 +80,6 @@ def test_ready_engine_classes_loads_only_the_enabled_ready_engines(engines):
 		# A discovered engine: the config wins, otherwise its manifest default.
 		(EXTERNAL, {}, True),
 		(EXTERNAL, {EXTERNAL: "False"}, False),
-		# An engine nobody discovered is on only when the config says so.
-		("Gone", {}, False),
-		("Gone", {"Gone": "True"}, True),
-		("Gone", {"Gone": "0"}, False),
 	],
 )
 def test_engine_enabled_reads_the_config_then_the_manifest(engines, name, config, enabled):

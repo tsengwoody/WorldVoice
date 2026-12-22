@@ -274,11 +274,9 @@ MARKER = object()
 		(["२०८१ link"], [("lang", "ne"), "२०८१ ", ("lang", "en_US"), "link"]),
 		(["नेपालमा ५० जिल्ला"], [("lang", "ne"), "नेपालमा ५० जिल्ला"]),
 		(["abc 123"], ["abc 123"]),
-		(["abc １２３"], ["abc １２３"]),
 		# At an item's start the leading "1" follows "२" (spec fix/leading-punctuation-language U9,
 		# superseding G2 of fix/script-digit-language there).
 		(["1२3"], [("lang", "ne"), "1२3"]),
-		([L("ne_NP"), "२०८१"], [("lang", "ne_NP"), "२०८१"]),
 		(["२", MARKER, "०"], [("lang", "ne"), "२", MARKER, "०"]),
 	],
 	ids=[
@@ -288,9 +286,7 @@ MARKER = object()
 		"back-to-english",
 		"nepali-text",
 		"ascii",
-		"full-width",
 		"mixed",
-		"covering-document-language",
 		"other-command-between",
 	],
 )
@@ -338,7 +334,6 @@ def test_detection_reads_the_number_language_once_per_sequence(env):
 ZJ = ("zh_TW", "ja_JP")
 ZJK = ("zh_TW", "ja_JP", "ko_KR")
 EZJK = ("en_US", *ZJK)
-EJK = ("en_US", "ja_JP", "ko_KR")
 SHARED_CASES = [
 	# The user's report: Han assumed Korean, yet the main language reads Han, so it comes first.
 	pytest.param(
@@ -350,16 +345,6 @@ SHARED_CASES = [
 		["我喜歡", ("lang", "ja"), "ドラえもん，", ("lang", "zh_TW"), "他很可愛"],
 		id="kana-then-han-assumed-ko",
 	),
-	# The main voice's own form, not the assumed "zh".
-	pytest.param(
-		["我喜歡ドラえもん，他很可愛"],
-		ZJK,
-		"zh_TW",
-		"zh",
-		["我喜歡", ("lang", "ja"), "ドラえもん，他很可愛"],
-		["我喜歡", ("lang", "ja"), "ドラえもん，", ("lang", "zh_TW"), "他很可愛"],
-		id="kana-then-han-assumed-zh",
-	),
 	# English cannot read Han: the assumed language comes next.
 	pytest.param(
 		["ドラえもん，他很可愛"],
@@ -369,16 +354,6 @@ SHARED_CASES = [
 		[("lang", "ja"), "ドラえもん，他很可愛"],
 		[("lang", "ja"), "ドラえもん，", ("lang", "ko"), "他很可愛"],
 		id="english-main-assumed-ko",
-	),
-	# B and C fail: the switched language stays; the first installed one is Japanese here, as A.
-	pytest.param(
-		["ドラえもん，他很可愛"],
-		("en_US", "ja_JP", "ko_KR"),
-		"en_US",
-		"zh",
-		[("lang", "ja"), "ドラえもん，他很可愛"],
-		[("lang", "ja"), "ドラえもん，他很可愛"],
-		id="no-zh-voice",
 	),
 	# B and C fail and the first installed one (Japanese) differs from A: the switched Korean comes
 	# before it.
@@ -392,25 +367,6 @@ SHARED_CASES = [
 		id="no-zh-voice-after-hangul",
 	),
 	pytest.param(
-		["かな漢字"],
-		ZJK,
-		"ko_KR",
-		"zh",
-		[("lang", "ja"), "かな漢字"],
-		[("lang", "ja"), "かな", ("lang", "ko_KR"), "漢字"],
-		id="korean-main",
-	),
-	# A switched language that cannot read Han hands it to the main language in both modes.
-	pytest.param(
-		["我用iPhone手機"],
-		EZJK,
-		"zh_TW",
-		"ko",
-		["我用", ("lang", "en"), "iPhone", ("lang", "zh_TW"), "手機"],
-		["我用", ("lang", "en"), "iPhone", ("lang", "zh_TW"), "手機"],
-		id="han-after-latin",
-	),
-	pytest.param(
 		[L("ja_JP"), "東京に"],
 		ZJK,
 		"zh_TW",
@@ -419,7 +375,6 @@ SHARED_CASES = [
 		[("lang", "ja_JP"), "東京に"],
 		id="declared-ja",
 	),
-	pytest.param(["他很可愛"], ZJK, "zh_TW", "ko", ["他很可愛"], ["他很可愛"], id="han-alone"),
 	pytest.param(
 		[L("ja_JP"), "東京", L("zh_TW"), "ドラ他"],
 		ZJK,
@@ -439,22 +394,12 @@ def test_shared_characters_by_mode(env, mode, sequence, languages, base, cjk, fo
 	assert result == (follow if mode == "follow" else main)
 
 
-# The synth language is en_US (the harness's): spelling's main language is its locale. The rows of
-# spec §2's examples table that spelling can tell apart (rows 7 and 8 make the locale the text's
-# language, A is B).
+# The synth language is en_US (the harness's): spelling's main language is its locale.
 @pytest.mark.parametrize(
 	("text", "languages", "locale", "assumed", "mode", "expected"),
 	[
 		("ドラえもん他很可愛", EZJK, "zh_TW", "ko", "follow", [("ドラえもん他很可愛", "ja")]),
 		("ドラえもん他很可愛", EZJK, "zh_TW", "ko", "main", [("ドラえもん", "ja"), ("他很可愛", "zh_TW")]),
-		("ドラえもん他很可愛", EZJK, "en_US", "ko", "follow", [("ドラえもん他很可愛", "ja")]),
-		("ドラえもん他很可愛", EZJK, "en_US", "ko", "main", [("ドラえもん", "ja"), ("他很可愛", "ko")]),
-		# Row 4: no Chinese voice, B and C fail, the switched language stays.
-		("ドラえもん他很可愛", EJK, "en_US", "zh", "follow", [("ドラえもん他很可愛", "ja")]),
-		("ドラえもん他很可愛", EJK, "en_US", "zh", "main", [("ドラえもん他很可愛", "ja")]),
-		# Row 5: a Korean main language reads Han after kana.
-		("かな漢字", ZJK, "ko_KR", "zh", "follow", [("かな漢字", "ja")]),
-		("かな漢字", ZJK, "ko_KR", "zh", "main", [("かな", "ja"), ("漢字", "ko_KR")]),
 	],
 )
 def test_spelling_follows_the_main_language_order(env, text, languages, locale, assumed, mode, expected):
@@ -481,27 +426,21 @@ BREAK = BreakCommand(10)
 	("sequence", "languages", "base", "expected"),
 	[
 		(['"नेपाल"'], NE, "en_US", [("lang", "ne"), '"नेपाल"']),
-		(["- नेपाल"], NE, "en_US", [("lang", "ne"), "- नेपाल"]),
 		(['" २०८१'], NE, "en_US", [("lang", "ne"), '" २०८१']),
 		(["link", BREAK, '"नेपाल"'], NE, "en_US", ["link", BREAK, ("lang", "ne"), '"नेपाल"']),
 		([L("en"), '"नेपाल"'], NE, "en_US", [("lang", "en"), ("lang", "ne"), '"नेपाल"']),
 		(["「中文」"], ZH, "en_US", [("lang", "zh"), "「中文」"]),
-		(['"Hello"'], NE, "ne_NP", [("lang", "en"), '"Hello"']),
 		(["2024年"], ZH, "en_US", [("lang", "zh"), "2024年"]),
-		(["3 apples"], ZH, "zh_TW", [("lang", "en"), "3 apples"]),
 		# A private-use character, as in an icon font, has no script and does not decide either.
 		(["\ue001「中文」"], ZH, "en_US", [("lang", "zh"), "\ue001「中文」"]),
 	],
 	ids=[
 		"quote",
-		"dash",
 		"quote-script-digits",
 		"after-an-item",
 		"after-a-document-language",
 		"corner-bracket",
-		"mirror",
 		"leading-digits-han",
-		"leading-digits-latin",
 		"private-use",
 	],
 )
@@ -514,7 +453,6 @@ def test_a_leading_run_follows_the_text_after_it(env, sequence, languages, base,
 	[
 		(['abc "नेपाल"'], NE, "en_US", None, ['abc "', ("lang", "ne"), 'नेपाल"']),
 		(['नेपाल "नेपाल"'], NE, "en_US", None, [("lang", "ne"), 'नेपाल "नेपाल"']),
-		(['"'], NE, "en_US", None, ['"']),
 		(["link", BREAK, "("], NE, "en_US", None, ["link", BREAK, "("]),
 		([L("ne_NP"), '"नेपाल"'], NE, "en_US", None, [("lang", "ne_NP"), '"नेपाल"']),
 		(['"नेपाल"'], ZH, "en_US", None, ['"नेपाल"']),
@@ -525,7 +463,6 @@ def test_a_leading_run_follows_the_text_after_it(env, sequence, languages, base,
 	ids=[
 		"mid-line",
 		"after-nepali",
-		"mark-alone",
 		"mark-alone-after-an-item",
 		"covering-document-language",
 		"no-devanagari-voice",

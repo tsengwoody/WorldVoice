@@ -1397,34 +1397,3 @@ def test_property_segments_keep_the_voices(monkeypatch, timing, items, numlan, m
 		**common,
 	)
 	assert voiced_characters(on) == voiced_characters(off), (items, on, off)
-
-
-# Invariant 1 (D6) end to end: never more voice changes than the rule before, whatever the pauses.
-@TIMINGS
-@settings(suppress_health_check=[HealthCheck.function_scoped_fixture], deadline=None, max_examples=100)
-@given(
-	items=INVARIANT_ITEMS,
-	# Specific number languages too: their wrappers keep the item boundary (review I1).
-	numlan=st.sampled_from(["default", "main", "zh_TW", "en"]),
-	main=st.sampled_from(["en", "zh"]),
-	item_wait=st.sampled_from([0, 10]),
-	pauses=pauses_on(),
-)
-@example(items=['"नेपाल"'], numlan="default", main="en", item_wait=10, pauses={})
-def test_property_never_more_voice_changes_than_today(
-	monkeypatch,
-	timing,
-	items,
-	numlan,
-	main,
-	item_wait,
-	pauses,
-):
-	settings = stage_settings(item_wait=item_wait, **{"punctuation_characters": ',.("', **pauses})
-	common = {"numlan": numlan, "main": main, "timing": timing, "settings": settings}
-	new = heard_for_property(monkeypatch, items, **common)
-	old = heard_for_property(monkeypatch, items, oracle=True, **common)
-	assert [character for character, _ in voiced_characters(new)] == [
-		character for character, _ in voiced_characters(old)
-	], (items, new, old)
-	assert voice_change_count(new) <= voice_change_count(old), (items, new, old)

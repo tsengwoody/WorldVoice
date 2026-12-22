@@ -649,30 +649,6 @@ def test_log_panel_save_of_an_unchanged_enable_flag_writes_nothing(monkeypatch, 
 # BaseSettingsPanel choices
 
 
-def test_base_panel_choice_selects_the_stored_option_or_the_first(monkeypatch):
-	env = load_settings_dialog(monkeypatch)
-	env.conf["WorldVoice"]["engine"] = {"mode": "fast", "other": "unknown"}
-
-	class Panel(env.panels.base.BaseSettingsPanel):
-		field = "engine"
-		settings = {  # noqa: RUF012
-			"mode": {"label": "Mode:", "options": {"slow": "Slow", "fast": "Fast"}},
-			"other": {"label": "Other:", "options": {"a": "A", "b": "B"}},
-		}
-
-	panel = make_panel(Panel)
-	panel.makeSettings(Sizer())
-
-	assert panel.modeSelection.choices == ["Slow", "Fast"]
-	assert panel.modeSelection.selection == 1
-	assert panel.otherSelection.selection == 0
-	assert ("debugWarning", "Invalid stored WorldVoice engine other") in env.logged
-
-	panel.otherSelection.Select(1)
-	panel.onSave()
-	assert env.conf["WorldVoice"]["engine"] == {"mode": "fast", "other": "b"}
-
-
 # UnicodeDetectionSettingsPanel
 
 

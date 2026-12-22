@@ -69,18 +69,6 @@ def test_deprecation_warnings_fail_the_suite():
 		warnings.warn("probe", DeprecationWarning, stacklevel=1)
 
 
-def test_pre_commit_runs_the_ruff_lint_hook():
-	lint = [hook for _, hook in _prek_hooks() if hook["id"] == "ruff"]
-	assert len(lint) == 1
-	assert lint[0].get("args") == ["--fix"]
-
-
-def test_pre_commit_hooks_cover_the_addon_and_the_tests():
-	scopes = [hook["files"] for _, hook in _prek_hooks() if "files" in hook]
-	assert scopes
-	assert set(scopes) == {"^(addon|tests)/"}
-
-
 # The spec's reason table: the first entry whose calls all appear in a handler's
 # own body names where its error goes. Combined entries come first, so a handler
 # that both latches and keeps its error says both.

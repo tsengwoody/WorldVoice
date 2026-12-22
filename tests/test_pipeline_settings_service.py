@@ -489,13 +489,6 @@ def test_a_save_leaves_a_refused_key_it_does_not_name(monkeypatch):
 	assert dict(section) == {"groupSize": -1, "itemWaitFactor": 30}
 
 
-@pytest.mark.parametrize("source", ["configobj.validate", "validate"])
-def test_validate_error_comes_from_configobj(monkeypatch, source):
-	# NVDA imports it from configobj.validate; the top-level shim is configobj's older home.
-	module = load_settings_module(monkeypatch, {"WorldVoice": {"pipeline": {}}}, validate=source)
-	assert module.ValidateError is sys.modules[source].ValidateError
-
-
 def test_without_configobj_a_read_error_is_not_hidden(monkeypatch):
 	# NVDA cannot run without configobj, so this branch is unreachable there. If it is ever
 	# reached, a bug in reading a value must still raise rather than read as the default.

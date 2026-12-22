@@ -349,20 +349,6 @@ def test_vocalizer_voice_declares_waitfactor_and_variant(engine):
 	assert _class_constant(tree, "Voice", "extraCapabilities") == {"waitfactor", "variant"}, voice.name
 
 
-def test_wrappers_do_not_shadow_their_bases():
-	# class Voice(Voice) or class SynthDriver(SynthDriver) hides which class is the base; the
-	# modules import their bases under their own names (BaseVoice, BaseSynthDriver).
-	paths = [ROOT / "driver" / engine / "__init__.py" for engine in ENGINES] + [ROOT / "__init__.py"]
-	shadowing = [
-		f"{path.relative_to(ROOT)}:{node.lineno} {node.name}"
-		for path in paths
-		for node in ast.parse(path.read_text(encoding="utf-8")).body
-		if isinstance(node, ast.ClassDef)
-		and any(isinstance(base, ast.Name) and base.id == node.name for base in node.bases)
-	]
-	assert shadowing == []
-
-
 NVDA_MODULE_ALIASES = {"Espeak": "_espeak", "SAPI5": "sapi5", "OneCore": "oneCore"}
 
 

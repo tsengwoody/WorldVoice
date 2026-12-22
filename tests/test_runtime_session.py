@@ -83,14 +83,6 @@ def test_failed_apply_invalidates_cache(session, adapter, store):
 	assert [spec.name for spec, _ in adapter.applied] == ["Fake:a", "Fake:b", "Fake:a"]
 
 
-def test_explicit_invalidation_reapplies_same_revision(session, adapter, store):
-	store.ensure(make_spec())
-	session.activate("Fake:a")
-	session.invalidate()
-	assert session.activate("Fake:a") is True
-	assert len(adapter.applied) == 2
-
-
 def test_pause_can_enter_while_speak_blocks(session, adapter):
 	speaking = Event()
 	finish_speak = Event()

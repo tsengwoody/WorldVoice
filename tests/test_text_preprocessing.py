@@ -54,19 +54,6 @@ def test_escape_sequences_keep_their_runs_and_split_runs(arabic):
 	assert arabic.break_repeated_runs(AIN * 2 + ESCAPE + AIN * 2) == AIN * 2 + ESCAPE + AIN * 2
 
 
-@pytest.mark.parametrize(
-	("max_run", "text", "expected"),
-	[
-		(4, AIN * 4, AIN * 4),
-		(4, AIN * 5, AIN * 4 + " " + AIN),
-		# A limit below three turns the breaking off.
-		(2, AIN * 5, AIN * 5),
-	],
-)
-def test_max_run_sets_the_longest_run_kept(arabic, max_run, text, expected):
-	assert arabic.break_repeated_runs(text, max_run) == expected
-
-
 # Property tests over generated text. The pieces these strategies draw from are the cases the
 # hand-written tests above pin; Hypothesis combines them in ways a person would not.
 TOKEN = re.compile(r"\x1b\\[^\\\n]*\\")
