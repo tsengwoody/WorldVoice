@@ -105,7 +105,6 @@ class EngineSession:
 		if self._opened:
 			return
 		self.source_id = object()
-		self.invalidate()
 		# Claim cleanup before open: an adapter can acquire resources and
 		# then fail. close must run once even for that partial initialization.
 		self._opened = True
@@ -123,12 +122,7 @@ class EngineSession:
 		if not self._opened:
 			return
 		self._opened = False
-		self.invalidate()
 		self._adapter.close()
-
-	def invalidate(self) -> None:
-		with self._activation_lock:
-			self._applied = None
 
 	@property
 	def capabilities(self) -> EngineCapabilities:
@@ -146,6 +140,7 @@ class EngineSession:
 			state = self._settings.state(key)
 			snapshot = state.snapshot()
 			applied = self._applied
+			# open gives the session a new source id, so a reopened engine is applied again.
 			if (
 				applied is not None
 				and applied[0] is self.source_id
