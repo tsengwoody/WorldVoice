@@ -75,7 +75,7 @@ def shape(sequence):
 
 
 def is_language(env, item):
-	return isinstance(item, sys.modules["speech.commands"].LangChangeCommand)
+	return isinstance(item, (env.module.LangChangeCommand, env.module.WVLangChangeCommand))
 
 
 def without_language(env, sequence):

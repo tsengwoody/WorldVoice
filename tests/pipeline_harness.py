@@ -203,8 +203,10 @@ def load_pipeline_module(monkeypatch, settings):
 
 	speech_commands = stubs.module("synthDrivers.WorldVoice.speechCommands")
 
-	class WVLangChangeCommand(LangChangeCommand):
-		pass
+	# Not a LangChangeCommand, as in speechCommands.py: a check for NVDA's class alone misses it.
+	class WVLangChangeCommand(SpeechCommand):
+		def __init__(self, lang):
+			self.lang = lang
 
 	speech_commands.WVLangChangeCommand = WVLangChangeCommand
 
