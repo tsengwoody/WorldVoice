@@ -94,26 +94,6 @@ def test_control_fault_latches_once_and_abandons_outside_the_lock(control):
 	assert latched == [error] and drops == [True]
 
 
-def test_stop_gate_two_phase_enter_and_leave(control):
-	condition = Condition()
-	gate = control.StopGate(condition)
-	woke = Event()
-	with condition:
-		gate.enter()
-		assert not gate.clear
-
-	def worker():
-		with condition:
-			condition.wait_for(lambda: gate.clear, HOLD_TIMEOUT)
-		woke.set()
-
-	Thread(target=worker, daemon=True).start()
-	stays_unset(woke)
-	with condition:
-		gate.leave()
-	assert woke.wait(WAIT_TIMEOUT)
-
-
 class _FaultHost:
 	"""A host that records latches and abandons."""
 

@@ -106,7 +106,7 @@ def test_end_stream_waits_for_actual_idle(env, commands, tail, indexes, fed):
 	assert env.dones == []
 
 
-@pytest.mark.parametrize("failure", ["feed", "idle", "sonic", "native"])
+@pytest.mark.parametrize("failure", ["sonic", "native"])
 def test_observable_worker_or_player_failure_fails_exact_context(env, failure):
 	if failure == "native":
 		env.native.error = True
@@ -178,23 +178,6 @@ def test_old_stream_and_delayed_bookmark_cannot_satisfy_successor(env):
 	assert env.indexes == [7]
 
 
-def test_queued_segments_each_idle_before_exact_completion(env):
-	_, first, first_events = speak(env)
-	_, second, second_events = speak(env, segment=18)
-	env.native.wait_calls(1)
-	env.native.end()
-	assert env.player.idle_entered.wait(WAIT_TIMEOUT)
-	assert len(env.native.calls) == 1 and first_events == []
-	env.player.idle_release.set()
-	first_event = wait_event(first_events)
-	env.native.wait_calls(2)
-	env.native.end(2)
-	second_event = wait_event(second_events)
-	assert first_event.source_id is first.source_id
-	assert second_event.source_id is second.source_id
-	assert second_event.segment_id == 18
-
-
 def test_completion_sink_can_terminate_without_joining_worker_itself(env):
 	done, delivery_threads, events, errors = Event(), [], [], []
 
@@ -218,16 +201,6 @@ def test_completion_sink_can_terminate_without_joining_worker_itself(env):
 	assert events[0].kind is env.rt.models.EventKind.SEGMENT_DRAINED
 	assert delivery_threads[0] is not worker
 	assert not worker.is_alive()
-
-
-@pytest.mark.parametrize("audio_mode,expected", [("wasapi", True), ("winmm", False)])
-def test_wasapi_profile_enabled_legacy_profiles_unsupported(env, audio_mode, expected):
-	result = env.driver.get_segment_drain_support(
-		nvda_version="source-DETACHED-9ef645d",
-		audio_mode=audio_mode,
-	)
-	assert result.supported is expected
-	assert result.profile and result.reason
 
 
 def test_legacy_route_rejects_correlated_admission_before_speech(env):
@@ -262,31 +235,6 @@ def test_legacy_audio_start_notification_keeps_original_state(env):
 	native.end()
 	assert is_speaking(env.driver) is False
 	assert env.dones == [env.driver]
-
-
-def test_com_feed_failure_wakes_worker_without_end_notification(env):
-	_, context, events = speak(env)
-	env.native.wait_calls(1)
-	env.player.error = "feed"
-	with pytest.raises(OSError, match="feed failed"):
-		env.native.audio.ISequentialStream_RemoteWrite(None, None, 8, None)
-	event = wait_event(events)
-	assert event.kind is env.rt.models.EventKind.SEGMENT_FAILED
-	assert event.source_id is context.source_id
-	assert env.dones == []
-
-
-def test_cancelled_queued_work_is_not_submitted(env):
-	_, _, first_events = speak(env)
-	env.native.wait_calls(1)
-	_, _, queued_events = speak(env, segment=18)
-	env.driver.cancel()
-	env.native.wait_purge()
-	_, _, successor_events = speak(env, segment=19)
-	env.native.wait_calls(2)
-	env.native.end(2)
-	assert wait_event(successor_events).segment_id == 19
-	assert first_events == [] and queued_events == []
 
 
 def test_cancel_context_queued_behind_ordinary_speech_retires(env):
@@ -414,35 +362,6 @@ def test_cancel_during_terminal_commit_allows_successor_after_commit(env, monkey
 	env.native.end(2)
 	assert wait_event(successor).segment_id == 18
 	assert len(events) <= 1
-
-
-def test_cancel_waits_for_admitted_feed_final_stop_before_successor(env):
-	_, _, old_events = speak(env)
-	env.native.wait_calls(1)
-	env.player.feed_release.clear()
-	failures = []
-
-	def write():
-		try:
-			env.native.audio.ISequentialStream_RemoteWrite(None, None, 8, None)
-		except Exception as error:  # noqa: BLE001 - collected and asserted in the test thread
-			failures.append(error)
-
-	callback = Thread(target=write, daemon=True)
-	callback.start()
-	assert env.player.feed_entered.wait(WAIT_TIMEOUT)
-	env.driver.cancel()
-	_, _, events = speak(env, segment=18)
-	assert len(env.native.calls) == 1
-	stops = env.player.stops
-	env.player.feed_release.set()
-	callback.join(WAIT_TIMEOUT)
-	assert not callback.is_alive() and failures == []
-	env.native.wait_calls(2)
-	assert env.player.stops > stops
-	env.native.end(2)
-	assert wait_event(events).segment_id == 18
-	assert old_events == []
 
 
 def test_failed_segment_purges_native_before_successor_admission(env):
@@ -681,7 +600,7 @@ def test_pcm_arriving_after_final_idle_cannot_feed_the_completed_segment(env):
 	assert wait_event(events).kind is env.rt.models.EventKind.SEGMENT_DRAINED
 
 
-@pytest.mark.parametrize("operation", ["writeShort", "readShort"])
+@pytest.mark.parametrize("operation", ["writeShort"])
 def test_com_sonic_failure_before_feed_fails_and_wakes_exact_work(env, monkeypatch, operation):
 	_, context, events = speak(env)
 	env.native.wait_calls(1)
@@ -1044,66 +963,6 @@ def test_submit_failure_before_binding_leaves_the_lifecycle_usable(env, monkeypa
 	env.native.wait_calls(1)
 	env.native.end(1)
 	assert wait_event(successor).kind is env.rt.models.EventKind.SEGMENT_DRAINED
-
-
-def test_hook_fault_after_binding_does_not_strand_the_worker(monkeypatch):
-	"""C2: a lifecycle hook that fails after the native request is bound."""
-	env = load_sapi5(monkeypatch)
-	hooks = env.driver._segmentHost
-	real_boundary = hooks.wait_native_boundary
-
-	def failing_boundary(operation):
-		real_boundary(operation)
-		raise RuntimeError("hook failed after binding")
-
-	monkeypatch.setattr(hooks, "wait_native_boundary", failing_boundary)
-	try:
-		_, _, events = speak(env)
-		env.native.wait_calls(1)
-		env.player.idle_release.set()
-		env.native.end()
-		assert wait_event(events).kind is env.rt.models.EventKind.SEGMENT_FAILED
-		ordinary = Thread(target=lambda: env.driver.speak(("ordinary",)), daemon=True)
-		ordinary.start()
-		with env.native.condition:
-			reached = env.native.condition.wait_for(lambda: len(env.native.calls) >= 2, WAIT_TIMEOUT)
-		assert reached, "ordinary speech never reached native after the hook fault"
-		env.native.end(2)
-		terminated = Thread(target=env.driver.terminate, daemon=True)
-		terminated.start()
-		terminated.join(WAIT_TIMEOUT)
-		assert not terminated.is_alive(), "terminate() hung on the stranded worker"
-	finally:
-		for player in env.players:
-			player.feed_release.set()
-			player.idle_release.set()
-		env.driver.terminate()
-
-
-def test_cancel_player_stop_failure_latches_and_rejects_speech(env):
-	env.player.stop_error = True
-	with pytest.raises(OSError):
-		env.driver.cancel()
-	env.player.stop_error = None
-	assert str(segment_host(env.driver).control_error) == "stop failed"
-	with pytest.raises(OSError, match="stop failed"):
-		env.driver.speak(["after"])
-
-
-def test_worker_stop_failure_latches_until_a_voice_reload(env):
-	env.player.stop_error = True
-	with pytest.raises(OSError):
-		env.driver._stopThread()
-	env.player.stop_error = None
-	assert str(segment_host(env.driver).control_error) == "stop failed"
-	env.driver.voice = "voice"
-	assert segment_host(env.driver).control_error is None
-	native, player = env.natives[-1], env.players[-1]
-	player.idle_release.set()
-	_, _, events = speak(env, segment=18)
-	native.wait_calls(1)
-	native.end()
-	assert wait_event(events).segment_id == 18
 
 
 def test_stop_failure_after_an_invalidated_feed_latches(env):

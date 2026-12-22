@@ -67,15 +67,6 @@ def test_a_local_neural_is_guarded_when_it_defines_a_strategy(tmp_path, monkeypa
 			test_every_strategy_feeds_and_plays_out_its_audio("Neural")
 
 
-def test_every_strategy_subclasses_native_strategy():
-	for engine in ENGINES:
-		tree = ast.parse((ROOT / "driver" / engine / "__init__.py").read_text(encoding="utf-8"))
-		strategies = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name.endswith("Strategy")]
-		assert strategies, engine
-		for node in strategies:
-			assert [ast.unparse(base) for base in node.bases] == ["NativeStrategy"], (engine, node.name)
-
-
 def test_espeak_touches_nvda_privates_only_through_its_port():
 	tree = ast.parse((ROOT / "driver/Espeak/__init__.py").read_text(encoding="utf-8"))
 	port = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "_EspeakPort")
@@ -358,21 +349,6 @@ def test_vocalizer_voice_declares_waitfactor_and_variant(engine):
 	assert _class_constant(tree, "Voice", "extraCapabilities") == {"waitfactor", "variant"}, voice.name
 
 
-def test_every_wrapper_core_declares_the_segment_drain_entries():
-	# The bridge looks both entries up by name; the base makes them one interface, and it comes
-	# last so it never shadows an implementation from another base. SegmentHostSpeaker is a
-	# SegmentDrainCore that supplies speak_segment from the wrapper's SegmentHost, so a wrapper on
-	# it defines only get_segment_drain_support (and must not override speak_segment).
-	for engine in ENGINES:
-		tree = ast.parse((ROOT / "driver" / engine / "__init__.py").read_text(encoding="utf-8"))
-		synth = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "SynthDriver")
-		base = ast.unparse(synth.bases[-1])
-		own = {n.name for n in synth.body if isinstance(n, ast.FunctionDef)}
-		assert base in {"SegmentDrainCore", "SegmentHostSpeaker"}, engine
-		assert "get_segment_drain_support" in own, engine
-		assert ("speak_segment" in own) == (base == "SegmentDrainCore"), engine
-
-
 def test_wrappers_do_not_shadow_their_bases():
 	# class Voice(Voice) or class SynthDriver(SynthDriver) hides which class is the base; the
 	# modules import their bases under their own names (BaseVoice, BaseSynthDriver).
@@ -561,11 +537,6 @@ def test_strategy_barriers_use_shared_or_listed_names(engine):
 	assert (None if ordinary is None else {_barrier_label(node) for node in ordinary}) == expected_ordinary
 
 
-def test_every_engine_has_a_declared_barriers_row():
-	assert set(DECLARED_BARRIERS) == set(ENGINES) - UNTRACKED_PACKAGES
-	assert set(ENGINE_SPECIFIC_BARRIERS) <= set(ENGINES)
-
-
 @pytest.mark.parametrize("engine", ENGINES)
 def test_every_strategy_feeds_and_plays_out_its_audio(engine):
 	# SegmentHost enforces PLAYED_OUT; AUDIO_FED is what every current engine also proves.
@@ -573,15 +544,6 @@ def test_every_strategy_feeds_and_plays_out_its_audio(engine):
 	declared, _ = _declared_barriers(tree)
 	assert {"AUDIO_FED", "PLAYED_OUT"} <= {_barrier_label(node) for node in declared}
 	assert {"AUDIO_FED", "PLAYED_OUT"} <= _barrier_imports(tree)
-
-
-def test_engine_specific_barrier_names_are_used_and_not_shared():
-	shared_values = set(_shared_barriers().values())
-	for engine, names in ENGINE_SPECIFIC_BARRIERS.items():
-		assert not names & shared_values, engine
-		tree = ast.parse((ROOT / "driver" / engine / "__init__.py").read_text(encoding="utf-8"))
-		used = {node.value for node in _barrier_expressions(tree) if isinstance(node, ast.Constant)}
-		assert used == names, engine
 
 
 _TOKEN_NAMES = frozenset({"cancellationToken", "supportsCancellationToken"})

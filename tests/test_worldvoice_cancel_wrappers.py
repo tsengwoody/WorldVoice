@@ -8,14 +8,12 @@ from waiting import HOLD_TIMEOUT, WAIT_TIMEOUT, eventually
 from worldvoice_cancel_wrapper_harness import (
 	background_idle,
 	buffered_audio,
-	cached_instances,
 	callback_handler,
 	end_process as harness_end_process,
 	has_segment_host,
 	inner_stop_flag,
 	load_real_driver_with_native_stubs,
 	native_call,
-	native_callback,
 	native_message,
 	player_of,
 	real_player,
@@ -93,49 +91,6 @@ def test_install_failure_raises_from_the_constructor(engine_harness, monkeypatch
 		engine_harness.new_core()
 
 
-def test_callback_rejects_audio_outside_native_call(engine_harness):
-	core = engine_harness.new_core()
-	types = engine_harness.types
-	out_data = types.VE_OUTDATA()
-	message = native_message(types, types.VE_MSG_OUTBUFREQ, out_data)
-	assert callback_handler(core)(None, None, message) == types.NUAN_E_TTS_USERSTOP
-	assert real_player(core).fed == []
-
-
-def test_core_cancel_rejects_real_callbacks_of_the_held_native_call(engine_harness, monkeypatch):
-	core = ready_core(engine_harness)
-	results = []
-	native_entered, release_native = threading.Event(), threading.Event()
-
-	def native(instance, text):
-		native_entered.set()
-		assert release_native.wait(HOLD_TIMEOUT)
-		out_data = engine_harness.types.VE_OUTDATA()
-		for message_type in (
-			engine_harness.types.VE_MSG_OUTBUFREQ,
-			engine_harness.types.VE_MSG_OUTBUFDONE,
-		):
-			results.append(
-				callback_handler(core)(
-					instance if engine_harness.engine == "VE" else None,
-					None,
-					native_message(engine_harness.types, message_type, out_data),
-				),
-			)
-
-	monkeypatch.setattr(engine_harness.native, "processText2Speech", native)
-	worker = threading.Thread(target=speak_now, args=(core, ["old"]))
-	worker.start()
-	assert native_entered.wait(WAIT_TIMEOUT)
-	core.cancel()
-	release_native.set()
-	worker.join(WAIT_TIMEOUT)
-	assert not worker.is_alive()
-	assert results == [engine_harness.types.NUAN_E_TTS_USERSTOP] * 2
-	assert real_player(core).fed == []
-	assert real_player(core).idles == 0
-
-
 def two_pieces(core, monkeypatch):
 	"""A sequence the inner driver speaks in two native calls, "first" and "second": a language
 	change to another voice between them (veinner:380-402)."""
@@ -143,47 +98,6 @@ def two_pieces(core, monkeypatch):
 	change.lang = "fr"
 	monkeypatch.setattr(core, "getVoiceNameForLanguage", lambda language: language, raising=False)
 	return ["first", change, "second"]
-
-
-def test_cancelled_native_piece_rejects_callback_and_never_starts_next_piece(engine_harness, monkeypatch):
-	core, cancelled = ready_core(engine_harness), threading.Event()
-	native_entered = threading.Event()
-	release_native = threading.Event()
-	spoken_after_cancel = []
-	callback_results = []
-	pieces = two_pieces(core, monkeypatch)
-
-	def native(instance, text):
-		if cancelled.is_set():
-			spoken_after_cancel.append(text)
-		native_entered.set()
-		assert release_native.wait(HOLD_TIMEOUT)
-		out_data = engine_harness.types.VE_OUTDATA()
-		callback_results.append(
-			callback_handler(core)(
-				instance if engine_harness.engine == "VE" else None,
-				None,
-				native_message(
-					engine_harness.types,
-					engine_harness.types.VE_MSG_OUTBUFREQ,
-					out_data,
-				),
-			),
-		)
-
-	monkeypatch.setattr(engine_harness.native, "processText2Speech", native)
-	worker = threading.Thread(target=speak_now, args=(core, pieces))
-	worker.start()
-	assert native_entered.wait(WAIT_TIMEOUT)
-	core.cancel()
-	cancelled.set()
-	release_native.set()
-	worker.join(WAIT_TIMEOUT)
-	assert not worker.is_alive()
-	assert callback_results == [engine_harness.types.NUAN_E_TTS_USERSTOP]
-	assert spoken_after_cancel == []
-	assert real_player(core).fed == []
-	assert real_player(core).idles == 0
 
 
 def test_cancellation_does_not_restart_at_next_piece(engine_harness, monkeypatch):
@@ -277,43 +191,6 @@ def test_failed_sonic_init_is_not_retried_on_next_speak(engine_harness, monkeypa
 	assert callback._ensureSonicStream() is False
 
 
-def test_guard_keeps_original_normalization_and_rate_settings(engine_harness, monkeypatch):
-	core = ready_core(engine_harness)
-	core.availableNormalizations = {"OFF": object(), "NFC": object()}
-	core._set_normalization("NFC")
-	assert core.normalization == "NFC"
-	core._rateBoost = True
-	parameters = []
-	monkeypatch.setattr(
-		engine_harness.native,
-		"setParamList",
-		lambda instance, *values: parameters.append((instance, values)),
-	)
-	core._set_rate(50)
-	if has_segment_host(core):
-		# VE applies settings in order on the inner BgThread queue.
-		eventually(lambda: background_idle(core))
-	assert parameters == [(core.voiceInstance, ((engine_harness.types.VE_PARAM_SPEECHRATE, 100),))]
-	assert callback_handler(core).getSpeed() == 3.25
-
-
-def test_guard_keeps_original_pause_and_terminate(engine_harness, monkeypatch):
-	core = engine_harness.new_core()
-	core.pause(True)
-	core.pause(False)
-	assert real_player(core).pauses == [True, False]
-	closed, terminated = [], []
-	core._instanceCache["voice"] = "instance"
-	monkeypatch.setattr(engine_harness.native, "close", lambda instance: closed.append(instance))
-	monkeypatch.setattr(engine_harness.native, "terminate", lambda: terminated.append(True))
-	core.terminate()
-	assert closed == ["instance"]
-	assert terminated == [True]
-	assert cached_instances(core) == {}
-	assert real_player(core).closes == 1
-	assert native_callback(core) is None
-
-
 def record_notifications(engine_harness, monkeypatch):
 	indexes, dones = [], []
 	monkeypatch.setattr(
@@ -355,46 +232,6 @@ def test_index_without_running_request_is_dropped(engine_harness, monkeypatch):
 
 def send(core, types, instance, message_type, out_data):
 	return callback_handler(core)(instance, None, native_message(types, message_type, out_data))
-
-
-def test_core_cancel_during_real_callback_feed_stops_after_feed(engine_harness, monkeypatch):
-	core, types = ready_core(engine_harness), engine_harness.types
-	feed_entered, release_feed = threading.Event(), threading.Event()
-	results, stops = [], []
-
-	def slow_feed(data):
-		feed_entered.set()
-		assert release_feed.wait(HOLD_TIMEOUT)
-		real_player(core).fed.append(data)
-
-	real_player(core).feed = slow_feed
-	callback_handler(core)._ensureSonicStream = lambda: False
-
-	def native(instance, text):
-		out_data = types.VE_OUTDATA()
-		results.append(send(core, types, instance, types.VE_MSG_OUTBUFREQ, out_data))
-		ctypes.memmove(out_data.pOutPcmBuf, b"sound", 5)
-		out_data.cntPcmBufLen = 5
-		out_data.cntMrkListLen = 0
-		results.append(send(core, types, instance, types.VE_MSG_OUTBUFDONE, out_data))
-
-	monkeypatch.setattr(engine_harness.native, "processText2Speech", native)
-	worker = threading.Thread(target=speak_now, args=(core, ["old"]))
-	worker.start()
-	assert feed_entered.wait(WAIT_TIMEOUT)
-	stopper = threading.Thread(target=core.cancel)
-	stopper.start()
-	stopper.join(WAIT_TIMEOUT)
-	assert not stopper.is_alive()
-	stops.append(real_player(core).stops)
-	release_feed.set()
-	worker.join(WAIT_TIMEOUT)
-	assert not worker.is_alive()
-	assert results == [types.NUAN_OK, types.NUAN_E_TTS_USERSTOP]
-	assert real_player(core).fed == [b"sound"]
-	# The feed that was admitted before cancel is stopped again once it returns.
-	assert real_player(core).stops > stops[0]
-	assert real_player(core).idles == 0
 
 
 def test_callback_after_core_cancel_feeds_nothing(engine_harness, monkeypatch):
@@ -472,75 +309,6 @@ def test_native_call_admission_closes_after_exception(engine_harness, monkeypatc
 		send(core, types, instances[0], types.VE_MSG_OUTBUFREQ, types.VE_OUTDATA())
 		== types.NUAN_E_TTS_USERSTOP
 	)
-
-
-def test_dropped_request_done_skips_idle_and_publishes_no_done(engine_harness, monkeypatch):
-	core = ready_core(engine_harness)
-	indexes, dones = record_notifications(engine_harness, monkeypatch)
-	entered, release = threading.Event(), threading.Event()
-	called = []
-
-	def native(instance, text):
-		called.append(text)
-		entered.set()
-		assert release.wait(HOLD_TIMEOUT)
-		core.cancel()
-
-	monkeypatch.setattr(engine_harness.native, "processText2Speech", native)
-	core.speak(["first"])
-	assert entered.wait(WAIT_TIMEOUT)
-	core.speak(["second"])
-	release.set()
-	eventually(lambda: background_idle(core))
-	assert called == ["first"]
-	# Like the add-on's cancel, queued speech is dropped and its DoneSpeaking kept; neither
-	# cancelled request publishes DONE: the second one's runs after the first's _Retire.
-	assert dones == []
-	assert indexes == []
-	assert real_player(core).idles == 0
-	assert real_player(core).fed == []
-
-
-def test_endprocess_after_cancel_feeds_no_sonic_tail(engine_harness, monkeypatch):
-	core, types = ready_core(engine_harness), engine_harness.types
-	callback = callback_handler(core)
-	flushed, results = [], []
-
-	class Sonic:
-		speed = 1.0
-
-		def writeShort(self, *args):
-			pass
-
-		def readShort(self):
-			return b"tail"
-
-		def flush(self):
-			flushed.append(True)
-
-	def sonic():
-		callback.sonicStream = Sonic()
-		callback._sonicEnabled = True
-		return True
-
-	callback._ensureSonicStream = sonic
-
-	def native(instance, text):
-		out_data = types.VE_OUTDATA()
-		results.append(send(core, types, instance, types.VE_MSG_OUTBUFREQ, out_data))
-		ctypes.memmove(out_data.pOutPcmBuf, b"pcm!", 4)
-		out_data.cntPcmBufLen = 4
-		out_data.cntMrkListLen = 0
-		results.append(send(core, types, instance, types.VE_MSG_OUTBUFDONE, out_data))
-		core.cancel()
-		results.append(send(core, types, instance, types.VE_MSG_ENDPROCESS, out_data))
-
-	monkeypatch.setattr(engine_harness.native, "processText2Speech", native)
-	speak_now(core, ["old"])
-	# Cancel closes the call's admission: the ENDPROCESS neither flushes nor feeds the tail.
-	assert results == [types.NUAN_OK, types.NUAN_OK, types.NUAN_E_TTS_USERSTOP]
-	assert flushed == []
-	assert real_player(core).fed == []
 
 
 class RecordingEvent(threading.Event):

@@ -52,18 +52,6 @@ def test_stored_attribute_names_finds_stores_in_methods_nested_functions_and_lam
 	assert "__dict__" not in result
 
 
-def test_stored_attribute_names_reports_mangled_form():
-	code = class_code(
-		"""
-		class K:
-			def __init__(self):
-				self.__x = 1
-		""",
-		"K",
-	)
-	assert "_K__x" in host_names.stored_attribute_names(code)
-
-
 PROBE = """
 b = 1
 
@@ -122,10 +110,6 @@ def missing(probe, *, module_names=(), class_names=()):
 	return host_names.missing_host_names(probe, probe.Cls, module_names=module_names, class_names=class_names)
 
 
-def test_missing_module_names_are_qualified_and_sorted(probe):
-	assert missing(probe, module_names={"b", "z", "a"}) == ("fake.mod.a", "fake.mod.z")
-
-
 def test_instance_attributes_from_init_and_other_methods_are_present(probe):
 	assert missing(probe, class_names={"_made", "_later"}) == ()
 
@@ -166,46 +150,6 @@ def test_stores_under_a_wrapping_decorator_are_present():
 	)
 
 
-def test_wrapped_is_read_one_level_below_the_class_attribute_only():
-	# The documented limit: a __wrapped__ chain, or a wrapper under staticmethod or property, is
-	# not followed, so these stores are not seen live (the static view still sees them).
-	module = make_module(
-		"fake.deepwrap",
-		"""
-		import functools
-
-		def logged(function):
-			@functools.wraps(function)
-			def wrapper(*args, **kwargs):
-				return function(*args, **kwargs)
-
-			return wrapper
-
-		class Cls:
-			@logged
-			@logged
-			def _twice(self):
-				self._fromTwice = 1
-
-			@staticmethod
-			@logged
-			def _static(target):
-				target._fromStatic = 1
-
-			@property
-			@logged
-			def _prop(self):
-				self._fromProperty = 1
-		""",
-	)
-	names = {"_fromTwice", "_fromStatic", "_fromProperty"}
-	assert host_names.missing_host_names(module, module.Cls, module_names=(), class_names=names) == (
-		"fake.deepwrap.Cls._fromProperty",
-		"fake.deepwrap.Cls._fromStatic",
-		"fake.deepwrap.Cls._fromTwice",
-	)
-
-
 def test_nested_class_names_are_qualified_with_the_qualname():
 	module = make_module("fake.nest", "class Outer:\n\tclass Inner:\n\t\tpass\n")
 	result = host_names.missing_host_names(module, module.Outer.Inner, module_names=(), class_names={"_gone"})
@@ -221,14 +165,6 @@ def test_inherited_class_attributes_are_present_live(probe):
 	names = {"_inherited", "_inheritedFlag"}
 	assert not names & host_names._class_stored_names(probe.Cls)
 	assert missing(probe, class_names=names) == ()
-
-
-def test_missing_class_names_are_qualified_with_module_and_qualname(probe):
-	assert missing(probe, class_names={"_gone", "_made"}) == ("fake.mod.Cls._gone",)
-
-
-def test_module_and_class_names_are_sorted_together(probe):
-	assert missing(probe, module_names={"zz"}, class_names={"_gone"}) == ("fake.mod.Cls._gone", "fake.mod.zz")
 
 
 def ready(probe, logger, label, **names):

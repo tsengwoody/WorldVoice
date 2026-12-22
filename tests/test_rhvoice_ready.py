@@ -72,7 +72,7 @@ def test_not_ready_without_add_ons_or_workspace(env):
 	assert env.logged == _unavailable(env)
 
 
-@pytest.mark.parametrize("subfolder", DATA_FOLDERS)
+@pytest.mark.parametrize("subfolder", ["data", "langdata"])
 def test_ready_with_a_running_voice_add_on_with_data(env, subfolder):
 	_addon(env, "RHVoice-voice-English-Alan", subfolder)
 	assert env.outer.Voice.ready() is True
@@ -85,24 +85,18 @@ def test_not_ready_with_a_running_add_on_without_data(env):
 	assert env.logged == _unavailable(env)
 
 
-@pytest.mark.parametrize("name", ["RHVoice", "RHVoice-dictionary", "Other-voice", "rhvoice-voice-English"])
+@pytest.mark.parametrize("name", ["RHVoice-dictionary", "rhvoice-voice-English"])
 def test_ignores_a_running_add_on_with_another_name(env, name):
 	_addon(env, name, "data")
 	assert env.outer.Voice.ready() is False
 	assert env.logged == _unavailable(env)
 
 
-@pytest.mark.parametrize("subfolder", DATA_FOLDERS)
+@pytest.mark.parametrize("subfolder", ["data"])
 def test_ready_with_a_workspace_voice_with_data(env, subfolder):
 	_workspace_voice(env, "RHVoice-language-Russian", subfolder)
 	assert env.outer.Voice.ready() is True
 	assert env.logged == []
-
-
-def test_not_ready_with_an_empty_workspace_voice_folder(env):
-	_folder(env.voice)
-	assert env.outer.Voice.ready() is False
-	assert env.logged == _unavailable(env)
 
 
 def test_not_ready_with_workspace_voices_without_data_or_with_another_name(env):

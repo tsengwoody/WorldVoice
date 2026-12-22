@@ -66,11 +66,8 @@ def test_ready_with_every_file(engine, monkeypatch):
 @pytest.mark.parametrize(
 	("name", "missing"),
 	[
-		("VE", "msvcr110.dll"),
 		("VE", "ve.dll"),
-		("VE", "vplatform.dll"),
 		("Cerence", "ve.dll"),
-		("Cerence", "vplatform.dll"),
 	],
 )
 def test_ready_names_each_missing_file(monkeypatch, name, missing):

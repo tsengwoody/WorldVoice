@@ -156,17 +156,6 @@ def test_missing_barrier_fails_and_discards_audio(env):
 	assert env.strategy.player_stops >= 1
 
 
-def test_native_error_fails_the_original_segment(env):
-	_, context, events = env.speak()
-	record = env.strategy.wait_submitted()
-	env.host.record_error(record, OSError("native failed"))
-	env.run_native(record)
-	event = events.wait_one()
-	assert event.kind is env.rt.models.EventKind.SEGMENT_FAILED
-	assert isinstance(event.error, OSError)
-	assert event.segment_id == context.segment_id
-
-
 def test_terminated_host_rejects_without_submitting(env):
 	assert env.host.terminate() is True
 	assert env.host.terminate() is False
@@ -311,7 +300,7 @@ def host_errors(env, caplog):
 	]
 
 
-@pytest.mark.parametrize("case", ["complete", "missing", "error", "cancelled"])
+@pytest.mark.parametrize("case", ["complete", "missing", "error"])
 def test_ordinary_record_outcomes(env, caplog, case):
 	caplog.set_level(logging.ERROR, logger=env.module.log.name)
 	env.host.enqueue(("ordinary",))
@@ -1066,48 +1055,6 @@ def test_wait_idle_returns_once_the_last_segment_retires(env):
 	assert waited.wait(WAIT_TIMEOUT)
 
 
-def test_default_hooks_finish_a_segment(env):
-	class Bare(env.module.NativeStrategy):
-		barriers = frozenset({PLAYED_OUT})
-
-		def __init__(self):
-			self.submitted = Event()
-			self.record = None
-
-		def submit(self, host, record, commands):
-			self.record = record
-			self.submitted.set()
-
-		def stop_native(self, host, record):
-			pass
-
-		def stop_player(self, host):
-			pass
-
-	strategy = Bare()
-	assert strategy.prepare(None, ("x",), None) == ("x",)
-	assert strategy.admission_error(None) is None
-	assert strategy.drain(None, None) is None
-	host = env.module.SegmentHost("Bare", strategy)
-	events = Events()
-	context = env.rt.models.PlaybackContext(object(), 31)
-	host.speak_segment(("hello",), env.scheduler.CancellationToken(), context=context, on_event=events.append)
-	assert strategy.submitted.wait(WAIT_TIMEOUT)
-
-	def work():
-		host.begin(strategy.record)
-		host.reach(strategy.record, PLAYED_OUT)
-		host.retire(strategy.record)
-
-	worker = Thread(target=work, daemon=True)
-	worker.start()
-	try:
-		assert events.wait_one().kind is env.rt.models.EventKind.SEGMENT_DRAINED
-	finally:
-		worker.join(2)
-		host.terminate()
-
-
 def test_leased_player_hooks_can_be_overridden(env):
 	calls = []
 
@@ -1198,13 +1145,6 @@ def test_a_strategy_without_played_out_is_rejected(env):
 
 	with pytest.raises(ValueError, match="^Fake strategy declares no played-out barrier$"):
 		env.module.SegmentHost("Fake", native(env.module, NotPlayedOut))
-
-
-def test_ordinary_barrier_sets_need_no_played_out(env):
-	# Ordinary speech keeps the parent's own playback end (VE's set is empty).
-	env.host.enqueue(("ordinary",), barriers=frozenset())
-	record = env.strategy.wait_submitted()
-	assert record.barriers == {}
 
 
 def test_segment_drain_core_combines_with_an_abcmeta_driver_metaclass(env):

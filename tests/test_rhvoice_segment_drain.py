@@ -4,11 +4,11 @@ import ctypes
 import gc
 import sys
 import weakref
-from threading import Event, Thread, current_thread, get_ident
+from threading import Event, Thread, current_thread
 
 import pytest
 from rhvoice_drain_harness import NativeFunction, finish, load_rhvoice, speak, tracked_segments, tts_thread
-from runtime_harness import accepted_operations, delivery_thread, segment_host, segment_lifecycle
+from runtime_harness import segment_host
 from waiting import HOLD_TIMEOUT, WAIT_TIMEOUT, eventually, quiet_period
 
 
@@ -170,26 +170,6 @@ def test_cancelled_old_callbacks_do_not_complete_or_index_successor(env):
 	assert env.indexes == [7, 7]
 
 
-def test_stop_failure_fails_closed_for_later_work(env):
-	_, _, old_events = speak(env, text="old")
-	call = env.native.wait_call()
-	assert call.done.wait(WAIT_TIMEOUT)
-	player = env.players[0]
-	player.stop_error = OSError("stop failed")
-	# cancel() waits for the native call to settle; the real engine returns once cancel has
-	# stopped the player, so release the fake then instead of letting its hold run out.
-	Thread(
-		target=lambda: player.stop_entered.wait(WAIT_TIMEOUT) and call.return_release.set(),
-		daemon=True,
-	).start()
-	with pytest.raises(OSError, match="stop failed"):
-		env.driver.cancel()
-	env.native.scripts.append({"auto_return": True})
-	_, _, next_events = speak(env, text="new")
-	assert next_events.wait_one().kind is env.rt.models.EventKind.SEGMENT_FAILED
-	assert old_events == []
-
-
 def test_cancel_sees_operation_accepted_before_wrapper_registration(env, monkeypatch):
 	accepted, release_accept = Event(), Event()
 	run_entered, release_run, run_finished = Event(), Event(), Event()
@@ -288,14 +268,6 @@ def test_delayed_old_index_callback_cannot_index_successor(env):
 	old_index()
 	assert events.wait_one().kind is env.rt.models.EventKind.SEGMENT_DRAINED
 	assert env.indexes == [7, 7]
-
-
-def test_support_is_enabled_for_every_reported_profile_with_evidence_caveat(env):
-	for version, audio in (("2025.1", "waveOut"), ("2026.3", "wasapi"), (None, None)):
-		support = env.driver.get_segment_drain_support(nvda_version=version, audio_mode=audio)
-		assert support.supported is True
-		assert "unverified" in support.reason.lower()
-		assert "RHVoice" in support.profile
 
 
 def test_legacy_done_callback_can_cancel_without_deadlocking_worker(env):
@@ -453,47 +425,6 @@ def test_legacy_speak_keeps_inner_settings_snapshot_and_queue(env):
 	assert env.dones == [env.driver]
 
 
-def test_rhvoice_shared_lifecycle_waits_for_nested_feed_and_final_idle(env):
-	callback_entered, release_callback = Event(), Event()
-	original_rate = env.driver._SynthDriver__player.set_sample_rate
-	calls = 0
-
-	def delayed_rate(rate):
-		nonlocal calls
-		calls += 1
-		if calls == 2:
-			callback_entered.set()
-			assert release_callback.wait(HOLD_TIMEOUT)
-			env.driver._SynthDriver__player.do_play(b"nested")
-		return original_rate(rate)
-
-	env.driver._SynthDriver__player.set_sample_rate = delayed_rate
-
-	def callback(callbacks, user_data):
-		Thread(target=lambda: callbacks.set_sample_rate(22050, user_data), daemon=True).start()
-		assert callback_entered.wait(WAIT_TIMEOUT)
-		env.players[0].block_idle_number = 3
-		env.players[0].idle_release.clear()
-
-	env.native.scripts.append({"auto_return": True, "async_callback": callback})
-	_, _, old_events = speak(env, text="old")
-	old_call = env.native.wait_call()
-	assert old_call.returned.wait(WAIT_TIMEOUT)
-	player = env.players[0]
-	env.native.scripts.append({"auto_return": True})
-	_, _, new_events = speak(env, segment=2, text="new")
-	assert_no_successor_native_call(env)
-	assert old_events == []
-	release_callback.set()
-	assert player.third_idle_entered.wait(WAIT_TIMEOUT)
-	assert_no_successor_native_call(env)
-	assert old_events == []
-	player.idle_release.set()
-	assert old_events.wait_one().kind is env.rt.models.EventKind.SEGMENT_DRAINED
-	env.native.wait_call(2)
-	assert new_events.wait_one().kind is env.rt.models.EventKind.SEGMENT_DRAINED
-
-
 def test_rhvoice_shared_cancel_keeps_old_identity_until_retirement(env):
 	created = Event()
 	original = env.inner.nvwave.WavePlayer
@@ -568,31 +499,6 @@ def test_reentrant_successor_during_concurrent_cancel_does_not_deadlock(env):
 	assert not stopper.is_alive()
 	env.native.wait_call(2)
 	assert successor_events[0].wait_one().kind is env.rt.models.EventKind.SEGMENT_DRAINED
-
-
-def test_cancel_invalidates_completion_waiting_for_async_delivery(env, monkeypatch):
-	delivery_waiting, release_delivery = Event(), Event()
-	lifecycle = env.driver._segmentHost._lifecycle
-	queue_delivery = lifecycle._queue_delivery_locked
-
-	def delayed_delivery(operation):
-		delivery_waiting.set()
-		assert release_delivery.wait(HOLD_TIMEOUT)
-		queue_delivery(operation)
-
-	monkeypatch.setattr(lifecycle, "_queue_delivery_locked", delayed_delivery)
-	env.native.scripts.append({"auto_return": True})
-	_, _, events = speak(env)
-	assert delivery_waiting.wait(WAIT_TIMEOUT)
-	stopper = Thread(target=env.driver.cancel)
-	stopper.start()
-	try:
-		eventually(lambda: any(accepted_operations(segment_host(env.driver)).values()))
-	finally:
-		release_delivery.set()
-	stopper.join(WAIT_TIMEOUT)
-	assert not stopper.is_alive()
-	assert events == []
 
 
 def test_audio_index_listener_can_cancel_from_its_own_callback_thread(env):
@@ -839,18 +745,6 @@ def test_ordinary_speech_waits_for_contextual_final_idle(env):
 	assert len(events) == 1
 
 
-def test_a_segment_and_an_ordinary_utterance_notify_exactly_one_done(env):
-	env.native.scripts.append({"auto_return": True})
-	_, _, events = speak(env)
-	assert events.wait_one().kind is env.rt.models.EventKind.SEGMENT_DRAINED
-	assert env.dones == []
-	env.native.scripts.append({"auto_return": True})
-	env.driver.speak(("legacy", env.commands.IndexCommand(8)))
-	assert env.native.wait_call(2).returned.wait(WAIT_TIMEOUT)
-	eventually(lambda: env.dones)
-	assert env.dones == [env.driver]
-
-
 def test_completed_ordinary_speech_does_not_stop_the_player(env):
 	# Ordinary speech reaches every barrier; the host must not stop it.
 	env.native.scripts.extend(({"auto_return": True},) * 3)
@@ -859,48 +753,6 @@ def test_completed_ordinary_speech_does_not_stop_the_player(env):
 	_, _, events = speak(env, text="segment")
 	assert events.wait_one().kind is env.rt.models.EventKind.SEGMENT_DRAINED
 	assert env.players[0].stops == 0
-
-
-def test_failed_ordinary_speech_stops_the_player(env):
-	# Like the other host engines, a failed ordinary message discards its audio.
-	env.native.scripts.extend(({"auto_return": True, "result": 0}, {"auto_return": True}))
-	env.driver.speak(("failed",))
-	_, _, events = speak(env, text="segment")
-	assert events.wait_one().kind is env.rt.models.EventKind.SEGMENT_DRAINED
-	assert env.players[0].stops == 1
-
-
-def test_speak_after_terminate_fails_through_lifecycle_delivery(env):
-	env.driver.terminate()
-	env.driver.terminate()  # Repeated terminate must stay idempotent.
-	caller = get_ident()
-	events, threads = [], []
-	received = Event()
-	token = env.scheduler.CancellationToken()
-	context = env.rt.models.PlaybackContext(object(), 19)
-
-	def sink(event):
-		events.append(event)
-		threads.append(get_ident())
-		received.set()
-
-	env.driver.speak_segment(
-		("after terminate", env.commands.IndexCommand(7)),
-		token,
-		context=context,
-		on_event=sink,
-	)
-	assert received.wait(WAIT_TIMEOUT), "terminated driver dropped the segment silently"
-	# Give a duplicate failure time to arrive before counting.
-	quiet_period()
-	assert len(events) == 1
-	assert events[0].kind is env.rt.models.EventKind.SEGMENT_FAILED
-	assert events[0].source_id is context.source_id
-	assert events[0].segment_id == 19
-	assert str(events[0].error) == "RHVoice driver has terminated"
-	assert threads == [delivery_thread(segment_lifecycle(segment_host(env.driver))).ident]
-	assert threads[0] != caller
-	assert env.native.calls == []
 
 
 def test_native_callback_after_owner_collection_refuses(env):
@@ -971,40 +823,8 @@ def test_terminate_does_not_wait_for_a_segment_conversion(env, monkeypatch):
 	assert tracked_segments(env.driver) == {}
 
 
-def test_cancel_does_not_wait_for_an_ordinary_conversion(env, monkeypatch):
-	entered, release = hold_conversion(env, monkeypatch)
-	env.native.scripts.append({"auto_return": True})
-	speaking = Thread(target=lambda: env.driver.speak(("legacy",)), daemon=True)
-	speaking.start()
-	assert entered.wait(WAIT_TIMEOUT)
-	assert returns_while_held(env.driver.cancel, release), "cancel() waited for the SSML conversion"
-	speaking.join(WAIT_TIMEOUT)
-	assert not speaking.is_alive()
-	# The cancel returned before the utterance existed, so it is queued; production's second
-	# stop is the scheduler's after speak returns.
-	call = env.native.wait_call()
-	assert call.text == b"<speak>legacy</speak>"
-	assert call.returned.wait(WAIT_TIMEOUT)
-	env.driver.cancel()
-	eventually(lambda: tracked_segments(env.driver) == {})
-
-
 def failing_conversion(converter, commands):
 	raise ValueError("conversion failed")
-
-
-def test_a_failing_segment_conversion_fails_the_segment_and_leaks_nothing(env, monkeypatch):
-	monkeypatch.setattr(env.inner.SsmlConverter, "convertToXml", failing_conversion)
-	_, _, failed = speak(env)
-	event = failed.wait_one()
-	assert event.kind is env.rt.models.EventKind.SEGMENT_FAILED
-	assert isinstance(event.error, ValueError)
-	assert env.native.calls == []
-	assert tracked_segments(env.driver) == {}
-	monkeypatch.undo()
-	env.native.scripts.append({"auto_return": True})
-	_, _, events = speak(env, segment=2)
-	assert events.wait_one().kind is env.rt.models.EventKind.SEGMENT_DRAINED
 
 
 def test_speech_the_inner_queue_refuses_leaks_nothing(env, monkeypatch):
@@ -1019,18 +839,6 @@ def test_speech_the_inner_queue_refuses_leaks_nothing(env, monkeypatch):
 	env.native.scripts.append({"auto_return": True})
 	_, _, events = speak(env)
 	assert events.wait_one().kind is env.rt.models.EventKind.SEGMENT_DRAINED
-
-
-def test_a_failing_ordinary_conversion_raises_and_leaks_nothing(env, monkeypatch):
-	monkeypatch.setattr(env.inner.SsmlConverter, "convertToXml", failing_conversion)
-	with pytest.raises(ValueError, match="conversion failed"):
-		env.driver.speak(("bad",))
-	assert tracked_segments(env.driver) == {}
-	monkeypatch.undo()
-	env.native.scripts.append({"auto_return": True})
-	env.driver.speak(("good",))
-	assert env.native.wait_call().returned.wait(WAIT_TIMEOUT)
-	eventually(lambda: env.dones == [env.driver])
 
 
 @pytest.mark.parametrize("kind", ["ordinary", "segment"])

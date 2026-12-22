@@ -18,9 +18,11 @@ from engine_contract_harness import _fresh_lifecycle_module
 from nvda_releases import RELEASES, release_missing, release_source
 from sapi5_drain_harness import load_sapi5
 
-FIRST_WRAPPER_RELEASE = RELEASES.index("2025.3")
-OLD_RELEASES = RELEASES[:FIRST_WRAPPER_RELEASE]
-WRAPPER_RELEASES = RELEASES[FIRST_WRAPPER_RELEASE:]
+# These two carry the same synthDrivers/sapi5.py as the release before them.
+SAPI5_RELEASES = tuple(version for version in RELEASES if version not in ("2024.2", "2026.2"))
+FIRST_WRAPPER_RELEASE = SAPI5_RELEASES.index("2025.3")
+OLD_RELEASES = SAPI5_RELEASES[:FIRST_WRAPPER_RELEASE]
+WRAPPER_RELEASES = SAPI5_RELEASES[FIRST_WRAPPER_RELEASE:]
 PACKAGE = "synthDrivers.WorldVoice"
 
 

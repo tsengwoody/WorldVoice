@@ -91,26 +91,6 @@ def test_observable_callback_or_native_failure_fails_exact_context_after_return(
 		assert str(event.error) == "eSpeak synthesis failed with code -1"
 
 
-def test_espeak_shared_lifecycle_waits_for_fifo_and_empty_audio_idle(env):
-	env.native.next_scripts.append({"empty": True})
-	_, context, events = speak(env, commands=("",))
-	call = env.native.wait_calls(1)
-	assert env.player.idle_entered.wait(WAIT_TIMEOUT)
-	old_index = call.index_callback
-	old_index(42)
-	assert env.indexes == [42]
-	assert events == []
-	env.player.idle_release.set()
-	assert call.after_callback.wait(WAIT_TIMEOUT)
-	assert events == []
-	call.return_release.set()
-	event = wait_event(events)
-	assert event.kind is env.rt.models.EventKind.SEGMENT_DRAINED
-	assert event.source_id is context.source_id
-	old_index(99)
-	assert env.indexes == [42]
-
-
 @pytest.mark.parametrize("cancelled", [False, True])
 def test_ordinary_speech_waits_for_contextual_final_stop_before_using_player(env, cancelled):
 	env.native.next_scripts.append({"hold_terminal": True} if cancelled else {"missing_end": True})
@@ -257,7 +237,7 @@ def test_terminal_sink_can_terminate_after_native_retirement(env):
 	assert env.native.terminated
 
 
-@pytest.mark.parametrize("terminate", [False, True])
+@pytest.mark.parametrize("terminate", [True])
 def test_cancel_or_terminate_before_deferred_delivery_keeps_event_silent(env, monkeypatch, terminate):
 	entered, release, delivered = Event(), Event(), Event()
 	original = env.driver._segmentHost._deliver

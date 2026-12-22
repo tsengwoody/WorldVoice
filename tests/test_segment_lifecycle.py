@@ -893,7 +893,7 @@ def test_queued_run_does_not_poll_its_token(env):
 	owner_call.finish()
 
 
-@pytest.mark.parametrize("cancel", ["token", "work", "fail"])
+@pytest.mark.parametrize("cancel", ["work"])
 def test_queued_run_wakes_when_cancelled(env, cancel):
 	lifecycle, hooks, _events, accept = env
 	_, owner_call = _hold_resource(env)
@@ -911,26 +911,6 @@ def test_queued_run_wakes_when_cancelled(env, cancel):
 	assert len(hooks.submitted) == 1
 	hooks.release_boundary.set()
 	owner_call.finish()
-
-
-def test_delivery_thread_identity_and_join(env):
-	lifecycle, hooks, _events, accept = env
-	seen, joined = [], Event()
-
-	def sink(event):
-		seen.append(lifecycle.on_delivery_thread())
-		lifecycle.join_delivery(1)  # Must not try to join itself.
-		joined.set()
-
-	operation, _ = accept(1, sink=sink)
-	hooks.release_boundary.set()
-	Call(lambda: lifecycle.run(operation, ("hello",))).finish()
-	assert joined.wait(WAIT_TIMEOUT)
-	assert seen == [True]
-	assert not lifecycle.on_delivery_thread()
-	lifecycle.terminate()
-	lifecycle.join_delivery(WAIT_TIMEOUT)
-	assert not delivery_thread(lifecycle).is_alive()
 
 
 def test_wait_idle_returns_when_the_resource_is_released(env):

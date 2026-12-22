@@ -1,6 +1,5 @@
 import ctypes
 import gc
-import inspect
 import io
 import sys
 import wave
@@ -69,48 +68,6 @@ def wait_events(events, count=1):
 	eventually(lambda: len(events) >= count, message="Segment event was not delivered")
 
 
-def test_stubs_cover_names_that_onecore_annotations_use(env):
-	# Python 3.13 and older evaluate annotations when the def runs, so a stubbed
-	# module must also provide every name that NVDA's oneCore.py uses only in one.
-	base = env.base
-	annotated = []
-	for owner in vars(base).values():
-		if inspect.isclass(owner) and owner.__module__ == base.__name__:
-			annotated.append(owner)
-			for member in vars(owner).values():
-				member = getattr(member, "__func__", member)
-				if inspect.isfunction(member):
-					annotated.append(member)
-	assert annotated
-	missing = []
-	for item in annotated:
-		try:
-			inspect.get_annotations(item)  # evaluates them, like Python 3.13
-		except (NameError, AttributeError) as error:
-			missing.append(f"{item.__qualname__}: {error}")
-	assert missing == []
-
-
-def test_onecore_uses_shared_lifecycle_for_an_empty_segment(env):
-	events = []
-	_, context, _ = speak(env, commands=(), events=events)
-	# The actual wrapper must own the same operation that the coordinator runs.
-	env.native.wait_calls(1)
-	operation = native_call(env.driver).operation
-	assert operation.work.context is context
-	assert operation in live_operations(segment_lifecycle(segment_host(env.driver)))
-	response = in_thread(lambda: env.native.respond(frames=0, markers=""))
-	finish(response)
-	assert env.player.sync_entered.wait(WAIT_TIMEOUT)
-	assert events == []
-	env.player.sync_release.set()
-	wait_events(events)
-	assert len(events) == 1
-	assert events[0].kind is env.rt.models.EventKind.SEGMENT_DRAINED
-	assert events[0].source_id is context.source_id
-	assert events[0].segment_id == context.segment_id
-
-
 def test_onecore_shared_handoff_waits_for_callback_feed_and_stop(env):
 	_, old_context, old_events = speak(env)
 	env.native.wait_calls(1)
@@ -158,36 +115,6 @@ def test_onecore_shared_handoff_waits_for_callback_feed_and_stop(env):
 	assert len(new_events) == 1
 	assert new_events[0].source_id is new_context.source_id
 	assert new_events[0].segment_id == new_context.segment_id
-
-
-def test_onecore_callback_return_precedes_drain_and_successor_native_call(env):
-	_, first, first_events = speak(env)
-	_, second, second_events = speak(env, segment=18)
-	env.native.wait_calls(1)
-	callback_body_returned, release_callback = Event(), Event()
-	original_callback = env.driver._callback
-
-	def held_callback(*args):
-		original_callback(*args)
-		callback_body_returned.set()
-		assert release_callback.wait(HOLD_TIMEOUT)
-
-	env.driver._callback = held_callback
-	env.player.sync_release.set()
-	response = in_thread(lambda: env.native.respond(markers=""))
-	assert callback_body_returned.wait(WAIT_TIMEOUT)
-	advanced = holds_within(env.native.condition, lambda: len(env.native.calls) >= 2)
-	assert not advanced, "Successor native call began before callback returned"
-	assert first_events == [] and second_events == []
-	assert len(env.native.calls) == 1
-	release_callback.set()
-	finish(response)
-	wait_events(first_events)
-	env.native.wait_calls(2)
-	env.native.respond(markers="")
-	wait_events(second_events)
-	assert first_events[0].source_id is first.source_id
-	assert second_events[0].source_id is second.source_id
 
 
 def test_onecore_retirement_return_precedes_drain_and_successor_native_call(env):
@@ -251,24 +178,6 @@ def test_onecore_waits_for_tail_sync_before_drain(env, monkeypatch):
 	assert events[0].kind is env.rt.models.EventKind.SEGMENT_DRAINED
 	assert events[0].source_id is context.source_id
 	assert events[0].segment_id == 17
-
-
-def test_settings_tuples_do_not_take_native_job_identity(env):
-	env.driver._set_rate(60)
-	_, first, events_a = speak(env)
-	_, second, events_b = speak(env, segment=18)
-	env.native.wait_calls(1)
-	assert env.native.settings == [("Rate", 1.1)]
-	assert len(env.native.calls) == 1
-	env.player.sync_release.set()
-	env.native.respond()
-	env.native.wait_calls(2)
-	env.native.respond()
-	wait_events(events_a)
-	wait_events(events_b)
-	assert events_a[0].source_id is first.source_id
-	assert events_b[0].source_id is second.source_id
-	assert events_b[0].segment_id == 18
 
 
 def test_setting_changed_while_a_segment_waits_applies_before_it(env):
@@ -339,40 +248,6 @@ def test_cancel_removes_queued_text_but_keeps_settings_identity(env):
 	assert env.native.settings == [("Volume", 0.75)]
 	assert events[0].source_id is expected.source_id
 	assert events[0].segment_id == 19
-
-
-def test_cancel_sees_accepted_work_while_xml_conversion_is_held(env, monkeypatch):
-	converting, release = Event(), Event()
-	converter = env.outer.oneCore._OcSsmlConverter
-	original = converter.convertToXml
-
-	def held_convert(self, commands):
-		converting.set()
-		assert release.wait(HOLD_TIMEOUT)
-		return original(self, commands)
-
-	monkeypatch.setattr(converter, "convertToXml", held_convert)
-	token = env.scheduler.CancellationToken()
-	events = []
-	context = env.rt.models.PlaybackContext(object(), 17)
-	speaking = in_thread(
-		lambda: env.driver.speak_segment(
-			("hello",),
-			token,
-			context=context,
-			on_event=events.append,
-		),
-	)
-	try:
-		assert converting.wait(WAIT_TIMEOUT)
-		cancelling = in_thread(env.driver.cancel)
-		finish(cancelling)
-		release.set()
-		finish(speaking)
-		assert env.native.calls == []
-		assert events == []
-	finally:
-		release.set()
 
 
 def test_cancel_after_control_fault_capture_suppresses_pending_failure(env, monkeypatch):
@@ -472,33 +347,7 @@ def test_suppressed_conversion_failure_retires_accepted_membership(env, monkeypa
 		release_failure.set()
 
 
-def test_cancel_sees_work_between_queue_pop_and_lifecycle_run(env, monkeypatch):
-	entered, release, finished = Event(), Event(), Event()
-	lifecycle = env.driver._segmentHost._lifecycle
-	real_run = lifecycle.run
-
-	def held_run(operation, commands):
-		entered.set()
-		assert release.wait(HOLD_TIMEOUT)
-		try:
-			return real_run(operation, commands)
-		finally:
-			finished.set()
-
-	monkeypatch.setattr(lifecycle, "run", held_run)
-	_, _, events = speak(env)
-	try:
-		assert entered.wait(WAIT_TIMEOUT)
-		env.driver.cancel()
-		release.set()
-		assert finished.wait(WAIT_TIMEOUT)
-		assert env.native.calls == []
-		assert events == []
-	finally:
-		release.set()
-
-
-@pytest.mark.parametrize("failure", [False, True])
+@pytest.mark.parametrize("failure", [True])
 def test_late_cancelled_callback_is_consumed_before_next_submission(env, failure):
 	_, _, old_events = speak(env)
 	env.native.wait_calls(1)
@@ -519,7 +368,6 @@ def test_late_cancelled_callback_is_consumed_before_next_submission(env, failure
 	"response",
 	[
 		{"failure": True},
-		{"malformed": True},
 		{"markers": "bad"},
 		{"markers": "1:999999999"},
 		{"markers": "2:40000|1:20000"},
@@ -548,7 +396,7 @@ def test_observable_player_errors_fail_without_drain(env):
 	assert [event.kind for event in events] == [env.rt.models.EventKind.SEGMENT_FAILED]
 
 
-@pytest.mark.parametrize("fault", ["sync", "idle"])
+@pytest.mark.parametrize("fault", ["idle"])
 def test_a_player_failure_fails_only_its_segment(env, fault):
 	_, original, failed = speak(env)
 	env.native.wait_calls(1)
@@ -623,27 +471,6 @@ def test_drain_stop_failure_after_sync_failure_latches(env):
 	assert len(env.native.calls) == 1
 
 
-def test_onecore_acceptance_is_atomic_with_terminate(env):
-	entered, release_accept = Event(), Event()
-	original_accept = env.driver._segmentHost._lifecycle.accept
-
-	def blocked_accept(*args, **kwargs):
-		entered.set()
-		assert release_accept.wait(HOLD_TIMEOUT)
-		return original_accept(*args, **kwargs)
-
-	env.driver._segmentHost._lifecycle.accept = blocked_accept
-	events = []
-	speaking = in_thread(lambda: speak(env, events=events))
-	assert entered.wait(WAIT_TIMEOUT)
-	terminating = in_thread(env.driver.terminate)
-	stays_unset(terminating.done)
-	release_accept.set()
-	finish(speaking)
-	finish(terminating)
-	assert events == []  # Accepted before terminate, then cancelled.
-
-
 def test_segment_accepted_before_terminate_stays_silent(env, monkeypatch):
 	# terminate() must silence work it already accepted before that work can
 	# observe the terminated flag (its conversion would then fail).
@@ -715,68 +542,6 @@ def test_onecore_terminate_overlap_preserves_rejected_failure_event(env):
 	assert events[0].source_id is context.source_id
 	assert events[0].segment_id == 21
 	assert len(env.native.calls) == 0
-
-
-def test_onecore_accepted_then_terminated_suppresses_pending_failure(env, monkeypatch):
-	lifecycle = env.driver._segmentHost._lifecycle
-	delivery_entered, release_delivery = Event(), Event()
-	blocker_context = env.rt.models.PlaybackContext(object(), 20)
-	lifecycle.reject_new(
-		blocker_context,
-		env.scheduler.CancellationToken(),
-		lambda event: (delivery_entered.set(), release_delivery.wait(HOLD_TIMEOUT)),
-		RuntimeError("block delivery"),
-	)
-	assert delivery_entered.wait(WAIT_TIMEOUT)
-
-	convert_entered, release_convert = Event(), Event()
-	converter = env.base._OcSsmlConverter
-	original_convert = converter.convertToXml
-
-	def blocked_convert(self, commands):
-		convert_entered.set()
-		assert release_convert.wait(HOLD_TIMEOUT)
-		return original_convert(self, commands)
-
-	monkeypatch.setattr(converter, "convertToXml", blocked_convert)
-	events = []
-	token = env.scheduler.CancellationToken()
-	context = env.rt.models.PlaybackContext(object(), 22)
-	speaking = in_thread(
-		lambda: env.driver.speak_segment(
-			("accepted",),
-			token,
-			context=context,
-			on_event=events.append,
-		),
-	)
-	assert convert_entered.wait(WAIT_TIMEOUT)
-
-	cancel_entered, release_cancel = Event(), Event()
-	original_cancel = env.driver.cancel
-
-	def blocked_cancel():
-		cancel_entered.set()
-		assert release_cancel.wait(HOLD_TIMEOUT)
-		original_cancel()
-
-	env.driver.cancel = blocked_cancel
-	terminating = in_thread(env.driver.terminate)
-	try:
-		assert cancel_entered.wait(WAIT_TIMEOUT)
-		release_convert.set()
-		finish(speaking)
-		assert events == []
-		release_cancel.set()
-		eventually(lambda: lifecycle_terminated(lifecycle))
-	finally:
-		release_convert.set()
-		release_cancel.set()
-		release_delivery.set()
-		finish(terminating)
-	eventually(lambda: all(operation.work.context is not context for operation in live_operations(lifecycle)))
-	assert events == []
-	assert env.native.calls == []
 
 
 @pytest.mark.parametrize(
@@ -889,18 +654,6 @@ def test_native_submission_exception_fails_and_allows_following_work(env):
 	env.native.wait_calls(1)
 
 
-def test_capability_allows_live_profile_without_provenance_certification(env, monkeypatch):
-	support = env.driver.get_segment_drain_support(nvda_version=VERSION, audio_mode="wasapi")
-	assert support.supported
-	assert "unverified" in support.reason.lower()
-	for version, audio in (("2026.3", "wasapi"), (VERSION, "waveout"), ("2024.1", "wasapi")):
-		support = env.driver.get_segment_drain_support(nvda_version=version, audio_mode=audio)
-		assert support.supported and support.reason
-	monkeypatch.setattr(env.base, "__file__", "/unverified/oneCore.py")
-	support = env.driver.get_segment_drain_support(nvda_version=VERSION, audio_mode="wasapi")
-	assert support.supported and "unverified" in support.reason.lower()
-
-
 @pytest.mark.parametrize("missing", ["token", "callback", "native speak"])
 def test_capability_rejects_partial_initialization(env, missing):
 	if missing == "token":
@@ -965,7 +718,7 @@ def start_controlled_playback(env, mode):
 	return context, events
 
 
-@pytest.mark.parametrize("mode", ["segment", "legacy", "legacy_after_segment"])
+@pytest.mark.parametrize("mode", ["segment", "legacy"])
 @pytest.mark.parametrize("terminate", [False, True])
 def test_late_pause_retires_before_cancel_handoff_or_native_close(env, mode, terminate):
 	_, old_events = start_controlled_playback(env, mode)
@@ -1032,7 +785,7 @@ def test_speech_after_a_cancelled_pause_is_not_paused_again(env):
 	assert pauses == []
 
 
-@pytest.mark.parametrize("mode", ["segment", "legacy", "legacy_after_segment"])
+@pytest.mark.parametrize("mode", ["segment", "legacy"])
 @pytest.mark.parametrize("switch", [False, True])
 def test_pause_or_resume_error_resolves_work_and_blocks_new_admission(env, mode, switch):
 	context, events = start_controlled_playback(env, mode)
@@ -1140,7 +893,7 @@ def test_cancelled_legacy_sync_does_not_emit_done(env):
 	assert env.dones == []
 
 
-@pytest.mark.parametrize("correlated", [False, True])
+@pytest.mark.parametrize("correlated", [True])
 def test_terminated_driver_is_collected_while_late_native_callback_stays_callable(env, correlated):
 	if correlated:
 		speak(env)

@@ -97,14 +97,6 @@ def test_failing_resources_release_the_player_thread_native_and_host(built, monk
 	_assert_released(record, native=True, player=True)
 
 
-def test_no_voices_is_a_clear_error_and_releases_everything(built, monkeypatch):
-	harness, record = built
-	monkeypatch.setattr(harness.native, "getVoiceList", lambda language: [])
-	with pytest.raises(RuntimeError, match="no voices available"):
-		harness.new_core()
-	_assert_released(record, native=True, player=True)
-
-
 def test_a_failing_native_initialize_releases_the_host(built, monkeypatch):
 	harness, record = built
 

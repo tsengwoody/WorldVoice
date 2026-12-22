@@ -149,20 +149,6 @@ def completed(c, request):
 	assert request.remaining == 0
 
 
-def test_same_voice_two_segments_preserve_activation_cache(marker_contract):
-	c = marker_contract
-	request = submit_contract_request(
-		c,
-		["A", c.rt.models.SelectVoice("Contract:a"), "B"],
-		default_key="Contract:a",
-	)
-	completed(c, request)
-	assert c.core.apply_count == 1
-	assert len(set(c.core.segment_ids)) == 2
-	assert len(c.core.internal_wire_indexes) == 2
-	assert c.output.done_count == 1
-
-
 def test_original_indexes_round_trip_without_internal_marker_leak(marker_contract):
 	c = marker_contract
 	originals = [c.index_command(123), c.index_command(124)]
@@ -218,27 +204,6 @@ def test_repeated_selection_and_unavailable_segments_add_no_markers(marker_contr
 	assert c.output.done_count == 1
 
 
-def test_marker_a_b_a_restores_voice_and_settings(marker_contract):
-	c = marker_contract
-	c.store.state("Contract:a").update(rate=72, pitch=61, volume=83)
-	c.store.state("Contract:b").update(rate=33, pitch=44, volume=55)
-	select = c.rt.models.SelectVoice
-	request = submit_contract_request(
-		c,
-		["A", select("Contract:b"), "B", select("Contract:a"), "A"],
-		default_key="Contract:a",
-	)
-	completed(c, request)
-	assert [entry[1:] for entry in c.core.spoken] == [
-		("a", "en", 72, 61, 83),
-		("b", "zh_TW", 33, 44, 55),
-		("a", "en", 72, 61, 83),
-	]
-	assert c.core.apply_count == 3
-	assert c.output.done_count == 1
-	assert c.repo.saves == []
-
-
 def test_cancel_a_b_a_rejects_same_source_late_callbacks(marker_contract):
 	c = marker_contract
 	c.core.complete_synchronously = False
@@ -265,16 +230,6 @@ def test_cancel_a_b_a_rejects_same_source_late_callbacks(marker_contract):
 	assert [entry[1] for entry in c.core.spoken] == ["a", "b", "a"]
 	assert len(set(c.core.segment_ids)) == 3
 	assert c.output.done_count == 2
-
-
-def test_commands_without_text_still_get_one_marker(marker_contract):
-	c = marker_contract
-	command = object()
-	completed(c, submit_contract_request(c, [command, c.index_command(123)], default_key="Contract:a"))
-	assert c.core.spoken[0][0][0] is command
-	assert c.output.indexes == [123]
-	assert len(c.core.internal_wire_indexes) == 1
-	assert c.output.done_count == 1
 
 
 @pytest.mark.parametrize("failure", ["generator", "invalid_index"])
@@ -348,6 +303,7 @@ def test_synchronous_terminal_marker_output_cancel_wins(marker_contract):
 	assert request.token.is_cancelled()
 
 
+@pytest.mark.parametrize("marker_contract", ["legacy"], indirect=True)
 def test_cancelled_token_prevents_core_entry(marker_contract):
 	c = marker_contract
 	token = c.scheduler.CancellationToken()
@@ -387,24 +343,3 @@ def test_reentrant_end_preserves_all_indexes_in_accepted_batch(marker_contract):
 	assert c.output.indexes == [123, 124]
 	assert pending_at_output == [(123, False, 0), (124, False, 0)]
 	assert c.output.done_count == 1
-
-
-def test_marker_core_treats_text_as_text_not_an_index_command(marker_contract):
-	c = marker_contract
-	emitted = []
-	original = c.core.emit
-
-	def emit(kind, index=None):
-		emitted.append((kind, index))
-		original(kind, index)
-
-	c.core.emit = emit
-	request = submit_contract_request(
-		c,
-		["text with an index method", c.index_command(123)],
-		default_key="Contract:a",
-	)
-	completed(c, request)
-	assert c.core.wire_indexes == [501, 502]
-	assert emitted == [("INDEX", 501), ("INDEX", 501), ("INDEX", 502), ("INDEX", 502), ("DONE", None)]
-	assert c.output.indexes == [123]

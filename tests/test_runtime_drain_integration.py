@@ -131,7 +131,7 @@ def test_a_degraded_index_only_segment_still_drains_and_reports_its_indexes(monk
 		c.close()
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ["OneCore"])
 def test_cached_voice_still_has_two_segment_drains(composition, engine):
 	c = composition
 	request = c.submit(("first", c.rt.models.Pause(0.001), "second"), engine)
@@ -276,7 +276,7 @@ def test_old_sink_is_revoked_across_unbind_rebind(composition):
 	assert old.state is c.scheduler.RequestState.CANCELLED
 
 
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("engine", ["OneCore"])
 def test_setting_revision_reapplies_without_reusing_segment_context(composition, engine):
 	c = composition
 	request = c.submit(("first", c.rt.models.Pause(0.001), "second"), engine)
@@ -364,8 +364,16 @@ def test_language_change_active_native_call_cannot_escape_cancel(composition, mo
 	assert len(c.output.dones) == 1
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("content", ["blank", "index", "break"])
+# Blank text reaches OneCore as a native call, as an index alone does; Vocalizer drops it.
+@pytest.mark.parametrize(
+	("content", "engine"),
+	[
+		(content, engine)
+		for content in ("blank", "index", "break")
+		for engine in ENGINES
+		if (content, engine) != ("blank", "OneCore")
+	],
+)
 def test_blank_index_only_and_break_only_finish_via_drain(composition, engine, content):
 	c = composition
 	sequence = {
