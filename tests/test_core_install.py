@@ -15,7 +15,7 @@ from addon_loader import ADDON
 from core_archive_harness import INSTALL, load
 from nvda_stubs import StubModules
 
-ARCHIVE = ADDON / "generics/coreArchive.py"
+ARCHIVE = ADDON / "globalPlugins/WorldVoice/coreArchive.py"
 
 
 def make_zip(path, **members):
@@ -74,7 +74,7 @@ def test_any_extraction_error_skips_only_that_file(archive_module, tmp_path, mon
 def install(monkeypatch, tmp_path):
 	"""installTasks placed in a temporary add-on folder, with NVDA's config in tmp_path/config."""
 	addon = tmp_path / "addon"
-	for relative in ("generics/coreArchive.py", "synthDrivers/WorldVoice/workspace.py"):
+	for relative in ("globalPlugins/WorldVoice/coreArchive.py", "synthDrivers/WorldVoice/workspace.py"):
 		(addon / relative).parent.mkdir(parents=True, exist_ok=True)
 		shutil.copy(ADDON / relative, addon / relative)
 	config_path = tmp_path / "config"
@@ -159,7 +159,7 @@ def test_an_unexpected_failure_is_logged_and_the_next_archive_still_installs(ins
 
 def test_install_loads_the_archive_code_from_its_own_folder(install, tmp_path):
 	loaded = install.module._loadCoreArchive()
-	assert loaded.__file__ == str(tmp_path / "addon" / "generics" / "coreArchive.py")
+	assert loaded.__file__ == str(tmp_path / "addon" / "globalPlugins" / "WorldVoice" / "coreArchive.py")
 
 
 @pytest.mark.parametrize("corrupt", [False, True])

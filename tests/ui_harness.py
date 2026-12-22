@@ -941,8 +941,6 @@ def load_global_plugin(monkeypatch, *, secure=False, log_enabled=False):
 	stubs.module("synthDrivers.WorldVoice.pipeline.sayAll", patch=record("patch"), unpatch=record("unpatch"))
 	env.workspace = ["workspace"]
 	stubs.module("synthDrivers.WorldVoice.workspace", workspace_path=lambda: env.workspace[0])
-	alias_package(monkeypatch, "generics")
-	stubs.module("generics.coreArchive", extractCoreArchive=record("extract"))
 	package = "worldvoice_plugin_test"
 	env.pipeline_log = PipelineLog(enabled=log_enabled, calls=calls)
 	env.answers_for = {"confirm": env.wx.YES, "export": True, "disable on start": True}
@@ -963,6 +961,7 @@ def load_global_plugin(monkeypatch, *, secure=False, log_enabled=False):
 	)
 	env.settings_dialog = type("WorldVoiceSettingsDialog", (), {})
 	stubs.module(package + ".dialog", WorldVoiceSettingsDialog=env.settings_dialog)
+	stubs.module(package + ".coreArchive", extractCoreArchive=record("extract"))
 	env.module = load_source(monkeypatch, package, PLUGIN_DIR / "__init__.py")
 	return env
 

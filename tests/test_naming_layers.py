@@ -76,7 +76,6 @@ HOST = (
 	SYNTH + "confspec.py",
 	"globalPlugins/WorldVoice/",
 	"installTasks.py",
-	"generics/",
 )
 PENDING = (SYNTH + "engineRegistry/", SYNTH + "workspace.py")
 EXCLUDED = re.compile(

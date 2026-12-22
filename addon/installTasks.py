@@ -15,8 +15,8 @@ def _loadByPath(name, *parts):
 
 
 def _loadCoreArchive():
-	# Load by path: during installation an older `generics` may already be imported.
-	return _loadByPath("_worldvoice_install_core_archive", "generics", "coreArchive.py")
+	# Load by path: during an update the imported globalPlugins.WorldVoice is the installed version's.
+	return _loadByPath("_worldvoice_install_core_archive", "globalPlugins", "WorldVoice", "coreArchive.py")
 
 
 def _workspacePath():

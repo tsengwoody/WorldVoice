@@ -8,16 +8,11 @@ import ui
 import wx
 from logHandler import log
 from scriptHandler import script
-
-# Importing the WorldVoice synth package puts the add-on root, home of
-# `generics`, on sys.path; keep these before the generics imports.
 from synthDrivers.WorldVoice.pipeline.sayAll import patch, unpatch
 from synthDrivers.WorldVoice.pipeline.scope import pipeline_scope
 from synthDrivers.WorldVoice.workspace import workspace_path
 
-# isort: split
-from generics.coreArchive import extractCoreArchive
-
+from .coreArchive import extractCoreArchive
 from .dialog import WorldVoiceSettingsDialog
 from .pipelineLog import askDisableOnStart, askExport, confirmEnable, pipelineLogService
 

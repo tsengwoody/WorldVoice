@@ -81,21 +81,6 @@ def test_pre_commit_hooks_cover_the_addon_and_the_tests():
 	assert set(scopes) == {"^(addon|tests)/"}
 
 
-def test_generics_is_imported_only_after_the_package_that_adds_its_path():
-	# `generics` lives at the add-on root, which only the WorldVoice synth
-	# package adds to sys.path; import sorting must not move it first.
-	for path in _addon_sources():
-		tree = ast.parse(path.read_text(encoding="utf-8"))
-		imports = [
-			node for node in tree.body if isinstance(node, ast.ImportFrom) and node.module and node.level == 0
-		]
-		generics = [node.lineno for node in imports if node.module.split(".")[0] == "generics"]
-		if not generics or path.relative_to(ADDON).parts[:2] == ("synthDrivers", "WorldVoice"):
-			continue
-		worldvoice = [node.lineno for node in imports if node.module.startswith("synthDrivers.WorldVoice")]
-		assert worldvoice and min(worldvoice) < min(generics), path
-
-
 # The spec's reason table: the first entry whose calls all appear in a handler's
 # own body names where its error goes. Combined entries come first, so a handler
 # that both latches and keeps its error says both.
