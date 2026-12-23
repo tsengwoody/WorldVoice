@@ -72,26 +72,6 @@ class _RHVoiceInner:
 	def cancelFlag(self):
 		return self._driver()._SynthDriver__cancel_flag
 
-	@property
-	def profile(self):
-		return self._driver()._SynthDriver__profile
-
-	@property
-	def rate(self):
-		return self._driver()._SynthDriver__rate
-
-	@property
-	def pitch(self):
-		return self._driver()._SynthDriver__pitch
-
-	@property
-	def volume(self):
-		return self._driver()._SynthDriver__volume
-
-	@property
-	def rateBoost(self):
-		return self._driver()._SynthDriver__rate_boost
-
 	def segmentDone(self):
 		"""Run the inner DoneCallback's player steps without its synthDoneSpeaking.
 
@@ -312,11 +292,11 @@ class _RHVoiceStrategy(NativeStrategy):
 				driver._failSegmentControl,
 			)
 			task = rhvoice.SpeakText(library, inner.ttsEngine, text, inner.cancelFlag, inner.player)
-			task.set_voice_profile(inner.profile)
-			task.set_rate(inner.rate)
-			task.set_pitch(inner.pitch)
-			task.set_volume(inner.volume)
-			task.configure_rate_boost(inner.rateBoost)
+			task.set_voice_profile(driver.voice)
+			task.set_rate(driver.rate)
+			task.set_pitch(driver.pitch)
+			task.set_volume(driver.volume)
+			task.configure_rate_boost(driver.rateBoost)
 			inner.ttsQueue.put(_QueuedSpeech(driver, record, task))
 		except Exception:
 			with driver._segmentCondition:
