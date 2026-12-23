@@ -73,6 +73,7 @@ class _CerenceInnerNames:
 			"_markBuf",
 			"_pcmBuf",
 			"_player",
+			"_resources",
 			"_sonicEnabled",
 			"_sonicInitTried",
 			"_veCallback",
@@ -384,7 +385,14 @@ class SynthDriver(BaseSynthDriver, SegmentHostSpeaker):
 		self._terminationError = None
 		self._contextualCallback = None
 		try:
-			super().__init__()
+			try:
+				super().__init__()
+			except IndexError as error:
+				# The inner constructor takes the first voice of the resources it just read
+				# without checking that there is one. Any other IndexError is not about voices.
+				if hasattr(self, "_resources") and not self.availableVoices:
+					raise RuntimeError("no voices available") from error
+				raise
 			self._installGuard()
 		except BaseException:
 			# VoiceClassAdapter.open gets no core to terminate when the

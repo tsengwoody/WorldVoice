@@ -139,6 +139,20 @@ def test_the_inner_constructor_builds_its_native_callback_from_the_contextual_on
 		core.terminate()
 
 
+def test_an_unrelated_index_error_is_not_reported_as_no_voices(built, monkeypatch):
+	harness, record = built
+	error = IndexError("language list")
+
+	def fail():
+		raise error
+
+	monkeypatch.setattr(harness.original_driver, "getAvailableResources", fail)
+	with pytest.raises(IndexError) as raised:
+		harness.new_core()
+	assert raised.value is error
+	_assert_released(record, native=True, player=True)
+
+
 def test_a_failing_native_initialize_releases_the_host(built, monkeypatch):
 	harness, record = built
 
@@ -168,8 +182,7 @@ def test_a_failing_cleanup_step_is_logged_and_the_rest_still_run(built, monkeypa
 
 	monkeypatch.setattr(harness.native, "terminate", fail_terminate)
 	monkeypatch.setattr(harness.native, "getVoiceList", lambda language: [])
-	# The inner constructor takes the first voice; with none it raises IndexError.
-	with pytest.raises(IndexError):
+	with pytest.raises(RuntimeError, match="no voices available"):
 		harness.new_core()
 	_assert_released(record, native=True, player=True)
 	((args, kwargs),) = record.logged
