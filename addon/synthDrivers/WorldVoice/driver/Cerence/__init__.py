@@ -27,7 +27,6 @@ from .driver import (
 from .driver.ttsapi.veTypes import (
 	NUAN_E_TTS_USERSTOP,
 	NUAN_OK,
-	VE_CBOUTNOTIFY,
 	VE_INTEXT,
 	VE_MARKINFO,
 	VE_MRK_BOOKMARK,
@@ -72,16 +71,12 @@ class _CerenceInnerNames:
 			"_instanceCache",
 			"_isSilence",
 			"_markBuf",
-			"_normalization",
 			"_pcmBuf",
 			"_player",
-			"_rateBoost",
-			"_resources",
 			"_sonicEnabled",
 			"_sonicInitTried",
 			"_veCallback",
 			"_veCallbackHandler",
-			"_voice",
 		},
 	)
 	INNER_OVERRIDES = frozenset({"_speak", "_onIndexReached"})
@@ -387,13 +382,23 @@ class SynthDriver(BaseSynthDriver, SegmentHostSpeaker):
 		self._terminationCleaning = False
 		self._terminationDone = threading.Event()
 		self._terminationError = None
-		releases = [self._segmentHost.terminate]
+		self._contextualCallback = None
 		try:
-			self._initializeNative(releases)
+			super().__init__()
 			self._installGuard()
 		except BaseException:
 			# VoiceClassAdapter.open gets no core to terminate when the
-			# constructor raises: release what was built, newest first.
+			# constructor raises: release what was built, newest first. The inner
+			# constructor releases nothing itself; it sets each attribute below
+			# only once the resource exists, _instanceCache right after ttsapi.initialize.
+			releases = [self._segmentHost.terminate]
+			if hasattr(self, "_instanceCache"):
+				releases.append(ttsapi.terminate)
+			if hasattr(self, "_bgThread"):
+				releases.append(self._stopBgThread)
+			if hasattr(self, "_player"):
+				# The real player, or _installGuard's stand-in, which passes close() on to it.
+				releases.append(self._player.close)
 			release_newest_first(
 				releases,
 				logger=log,
@@ -401,44 +406,20 @@ class SynthDriver(BaseSynthDriver, SegmentHostSpeaker):
 			)
 			raise
 
-	def _initializeNative(self, releases):
-		# The inner constructor hardcodes VECallback. Build its resources here
-		# so the owned callback is registered before the first ttsapi.open.
-		resources = base.getResourcePaths()
-		if not resources:
-			raise RuntimeError("no resources available")
-		ttsapi.initialize(resources)
-		releases.append(ttsapi.terminate)
-		self._instanceCache = {}
-		self._bgQueue = queue.Queue()
-		self._bgThread = base.BgThread(self._bgQueue)
-		releases.append(self._stopBgThread)
-		try:
-			device = base.config.conf["audio"]["outputDevice"]
-		except KeyError:
-			device = base.config.conf["speech"]["outputDevice"]
-		self._player = base.nvwave.WavePlayer(
-			channels=1,
-			samplesPerSec=22050,
-			bitsPerSample=16,
-			outputDevice=device,
-		)
-		releases.append(self._player.close)
-		self._isSilence = threading.Event()
-		self._veCallbackHandler = _ContextualCerenceCallback(
+	@property
+	def _veCallbackHandler(self):
+		return self._contextualCallback
+
+	@_veCallbackHandler.setter
+	def _veCallbackHandler(self, handler):
+		# The inner constructor assigns its own VECallback here and wraps what it reads back in the
+		# native callback. Keep the contextual one instead, so every ttsapi.open registers it.
+		self._contextualCallback = _ContextualCerenceCallback(
 			self,
 			self._player,
 			self._isSilence,
 			self._onIndexReached,
 		)
-		self._veCallback = VE_CBOUTNOTIFY(self._veCallbackHandler)
-		self._resources = base.getAvailableResources()
-		voices = self.availableVoices
-		if not voices:
-			raise RuntimeError("no voices available")
-		self._voice = next(iter(voices))
-		self._normalization = "OFF"
-		self._rateBoost = False
 
 	def _stopBgThread(self):
 		self._bgQueue.put(None)

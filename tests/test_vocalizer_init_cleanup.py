@@ -6,7 +6,13 @@ library, newest first. A failing cleanup step is logged and the rest still run.
 """
 
 import pytest
-from worldvoice_cancel_wrapper_harness import FakePlayer, load_real_driver_with_native_stubs
+from worldvoice_cancel_wrapper_harness import (
+	FakePlayer,
+	callback_handler,
+	load_real_driver_with_native_stubs,
+	native_callback,
+	player_of,
+)
 
 
 class Boom(Exception):
@@ -97,6 +103,42 @@ def test_failing_resources_release_the_player_thread_native_and_host(built, monk
 	_assert_released(record, native=True, player=True)
 
 
+def test_a_failing_guard_install_closes_the_real_player_once(built, monkeypatch):
+	# _installGuard has already put its stand-in in place of the player when the lease fails.
+	harness, record = built
+
+	def fail(driver, player):
+		raise Boom("lease failed")
+
+	monkeypatch.setattr(harness.module, "_CallbackPlayer", fail)
+	with pytest.raises(Boom, match="lease failed"):
+		harness.new_core()
+	_assert_released(record, native=True, player=True)
+	assert record.logged == []
+
+
+def test_the_inner_constructor_builds_its_native_callback_from_the_contextual_one(built, monkeypatch):
+	harness, record = built
+	inner = harness.original_driver
+	build, wrapped = inner.VE_CBOUTNOTIFY, []
+
+	def trampoline(handler):
+		wrapped.append((handler, build(handler)))
+		return wrapped[-1][1]
+
+	monkeypatch.setattr(inner, "VE_CBOUTNOTIFY", trampoline)
+	core = harness.new_core()
+	try:
+		((handler, native),) = wrapped
+		assert handler is callback_handler(core)
+		assert native is native_callback(core)
+		assert type(handler) is not inner.VECallback
+		assert isinstance(handler, inner.VECallback)
+		assert player_of(handler) is record.players[0]
+	finally:
+		core.terminate()
+
+
 def test_a_failing_native_initialize_releases_the_host(built, monkeypatch):
 	harness, record = built
 
@@ -126,7 +168,8 @@ def test_a_failing_cleanup_step_is_logged_and_the_rest_still_run(built, monkeypa
 
 	monkeypatch.setattr(harness.native, "terminate", fail_terminate)
 	monkeypatch.setattr(harness.native, "getVoiceList", lambda language: [])
-	with pytest.raises(RuntimeError, match="no voices available"):
+	# The inner constructor takes the first voice; with none it raises IndexError.
+	with pytest.raises(IndexError):
 		harness.new_core()
 	_assert_released(record, native=True, player=True)
 	((args, kwargs),) = record.logged
