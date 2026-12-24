@@ -309,6 +309,8 @@ def load_rhvoice(monkeypatch, tmp_path):
 		synthDoneSpeaking=Notification(lambda **kw: dones.append(kw["synth"])),
 	)
 	module("nvwave", WavePlayer=lambda **kw: players.append(Player(**kw)) or players[-1])
+	# It reads globalVars when asked, so it must be the copy bound to this test's stub.
+	load("synthDrivers.WorldVoice.workspace", ROOT / "addon/synthDrivers/WorldVoice/workspace.py")
 	native = Native()
 	monkeypatch.setattr(ctypes, "CDLL", lambda path: native)
 	inner = load(

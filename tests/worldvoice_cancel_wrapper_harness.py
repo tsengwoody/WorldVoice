@@ -3,6 +3,7 @@ import ctypes
 import sys
 import threading
 import types
+from functools import partial
 
 from addon_loader import WORLDVOICE, load_source
 from nvda_stubs import StubModules
@@ -43,21 +44,41 @@ def load_real_driver_with_native_stubs(
 	voice_base=object,
 	commands=None,
 	property_setters=False,
+	conf=None,
 ):
 	root = WORLDVOICE / "driver"
 	engine_path = root / engine
+	# The folder an installed add-on finds NVDA's configuration in, counted from its inner driver.
+	config_path = (engine_path / "driver/__init__.py").parents[7]
 	native_name = "ve2" if engine == "VE" else "ttsapi"
 	stubs = StubModules(monkeypatch)
 	module, package = stubs.module, stubs.package
+	# The inner driver imports its own modules by name; one kept from an earlier test would hold
+	# that test's stubs, and its import would not run again.
+	for name in tuple(sys.modules):
+		if name.startswith(f"synthDrivers.WorldVoice.driver.{engine}."):
+			monkeypatch.delitem(sys.modules, name)
 
 	class Setting:
 		def __init__(self, *args, **kwargs):
 			self.id = args[0] if args else ""
 
 	class BaseSynthDriver:
-		VoiceSetting = VariantSetting = RateSetting = RateBoostSetting = PitchSetting = VolumeSetting = (
-			Setting
-		)
+		VoiceSetting = staticmethod(partial(Setting, "voice"))
+		VariantSetting = staticmethod(partial(Setting, "variant"))
+		RateSetting = staticmethod(partial(Setting, "rate"))
+		RateBoostSetting = staticmethod(partial(Setting, "rateBoost"))
+		PitchSetting = staticmethod(partial(Setting, "pitch"))
+		VolumeSetting = staticmethod(partial(Setting, "volume"))
+
+		# As NVDA's autoSettingsUtils.utils converts them.
+		@classmethod
+		def _paramToPercent(cls, current, minimum, maximum):
+			return round(float(current - minimum) / (maximum - minimum) * 100)
+
+		@classmethod
+		def _percentToParam(cls, percent, minimum, maximum):
+			return round(float(percent) / 100 * (maximum - minimum) + minimum)
 
 		def __getattr__(self, name):
 			for method in ("_get_" + name, "_get" + name[0].upper() + name[1:]):
@@ -88,7 +109,7 @@ def load_real_driver_with_native_stubs(
 			self.displayName = args[1] if len(args) > 1 else self.id
 			self.language = args[2] if len(args) > 2 else "en"
 
-	class Command:
+	class SpeechCommand:
 		pass
 
 	class Notification:
@@ -102,22 +123,27 @@ def load_real_driver_with_native_stubs(
 		debugWarning=lambda *args, **kwargs: None,
 	)
 	module("buildVersion", version_year=2024)
-	module("config", conf={"audio": {"outputDevice": "fake"}})
+	module("config", conf={"audio": {"outputDevice": "fake"}} if conf is None else conf)
+	module("globalVars", appArgs=types.SimpleNamespace(configPath=str(config_path)))
 	module("nvwave", WavePlayer=FakePlayer)
-	module("languageHandler", getLanguageDescription=lambda language: language)
+	module(
+		"languageHandler",
+		getLanguage=lambda: "en",
+		getLanguageDescription=lambda language: language,
+	)
 	module("addonHandler", initTranslation=lambda: None, getRunningAddons=list)
 	package("speech", root, commands=None, CHUNK_SEPARATOR=" ")
 	commands = commands or module(
 		"speech.commands",
+		SpeechCommand=SpeechCommand,
 		**{
-			name: type(name, (Command,), {})
+			name: type(name, (SpeechCommand,), {})
 			for name in (
 				"IndexCommand",
 				"CharacterModeCommand",
 				"LangChangeCommand",
 				"PitchCommand",
 				"BreakCommand",
-				"SpeechCommand",
 				"RateCommand",
 				"VolumeCommand",
 			)
@@ -150,6 +176,8 @@ def load_real_driver_with_native_stubs(
 	)
 	package("synthDrivers.WorldVoice.text", root.parent / "text")
 	module("synthDrivers.WorldVoice.text.arabic", break_repeated_runs=lambda text: text)
+	# It reads globalVars when asked, so it must be the copy bound to this test's stub.
+	load_source(monkeypatch, "synthDrivers.WorldVoice.workspace", root.parent / "workspace.py")
 	monkeypatch.setattr(builtins, "_", lambda value: value, raising=False)
 
 	# Both files are package __init__ modules, so each loads as a package.
@@ -164,10 +192,11 @@ def load_real_driver_with_native_stubs(
 		engine_path / "__init__.py",
 	)
 
-	# The harness stands in for an installed engine; the real lookup stays reachable for its tests.
+	# The harness stands in for an installed engine; the real functions stay reachable for their tests.
 	get_resource_paths = original.getResourcePaths
 	monkeypatch.setattr(original, "getResourcePaths", lambda: [str(engine_path)])
 	native = getattr(original, native_name)
+	native_initialize = native.initialize
 	opened = []
 	monkeypatch.setattr(native, "initialize", lambda resources: None)
 	monkeypatch.setattr(native, "processText2Speech", lambda instance, text: None)
@@ -239,12 +268,121 @@ def load_real_driver_with_native_stubs(
 		module=wrapped,
 		original_driver=original,
 		get_resource_paths=get_resource_paths,
+		native_initialize=native_initialize,
+		config_path=config_path,
 		native=native,
 		types=native.veTypes,
 		rt=rt,
 		opened=opened,
 		new_core=new_core,
 	)
+
+
+def place_under(env, monkeypatch, config):
+	"""Make config NVDA's configuration folder; return the engine's workspace folder in it.
+
+	A driver may ask globalVars for the folder or count it from where its own files are installed.
+	"""
+	inner = config / "addons/WorldVoice/synthDrivers/WorldVoice/driver" / env.engine / "driver"
+	native_name = env.native.__name__.rpartition(".")[2]
+	monkeypatch.setattr(sys.modules["globalVars"].appArgs, "configPath", str(config))
+	monkeypatch.setattr(env.original_driver, "__file__", str(inner / "__init__.py"))
+	monkeypatch.setattr(env.native, "__file__", str(inner / native_name / "__init__.py"))
+	return config / "WorldVoice-workspace" / env.engine
+
+
+def fake_parameters(env, monkeypatch):
+	"""Keep the engine's parameters in values, and every write to them in writes, in order.
+
+	An unset parameter reads as 100, "default", or "en" for the language.
+	"""
+	parameters = types.SimpleNamespace(values={}, writes=[])
+
+	def get_params(instance, *pairs):
+		return [
+			parameters.values.get(
+				(instance.pHandleData, id),
+				"en" if id == env.types.VE_PARAM_LANGUAGE else "default" if kind is str else 100,
+			)
+			for id, kind in pairs
+		]
+
+	def set_params(instance, *pairs):
+		for id, value in pairs:
+			parameters.values[(instance.pHandleData, id)] = value
+			parameters.writes.append((instance.pHandleData, id, value))
+
+	monkeypatch.setattr(env.native, "getParamList", get_params)
+	monkeypatch.setattr(env.native, "setParamList", set_params)
+	return parameters
+
+
+def give_voices(env, monkeypatch, voices):
+	"""Let the engine list these voices, by locale, instead of the one English voice."""
+	monkeypatch.setattr(
+		env.native,
+		"getLanguageList",
+		lambda: [
+			types.SimpleNamespace(szLanguageTLW=locale.encode(), szLanguage=locale.encode())
+			for locale in voices
+		],
+	)
+	monkeypatch.setattr(env.native, "getLocaleNameFromTLW", lambda locale: locale)
+	monkeypatch.setattr(
+		env.native,
+		"getVoiceList",
+		lambda language: [
+			types.SimpleNamespace(szVoiceName=name.encode()) for name in voices[language.decode()]
+		],
+	)
+
+
+def through_sonic(data):
+	"""What a FakeSonic makes of data, so audio that passed it can be told from the engine's own."""
+	return bytes(255 - byte for byte in data)
+
+
+class FakeSonic:
+	"""A Sonic stream that turns every byte over and keeps the end back until it is flushed."""
+
+	KEPT = 6
+
+	def __init__(self, sample_rate, channels):
+		self.format = (sample_rate, channels)
+		self.speed = 1.0
+		# The speed each write was made at.
+		self.speeds = []
+		self._audio = b""
+		self._kept = self.KEPT
+
+	def writeShort(self, data, samples):
+		self.speeds.append(self.speed)
+		self._audio += through_sonic(ctypes.string_at(data, samples * 2))
+
+	def readShort(self):
+		end = max(0, len(self._audio) - self._kept)
+		ready, self._audio = self._audio[:end], self._audio[end:]
+		return (ctypes.c_short * (len(ready) // 2)).from_buffer_copy(ready)
+
+	def flush(self):
+		self._kept = 0
+
+
+# Where the engines find Sonic: NVDA has its own since 2025.1, and the add-on brings one for older NVDA.
+NVDA_SONIC = "synthDrivers._sonic"
+ADDON_SONIC = "synthDrivers.WorldVoice.driver.sonic._sonic"
+
+
+def install_sonic(monkeypatch, name=ADDON_SONIC):
+	"""Put a fake Sonic under name; return the list of the streams made from it."""
+	streams = []
+
+	def make(sample_rate, channels):
+		streams.append(FakeSonic(sample_rate, channels))
+		return streams[-1]
+
+	StubModules(monkeypatch).module(name, SonicStream=make, initialize=lambda: None)
+	return streams
 
 
 def native_message(types, message_type, out_data):

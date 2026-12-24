@@ -9,7 +9,12 @@ from addon_loader import alias_package
 from onecore_drain_harness import ROOT, in_thread, load_onecore
 from runtime_harness import MemoryRepository, load_runtime, load_scheduler
 from waiting import HOLD_TIMEOUT, WAIT_TIMEOUT
-from worldvoice_cancel_wrapper_harness import emit, load_real_driver_with_native_stubs, real_player
+from worldvoice_cancel_wrapper_harness import (
+	emit,
+	fake_parameters,
+	load_real_driver_with_native_stubs,
+	real_player,
+)
 from worldvoice_harness import EventStub
 
 PACKAGE = "synthDrivers.WorldVoice"
@@ -237,23 +242,7 @@ def assemble(monkeypatch, tmp_path, *, supported=True, index_range=(1, 9999)):
 			property_setters=True,
 		)
 		env.commands = commands
-		parameters = {}
-
-		def get_params(instance, *pairs, parameters=parameters, env=env):
-			return [
-				parameters.get(
-					(instance.pHandleData, id),
-					"en" if id == env.types.VE_PARAM_LANGUAGE else "default" if kind is str else 100,
-				)
-				for id, kind in pairs
-			]
-
-		def set_params(instance, *pairs, parameters=parameters):
-			for id, value in pairs:
-				parameters[(instance.pHandleData, id)] = value
-
-		monkeypatch.setattr(env.native, "getParamList", get_params)
-		monkeypatch.setattr(env.native, "setParamList", set_params)
+		fake_parameters(env, monkeypatch)
 		monkeypatch.setattr(env.native, "getSpeechDBList", lambda *args: ["default"])
 		if engine == "VE":
 			# A second VE voice lets a request switch voices within one engine.
