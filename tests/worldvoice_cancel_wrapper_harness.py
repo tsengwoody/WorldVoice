@@ -7,6 +7,7 @@ from functools import partial
 
 from addon_loader import WORLDVOICE, load_source
 from nvda_stubs import StubModules
+from waiting import eventually
 
 
 class FakePlayer:
@@ -450,6 +451,49 @@ def end_process(env, instance):
 	"""
 	callback, types = env.core._veCallbackHandler, env.types
 	return callback(instance, None, native_message(types, types.VE_MSG_ENDPROCESS, types.VE_OUTDATA()))
+
+
+def load_usable_engine(monkeypatch, engine, **options):
+	"""An engine whose settings are set as NVDA sets them and whose fake library speaks and closes.
+
+	Each text the library speaks is added to ``spoken`` and gives the blocks of ``audio``.
+	``logged`` holds (level, args, kwargs) of every log call; ``closed`` what the library closed.
+	"""
+	# A copy kept from an earlier test would use that test's runtime models.
+	for name in ("_segmentLifecycle", "segmentHost"):
+		monkeypatch.delitem(sys.modules, f"synthDrivers.WorldVoice.runtime.{name}", raising=False)
+	env = load_real_driver_with_native_stubs(monkeypatch, engine, property_setters=True, **options)
+	env.parameters = fake_parameters(env, monkeypatch)
+	env.spoken, env.audio, env.logged, env.closed = [], [], [], []
+	for level in ("debug", "debugWarning", "warning", "error"):
+		monkeypatch.setattr(
+			sys.modules["logHandler"].log,
+			level,
+			lambda *args, level=level, **kwargs: env.logged.append((level, args, kwargs)),
+		)
+	monkeypatch.setattr(env.native, "close", lambda instance: env.closed.append(instance.pHandleData))
+	monkeypatch.setattr(env.native, "terminate", lambda: env.closed.append("library"))
+
+	def process(instance, text):
+		env.spoken.append(text)
+		for block in env.audio:
+			emit(env, instance, payload=block, end=False)
+		end_process(env, instance)
+
+	monkeypatch.setattr(env.native, "processText2Speech", process)
+	return env
+
+
+def set_and_wait(core, setting, value):
+	"""Set a setting and wait until the engine has it: a read before that may still find the old value."""
+	setattr(core, setting, value)
+	eventually(lambda: background_idle(core))
+
+
+def speak_and_wait(core, *sequence):
+	"""Speak like NVDA without segments, and wait until the engine has played it."""
+	core.speak(sequence)
+	eventually(lambda: background_idle(core))
 
 
 # Named views of VE/Cerence wrapper and inner driver state that tests check but no public
