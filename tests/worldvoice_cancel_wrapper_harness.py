@@ -46,7 +46,12 @@ def load_real_driver_with_native_stubs(
 	commands=None,
 	property_setters=False,
 	conf=None,
+	load=None,
 ):
+	"""Build the engine on stand-ins for NVDA and the native library.
+
+	load, when given, loads the package from elsewhere and returns its outer and inner modules.
+	"""
 	root = WORLDVOICE / "driver"
 	engine_path = root / engine
 	# The folder an installed add-on finds NVDA's configuration in, counted from its inner driver.
@@ -181,17 +186,20 @@ def load_real_driver_with_native_stubs(
 	load_source(monkeypatch, "synthDrivers.WorldVoice.workspace", root.parent / "workspace.py")
 	monkeypatch.setattr(builtins, "_", lambda value: value, raising=False)
 
-	# Both files are package __init__ modules, so each loads as a package.
-	original = load_source(
-		monkeypatch,
-		f"synthDrivers.WorldVoice.driver.{engine}.driver",
-		engine_path / "driver/__init__.py",
-	)
-	wrapped = load_source(
-		monkeypatch,
-		f"synthDrivers.WorldVoice.driver.{engine}",
-		engine_path / "__init__.py",
-	)
+	if load is not None:
+		wrapped, original = load()
+	else:
+		# Both files are package __init__ modules, so each loads as a package.
+		original = load_source(
+			monkeypatch,
+			f"synthDrivers.WorldVoice.driver.{engine}.driver",
+			engine_path / "driver/__init__.py",
+		)
+		wrapped = load_source(
+			monkeypatch,
+			f"synthDrivers.WorldVoice.driver.{engine}",
+			engine_path / "__init__.py",
+		)
 
 	# The harness stands in for an installed engine; the real functions stay reachable for their tests.
 	get_resource_paths = original.getResourcePaths

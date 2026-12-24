@@ -1,5 +1,6 @@
 import os
 import contextlib
+import globalVars
 from ctypes import *
 
 # Import Vocalizer type definitions, constants and helpers.
@@ -86,8 +87,7 @@ def _loadPlatformDll(path):
 def initialize(resourcePaths):
 	""" Initializes communication with vocalizer libraries. """
 	global msvcrDll, veDll, platformDll, hSpeechClass, installResources
-	# module_dir = os.path.dirname(__file__)
-	module_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))))))), "WorldVoice-workspace", "VE")
+	module_dir = os.path.join(globalVars.appArgs.configPath, "WorldVoice-workspace", "VE")
 	resourcePaths.insert(0, os.path.join(module_dir, "common"))
 	# Load dlls
 	arch = os.environ["PROCESSOR_ARCHITECTURE"]

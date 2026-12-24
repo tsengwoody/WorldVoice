@@ -1,13 +1,10 @@
-import math
 import queue
 import threading
 import unicodedata
 import os
-from io import BytesIO
 from collections import OrderedDict
 from ctypes import *
 
-import buildVersion
 import config
 import nvwave
 import languageHandler
@@ -21,8 +18,9 @@ from logHandler import log
 
 from . import ttsapi
 from .ttsapi.veTypes import *
+from . import languageDetection
+from . import _config
 
-addonHandler.initTranslation()
 
 BIN_DICT_CONTENT_TYPE = "application/edct-bin-dictionary"
 TEXT_RULESET_CONTENT_TYPE = "application/x-vocalizer-rettt+text"
@@ -39,12 +37,6 @@ VOICE_PARAMETERS = [
 
 def getResourcePaths():
 	resourcePaths = [addon.path for addon in addonHandler.getRunningAddons() if addon.name.startswith("CerenceTTS-voice")]
-
-	user_folder = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))))))
-	WVW_PATH = os.path.join(user_folder, "WorldVoice-workspace", "Cerence")
-	if os.path.isdir(WVW_PATH):
-		resourcePaths.append(WVW_PATH)
-
 	programdata = os.getenv("PROGRAMDATA")
 	if programdata:
 		# Looking for Vocalizer voice data from Freedom Scientific
@@ -81,7 +73,7 @@ class BgThread(threading.Thread):
 	def __init__(self, bgQueue):
 		super().__init__()
 		self._bgQueue = bgQueue
-		self.daemon = True
+		self.setDaemon(True)
 		self.start()
 
 	def run(self):
@@ -107,44 +99,6 @@ class VECallback(object):
 		# allocate PCM and mark buffers
 		self._pcmBuf = (c_byte * pcmBufLen)()
 		self._markBuf = (VE_MARKINFO * markBufSize)()
-		self._feedBuf = BytesIO()
-		self._sampleRate = 22050
-		self._sonicInitTried = False
-		self._sonicEnabled = False
-		self._sonicSpeed = 1.0
-		self.sonicStream = None
-
-	def _ensureSonicStream(self):
-		if self._sonicEnabled:
-			return True
-		if self._sonicInitTried:
-			return False
-		self._sonicInitTried = True
-		try:
-			if buildVersion.version_year >= 2025:
-				from synthDrivers._sonic import SonicStream, initialize as sonicInitialize
-			else:
-				from synthDrivers.WorldVoice.driver.sonic._sonic import SonicStream, initialize as sonicInitialize
-			sonicInitialize()
-			self.sonicStream = SonicStream(self._sampleRate, 1)
-			self.sonicStream.speed = self._sonicSpeed
-			self._sonicEnabled = True
-			return True
-		except Exception:
-			log.warning("Sonic unavailable in CerenceTTS; using native speed path.", exc_info=True)
-			self.sonicStream = None
-			self._sonicEnabled = False
-			return False
-
-	def getSpeed(self):
-		if self._sonicEnabled and self.sonicStream is not None:
-			return float(self.sonicStream.speed)
-		return float(self._sonicSpeed)
-
-	def setSpeed(self, speed):
-		self._sonicSpeed = float(speed)
-		if self._sonicEnabled and self.sonicStream is not None:
-			self.sonicStream.speed = self._sonicSpeed
 
 	def __call__(self, instance, userData, message):
 		""" Callback to handle assynchronous requests and messages from the synthecizer. """
@@ -152,7 +106,6 @@ class VECallback(object):
 			outData = cast(message.contents.pParam, POINTER(VE_OUTDATA))
 			messageType = message.contents.eMessage
 			if self._isSilence.isSet() and messageType != VE_MSG_ENDPROCESS:
-				self._feedBuf = BytesIO()
 				return NUAN_E_TTS_USERSTOP
 			elif messageType == VE_MSG_OUTBUFREQ:
 				# Request for storage to put sound and mark data.
@@ -165,37 +118,15 @@ class VECallback(object):
 				# Sound data and mark buffers were produced by vocalizer.
 				# Send wave data to be played:
 				if outData.contents.cntPcmBufLen > 0:
-					if self._ensureSonicStream():
-						self.sonicStream.writeShort(
-							outData.contents.pOutPcmBuf,
-							outData.contents.cntPcmBufLen // 2,
-						)
-						spedArr = self.sonicStream.readShort()
-						if spedArr:
-							self._feedBuf.write(bytes(spedArr))
-						if self._feedBuf.tell() >= pcmBufLen:
-							self._player.feed(self._feedBuf.getvalue())
-							self._feedBuf = BytesIO()
-					else:
-						data = string_at(outData.contents.pOutPcmBuf, outData.contents.cntPcmBufLen)
-						self._player.feed(data)
+					data = string_at(outData.contents.pOutPcmBuf, outData.contents.cntPcmBufLen)
+					self._player.feed(data)
 				# Make sure that the speech is not interrupted by the user
 				if self._isSilence.isSet():
-					self._feedBuf = BytesIO()
 					return NUAN_E_TTS_USERSTOP
 				# And check for bookmarks
 				for i in range(int(outData.contents.cntMrkListLen)):
 					if outData.contents.pMrkList[i].eMrkType == VE_MRK_BOOKMARK:
 						self._onIndexReached(int(outData.contents.pMrkList[i].szValue))
-			elif messageType == VE_MSG_ENDPROCESS:
-				if self._sonicEnabled and self.sonicStream is not None:
-					self.sonicStream.flush()
-					tailArr = self.sonicStream.readShort()
-					if tailArr and not self._isSilence.isSet():
-						self._feedBuf.write(bytes(tailArr))
-				if self._feedBuf.tell() and not self._isSilence.isSet():
-					self._player.feed(self._feedBuf.getvalue())
-				self._feedBuf = BytesIO()
 		except:
 			log.error("CerenceTTS callback", exc_info=True)
 		return NUAN_OK
@@ -244,7 +175,6 @@ class SynthDriver(SynthDriver):
 		SynthDriver.VoiceSetting(),
 		SynthDriver.VariantSetting(),
 		SynthDriver.RateSetting(),
-		SynthDriver.RateBoostSetting(),
 		SynthDriver.PitchSetting(),
 		SynthDriver.VolumeSetting(),
 		DriverSetting("waitfactor", _("&Wait factor"), availableInSettingsRing=True),
@@ -287,15 +217,14 @@ class SynthDriver(SynthDriver):
 			outputDevice = config.conf["speech"]["outputDevice"]
 		self._player = nvwave.WavePlayer(channels=1, samplesPerSec=22050, bitsPerSample=16, outputDevice=outputDevice)
 		self._isSilence = threading.Event()
-		self._veCallbackHandler = VECallback(self._player, self._isSilence, self._onIndexReached)
-		self._veCallback = VE_CBOUTNOTIFY(self._veCallbackHandler)
+		self._veCallback = VE_CBOUTNOTIFY(VECallback(self._player, self._isSilence, self._onIndexReached))
 
 		self._resources = getAvailableResources()
-		self._voice = list(self.availableVoices.keys())[0]
+		self._languageDetector = languageDetection.LanguageDetector([l.id for l in self._resources])
+		self._voice = self.getVoiceNameForLanguage(languageHandler.getLanguage())
 		if self._voice is None:
 			self._voice = list(self.availableVoices.keys())[0]
 		self._normalization = "OFF"
-		self._rateBoost = False
 
 	def _onVoiceTuning(self, instance, voiceName):
 		# Ruleset
@@ -329,8 +258,51 @@ class SynthDriver(SynthDriver):
 		instance, name = ttsapi.open(voiceName, self._veCallback)
 		log.debug(f"Created synth instance for voice {name}")
 		self._onVoiceTuning(instance, name)
+		self.onVoiceLoad(name, instance)
 		self._instanceCache[name] = instance
 		return instance
+
+	def getVoiceNameForLanguage(self, language):
+		lang = _config.vocalizerConfig["autoLanguageSwitching"].get(language, None)
+		if lang is not None:
+			if lang["voice"] in self.availableVoices:
+				return lang["voice"]
+
+		for l, voices in self._resources.items():
+			if l.id.startswith(language):
+				return voices[0].id
+
+	def onVoiceLoad(self, voiceName, instance):
+		""" Restores variant and other settings if available, when a voice is loaded."""
+
+		if voiceName in _config.vocalizerConfig['voices']:
+			idAndValues = []
+			for p, name, t in VOICE_PARAMETERS:
+				value = _config.vocalizerConfig['voices'][voiceName].get(name, None)
+				if value is not None:
+					idAndValues.append((p, t(value)))
+			if idAndValues:
+				self._bgQueue.put(TtsSetParamList(instance, *idAndValues))
+
+	def onVoiceUnload(self, voiceName, instance):
+		""" Saves variant to be restored for each voice."""
+
+		if voiceName not in _config.vocalizerConfig['voices']:
+			_config.vocalizerConfig['voices'][voiceName] = {}
+
+		for p, name, t in VOICE_PARAMETERS:
+			value = self.getParameter(instance, p, type_=t)
+			_config.vocalizerConfig['voices'][voiceName][name] = value
+
+	def saveSettings(self):
+		for voiceName, instance in self._instanceCache.items():
+			self.onVoiceUnload(voiceName, instance)
+		super().saveSettings()
+
+	def loadSettings(self, onlyChanged=False):
+		for voiceName, instance in self._instanceCache.items():
+			self.onVoiceLoad(voiceName, instance)
+		super().loadSettings(onlyChanged)
 
 	def terminate(self):
 		self.cancel()
@@ -352,6 +324,9 @@ class SynthDriver(SynthDriver):
 		chunks = []
 		hasText = False
 		charMode = False
+
+		if _config.vocalizerConfig["autoLanguageSwitching"]["useUnicodeLanguageDetection"]:
+			speechSequence = self._languageDetector.add_detected_language_commands(speechSequence, defaultLanguage)
 
 		for command in speechSequence:
 			if isinstance(command, str):
@@ -486,45 +461,19 @@ class SynthDriver(SynthDriver):
 		self._bgQueue.put(TtsSetParamList(self.voiceInstance, (VE_PARAM_VOLUME, int(value))))
 
 	def _get_rate(self):
-		if self._rateBoost:
-			rate = self._rate = self._veCallbackHandler.getSpeed()
-			return self._paramToPercentFloat(rate, 0.5, 6.0)
-		rate = self._rate = self.getParameter(self.voiceInstance, VE_PARAM_SPEECHRATE)
-		norm = rate / 100.0
-		factor = 25 if norm >= 1 else 50
-		return int(round(50 + factor * math.log(norm, 2)))
+		rate = self.getParameter(self.voiceInstance, VE_PARAM_SPEECHRATE)
+		return self._paramToPercent(rate, RATE_MIN, RATE_MAX)
 
 	def _set_rate(self, value):
-		if self._rateBoost:
-			self._rate = self._percentToParamFloat(value, 0.5, 6.0)
-			self._bgQueue.put(TtsSetParamList(self.voiceInstance, (VE_PARAM_SPEECHRATE, 100)))
-			self._veCallbackHandler.setSpeed(self._rate)
-			return
-		factor = 25.0 if value >= 50 else 50.0
-		norm = 2.0 ** ((value - 50.0) / factor)
-		self._rate = rate = int(round(norm * 100))
+		rate = self._percentToParam(value, RATE_MIN, RATE_MAX)
 		self._bgQueue.put(TtsSetParamList(self.voiceInstance, (VE_PARAM_SPEECHRATE, rate)))
-		self._veCallbackHandler.setSpeed(1.0)
-
-	def _get_rateBoost(self):
-		return self._rateBoost
-
-	def _set_rateBoost(self, value):
-		rate = self.rate
-		self._rateBoost = value
-		self.rate = rate
 
 	def _get_pitch(self):
 		pitch = self.getParameter(self.voiceInstance, VE_PARAM_PITCH)
-		norm = pitch / 100.0
-		factor = 50
-		return int(round(50 + factor * math.log(norm, 2)))
+		return self._paramToPercent(pitch, PITCH_MIN, PITCH_MAX)
 
 	def _set_pitch(self, value):
-		factor = 50.0
-		norm = 2.0 ** ((value - 50.0) / factor)
-		pitch = int(round(norm * 100))
-
+		pitch = self._percentToParam(value, PITCH_MIN, PITCH_MAX)
 		self._bgQueue.put(TtsSetParamList(self.voiceInstance, (VE_PARAM_PITCH, pitch)))
 
 	def _getAvailableVoices(self):
@@ -579,15 +528,3 @@ class SynthDriver(SynthDriver):
 	def _set_normalization(self, value):
 		if value in self.availableNormalizations:
 			self._normalization = value
-
-	@classmethod
-	def _paramToPercentFloat(self, param: float, minVal: float, maxVal: float) -> int:
-		if maxVal == minVal:
-			return 0
-		percent = (param - minVal) / (maxVal - minVal) * 100
-		percent = round(max(0.0, min(100.0, percent)))
-		return int(percent)
-
-	@classmethod
-	def _percentToParamFloat(self, percent: int, minVal: float, maxVal: float) -> float:
-		return float(percent) / 100 * (maxVal - minVal) + minVal

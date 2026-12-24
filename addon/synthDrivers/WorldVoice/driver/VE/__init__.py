@@ -1,3 +1,4 @@
+import math
 import os
 import queue
 import threading
@@ -6,16 +7,25 @@ from contextlib import contextmanager
 from ctypes import POINTER, byref, c_char_p, c_void_p, cast, sizeof, string_at
 from dataclasses import dataclass
 from io import BytesIO
+from types import SimpleNamespace
 
+import addonHandler
+import buildVersion
 import languageHandler
 from logHandler import log
 from synthDrivers.WorldVoice.driver import Voice as BaseVoice, getVoiceKey
+from synthDrivers.WorldVoice.runtime.barriers import AUDIO_FED, ENGINE_DONE, PLAYED_OUT
+from synthDrivers.WorldVoice.runtime.engineControl import ControlFaultPolicy, StopGate, release_newest_first
+from synthDrivers.WorldVoice.runtime.playbackWork import DrainProfile, DrainSupport, unverified_drain_support
+from synthDrivers.WorldVoice.runtime.segmentHost import (
+	LeasedPlayer,
+	NativeStrategy,
+	SegmentHost,
+	SegmentHostSpeaker,
+)
 from synthDrivers.WorldVoice.text.arabic import break_repeated_runs
+from synthDrivers.WorldVoice.workspace import workspace_path
 
-from ...runtime.barriers import AUDIO_FED, ENGINE_DONE, PLAYED_OUT
-from ...runtime.engineControl import ControlFaultPolicy, StopGate, release_newest_first
-from ...runtime.playbackWork import DrainProfile, DrainSupport, unverified_drain_support
-from ...runtime.segmentHost import LeasedPlayer, NativeStrategy, SegmentHost, SegmentHostSpeaker
 from . import driver as base
 from .driver import (
 	ProcessText2Speech as BaseProcessText2Speech,
@@ -35,11 +45,17 @@ from .driver.ve2.veTypes import (
 	VE_NORM_TEXT,
 	VE_OUTDATA,
 	VE_PARAM_LANGUAGE,
+	VE_PARAM_PITCH,
+	VE_PARAM_SPEECHRATE,
 	VE_PARAM_VOICE_OPERATING_POINT,
 )
 
 _PROFILE = "vocalizer-expressive2-ve2-unverified"
 _RETAINED_CALLBACKS = []
+# The name by which the inner getResourcePaths knows a voice add-on.
+_VOICE_ADD_ON = "vocalizer-expressive2-voice"
+# Sonic's speed at rate 0 and at rate 100 with rate boost on.
+_BOOST_SPEEDS = (0.5, 6.0)
 # Ordinary speech proves what its calls prove (all audio fed, the last call's admitted ENDPROCESS)
 # and what its final idle proves (played out). That idle and DONE stay with the inner driver's
 # DoneSpeaking, bound to its record at submit (_enqueue). Like every engine's, ordinary speech is
@@ -65,21 +81,48 @@ class _VEInnerNames:
 		{
 			"_bgQueue",
 			"_bgThread",
-			"_ensureSonicStream",
-			"_feedBuf",
 			"_instanceCache",
 			"_isSilence",
 			"_markBuf",
 			"_pcmBuf",
 			"_player",
 			"_resources",
-			"_sonicEnabled",
-			"_sonicInitTried",
 			"_veCallback",
-			"_veCallbackHandler",
 		},
 	)
-	INNER_OVERRIDES = frozenset({"_speak", "_onIndexReached"})
+	INNER_OVERRIDES = frozenset(
+		{"_speak", "_onIndexReached", "_get_rate", "_set_rate", "_get_pitch", "_set_pitch"},
+	)
+
+
+def _engineWorkspace():
+	"""The folder with the engine's DLLs and data, where the inner initialize looks for them too."""
+	return os.path.join(workspace_path(), "VE")
+
+
+class _AddonHandler:
+	"""NVDA's addonHandler, which also lists the engine's workspace folder as a voice add-on.
+
+	Only if the folder exists: without it the list can come out empty, so the inner constructor's
+	"no resources available" check can apply.
+	"""
+
+	def __getattr__(self, name):
+		return getattr(addonHandler, name)
+
+	def getRunningAddons(self):
+		addons = list(addonHandler.getRunningAddons())
+		workspace = _engineWorkspace()
+		if os.path.isdir(workspace):
+			addons.append(SimpleNamespace(name=_VOICE_ADD_ON, path=workspace))
+		return addons
+
+
+class _BgThread(base.BgThread):
+	"""The inner worker, which calls Thread's deprecated setDaemon."""
+
+	def setDaemon(self, daemon):
+		self.daemon = daemon
 
 
 class _ThreadState(threading.local):
@@ -217,14 +260,62 @@ class ProcessText2Speech(BaseProcessText2Speech):
 
 
 class _ContextualVECallback(base.VECallback):
-	"""Constructor-installed native callback; never borrows a later call's work."""
+	"""The inner constructor's native callback; never borrows a later call's work.
 
-	def __init__(self, driver, player, isSilence, onIndexReached):
+	Its audio goes through Sonic, also at normal speed, and is collected into large feeds.
+	"""
+
+	def __init__(self, player, isSilence, onIndexReached):
 		super().__init__(player, isSilence, onIndexReached)
+		# The inner constructor passes a bound method of the driver it builds.
+		driver = onIndexReached.__self__
 		self._driver = weakref.ref(driver)
-		# The base stores a bound method; use a weak trampoline instead.
+		# The base stores the bound method; use a weak trampoline instead.
 		self._onIndexReached = self._index
 		self._processingLock = threading.Lock()
+		self._feedBuf = BytesIO()
+		self._sampleRate = 22050
+		self._sonicInitTried = False
+		self._sonicEnabled = False
+		self._sonicSpeed = 1.0
+		self.sonicStream = None
+		# The inner constructor gives this object only to the native library.
+		driver._veCallbackHandler = self
+
+	def _ensureSonicStream(self):
+		if self._sonicEnabled:
+			return True
+		if self._sonicInitTried:
+			return False
+		self._sonicInitTried = True
+		try:
+			if buildVersion.version_year >= 2025:
+				from synthDrivers._sonic import SonicStream, initialize as sonicInitialize
+			else:
+				from synthDrivers.WorldVoice.driver.sonic._sonic import (
+					SonicStream,
+					initialize as sonicInitialize,
+				)
+			sonicInitialize()
+			self.sonicStream = SonicStream(self._sampleRate, 1)
+			self.sonicStream.speed = self._sonicSpeed
+			self._sonicEnabled = True
+			return True
+		except Exception:
+			log.warning("WorldVoice VE: Sonic unavailable; using the native speed path", exc_info=True)
+			self.sonicStream = None
+			self._sonicEnabled = False
+			return False
+
+	def getSpeed(self):
+		if self._sonicEnabled and self.sonicStream is not None:
+			return float(self.sonicStream.speed)
+		return float(self._sonicSpeed)
+
+	def setSpeed(self, speed):
+		self._sonicSpeed = float(speed)
+		if self._sonicEnabled and self.sonicStream is not None:
+			self.sonicStream.speed = self._sonicSpeed
 
 	def _index(self, index):
 		driver = self._driver() if self._driver is not None else None
@@ -360,7 +451,23 @@ class _VEStrategy(NativeStrategy):
 				host.reach(record, PLAYED_OUT)
 
 
+# The inner driver looks these names up when it runs, so its own code builds and calls ours.
+base.addonHandler = _AddonHandler()
+base.BgThread = _BgThread
+base.VECallback = _ContextualVECallback
+
+
+def _offeredSettings():
+	"""The inner driver's settings, with rate boost after the rate; WorldVoice offers what they name."""
+	settings = list(BaseSynthDriver.supportedSettings)
+	rate = [setting.id for setting in settings].index("rate")
+	settings.insert(rate + 1, BaseSynthDriver.RateBoostSetting())
+	return settings
+
+
 class SynthDriver(BaseSynthDriver, SegmentHostSpeaker):
+	supportedSettings = _offeredSettings()
+
 	def __init__(self):
 		self._speechStateLock = threading.Condition()
 		self._segmentHost = SegmentHost("VE", _VEStrategy(self))
@@ -382,7 +489,9 @@ class SynthDriver(BaseSynthDriver, SegmentHostSpeaker):
 		self._terminationCleaning = False
 		self._terminationDone = threading.Event()
 		self._terminationError = None
-		self._contextualCallback = None
+		# Set by the callback the inner constructor builds.
+		self._veCallbackHandler = None
+		self._rateBoost = False
 		try:
 			try:
 				super().__init__()
@@ -408,21 +517,6 @@ class SynthDriver(BaseSynthDriver, SegmentHostSpeaker):
 				releases.append(self._player.close)
 			release_newest_first(releases, logger=log, message="WorldVoice VE initialization cleanup failed")
 			raise
-
-	@property
-	def _veCallbackHandler(self):
-		return self._contextualCallback
-
-	@_veCallbackHandler.setter
-	def _veCallbackHandler(self, handler):
-		# The inner constructor assigns its own VECallback here and wraps what it reads back in the
-		# native callback. Keep the contextual one instead, so every ve2.open registers it.
-		self._contextualCallback = _ContextualVECallback(
-			self,
-			self._player,
-			self._isSilence,
-			self._onIndexReached,
-		)
 
 	def _stopBgThread(self):
 		self._bgQueue.put(None)
@@ -548,6 +642,53 @@ class SynthDriver(BaseSynthDriver, SegmentHostSpeaker):
 		if None not in values:
 			return values
 		return ve2.getParamList(instance, *idAndTypes)
+
+	def getVoiceNameForLanguage(self, language):
+		"""Name none: WorldVoice chooses the voices, and the inner constructor then takes the first one."""
+
+	def _get_rate(self):
+		if self._rateBoost:
+			return self._paramToPercentFloat(self._veCallbackHandler.getSpeed(), *_BOOST_SPEEDS)
+		norm = self.getParameter(self.voiceInstance, VE_PARAM_SPEECHRATE) / 100.0
+		factor = 25 if norm >= 1 else 50
+		return round(50 + factor * math.log2(norm))
+
+	def _set_rate(self, value):
+		if self._rateBoost:
+			rate = 100
+			speed = self._percentToParamFloat(value, *_BOOST_SPEEDS)
+		else:
+			factor = 25.0 if value >= 50 else 50.0
+			rate = round(2.0 ** ((value - 50.0) / factor) * 100)
+			speed = 1.0
+		self._bgQueue.put(TtsSetParamList(self.voiceInstance, (VE_PARAM_SPEECHRATE, rate)))
+		# At once, so the change is heard in the text being spoken.
+		self._veCallbackHandler.setSpeed(speed)
+
+	def _get_rateBoost(self):
+		return self._rateBoost
+
+	def _set_rateBoost(self, value):
+		rate = self.rate
+		self._rateBoost = value
+		self.rate = rate
+
+	def _get_pitch(self):
+		norm = self.getParameter(self.voiceInstance, VE_PARAM_PITCH) / 100.0
+		return round(50 + 50 * math.log2(norm))
+
+	def _set_pitch(self, value):
+		pitch = round(2.0 ** ((value - 50.0) / 50.0) * 100)
+		self._bgQueue.put(TtsSetParamList(self.voiceInstance, (VE_PARAM_PITCH, pitch)))
+
+	@staticmethod
+	def _paramToPercentFloat(param, minVal, maxVal):
+		percent = (param - minVal) / (maxVal - minVal) * 100
+		return round(max(0.0, min(100.0, percent)))
+
+	@staticmethod
+	def _percentToParamFloat(percent, minVal, maxVal):
+		return float(percent) / 100 * (maxVal - minVal) + minVal
 
 	def _runNative(self, record, voiceInstance, piece):
 		host = self._segmentHost
@@ -881,20 +1022,8 @@ class SynthDriver(BaseSynthDriver, SegmentHostSpeaker):
 			self._terminationDone.set()
 
 
-def _engineWorkspace():
-	"""WorldVoice-workspace/VE as the inner ve2.initialize derives it, not from workspace_path().
-
-	initialize takes NVDA's config directory as the folder nine levels above ve2/__init__.py;
-	following it keeps ready() and LoadLibrary on the same files.
-	"""
-	root = ve2.__file__
-	for _ in range(9):
-		root = os.path.dirname(root)
-	return os.path.join(root, "WorldVoice-workspace", "VE")
-
-
 def _nativeFiles():
-	"""The DLLs ve2.initialize loads, in its order (driver/VE/driver/ve2/__init__.py:86-97).
+	"""The DLLs ve2.initialize loads, in its order.
 
 	Reads PROCESSOR_ARCHITECTURE as initialize does, so it raises KeyError where initialize would.
 	"""

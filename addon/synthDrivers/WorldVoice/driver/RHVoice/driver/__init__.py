@@ -494,23 +494,11 @@ class SynthDriver(SynthDriver):
         return (lang1[1] == lang2[1])
 
     def __get_resource_paths(self):
-        user_folder = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))))))
-        VOICE_PATH = os.path.join(user_folder, "WorldVoice-workspace", "RHVoice", "voice")
-        workspaces = []
-        if os.path.isdir(VOICE_PATH):
-            workspaces = [os.path.join(addon_path, name).encode("utf-8")
-                for addon_name in sorted(os.listdir(VOICE_PATH))
-                if data_addon_name_pattern.match(addon_name)
-                for addon_path in [os.path.join(VOICE_PATH, addon_name)]
-                for name in ["data", "langdata", "lang2data"]
-                if os.path.isdir(os.path.join(addon_path, name))]
-
-        addons = [os.path.join(addon.path, name).encode("utf-8")
+        return [os.path.join(addon.path, name).encode("utf-8")
             for addon in addonHandler.getRunningAddons()
             if data_addon_name_pattern.match(addon.name)
             for name in ["data", "langdata", "lang2data"]
             if os.path.isdir(os.path.join(addon.path, name))]
-        return addons + workspaces
 
     def __init__(self):
         self.__lib = load_tts_library()

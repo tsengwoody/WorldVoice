@@ -212,7 +212,11 @@ class Events(list):
 			return self[0]
 
 
-def load_rhvoice(monkeypatch, tmp_path):
+def load_rhvoice(monkeypatch, tmp_path, load_package=None):
+	"""Build the engine on stand-ins for NVDA and the native library.
+
+	load_package, when given, loads the package from elsewhere and returns its outer and inner modules.
+	"""
 	stubs = StubModules(monkeypatch)
 	module, package = stubs.module, stubs.package
 
@@ -313,14 +317,17 @@ def load_rhvoice(monkeypatch, tmp_path):
 	load("synthDrivers.WorldVoice.workspace", ROOT / "addon/synthDrivers/WorldVoice/workspace.py")
 	native = Native()
 	monkeypatch.setattr(ctypes, "CDLL", lambda path: native)
-	inner = load(
-		"synthDrivers.WorldVoice.driver.RHVoice.driver",
-		ROOT / "addon/synthDrivers/WorldVoice/driver/RHVoice/driver/__init__.py",
-	)
-	outer = load(
-		"synthDrivers.WorldVoice.driver.RHVoice",
-		ROOT / "addon/synthDrivers/WorldVoice/driver/RHVoice/__init__.py",
-	)
+	if load_package is not None:
+		outer, inner = load_package()
+	else:
+		inner = load(
+			"synthDrivers.WorldVoice.driver.RHVoice.driver",
+			ROOT / "addon/synthDrivers/WorldVoice/driver/RHVoice/driver/__init__.py",
+		)
+		outer = load(
+			"synthDrivers.WorldVoice.driver.RHVoice",
+			ROOT / "addon/synthDrivers/WorldVoice/driver/RHVoice/__init__.py",
+		)
 	driver = outer.SynthDriver()
 	return SimpleNamespace(
 		driver=driver,

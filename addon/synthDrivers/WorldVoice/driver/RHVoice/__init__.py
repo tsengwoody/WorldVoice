@@ -4,15 +4,27 @@ import os
 import weakref
 from dataclasses import dataclass
 from threading import Condition, RLock
+from types import SimpleNamespace
 
 import addonHandler
 from logHandler import log
 from synthDrivers.WorldVoice.driver import Voice as BaseVoice
+from synthDrivers.WorldVoice.runtime.barriers import AUDIO_FED, ENGINE_DONE, PLAYED_OUT
+from synthDrivers.WorldVoice.runtime.engineControl import ControlFaultPolicy, StopGate, release_newest_first
+from synthDrivers.WorldVoice.runtime.playbackWork import (
+	DrainProfile,
+	DrainSupport,
+	runtime_profile,
+	unverified_drain_support,
+)
+from synthDrivers.WorldVoice.runtime.segmentHost import (
+	LeasedPlayer,
+	NativeStrategy,
+	SegmentHost,
+	SegmentHostSpeaker,
+)
+from synthDrivers.WorldVoice.workspace import workspace_path
 
-from ...runtime.barriers import AUDIO_FED, ENGINE_DONE, PLAYED_OUT
-from ...runtime.engineControl import ControlFaultPolicy, StopGate, release_newest_first
-from ...runtime.playbackWork import DrainProfile, DrainSupport, runtime_profile, unverified_drain_support
-from ...runtime.segmentHost import LeasedPlayer, NativeStrategy, SegmentHost, SegmentHostSpeaker
 from . import driver as rhvoice
 
 
@@ -466,48 +478,46 @@ class SynthDriver(rhvoice.SynthDriver, SegmentHostSpeaker):
 
 
 def _voiceFolder():
-	"""WorldVoice-workspace/RHVoice/voice as the inner __get_resource_paths derives it, not from workspace_path().
+	return os.path.join(workspace_path(), "RHVoice", "voice")
 
-	It takes NVDA's config directory as the folder eight levels above driver/__init__.py;
-	following it keeps ready() and the engine on the same folders.
+
+class _AddonHandler:
+	"""NVDA's addonHandler, which also lists the entries of the workspace's voice folder as add-ons.
+
+	The inner driver takes the voice and language add-ons among them by name, so the voices in the
+	workspace come after the installed ones.
 	"""
-	root = rhvoice.__file__
-	for _ in range(8):
-		root = os.path.dirname(root)
-	return os.path.join(root, "WorldVoice-workspace", "RHVoice", "voice")
+
+	def __getattr__(self, name):
+		return getattr(addonHandler, name)
+
+	def getRunningAddons(self):
+		addons = list(addonHandler.getRunningAddons())
+		folder = _voiceFolder()
+		if os.path.isdir(folder):
+			addons += [
+				SimpleNamespace(name=name, path=os.path.join(folder, name))
+				for name in sorted(os.listdir(folder))
+			]
+		return addons
 
 
-def _dataFolders(path):
-	return [
-		os.path.join(path, name)
-		for name in ("data", "langdata", "lang2data")
-		if os.path.isdir(os.path.join(path, name))
-	]
+# The inner driver looks the name up when it runs.
+rhvoice.addonHandler = _AddonHandler()
 
 
 def _resourcePaths():
 	"""The voice data folders the inner __get_resource_paths gives the engine, in its order.
 
-	Running RHVoice voice or language add-ons first, then the voices in the workspace folder
-	(driver/RHVoice/driver/__init__.py:496-513); as text, where the inner encodes them.
+	As text, where the inner encodes them.
 	"""
-	pattern = rhvoice.data_addon_name_pattern
-	addons = [
+	return [
 		folder
-		for addon in addonHandler.getRunningAddons()
-		if pattern.match(addon.name)
-		for folder in _dataFolders(addon.path)
+		for addon in rhvoice.addonHandler.getRunningAddons()
+		if rhvoice.data_addon_name_pattern.match(addon.name)
+		for name in ("data", "langdata", "lang2data")
+		if os.path.isdir(folder := os.path.join(addon.path, name))
 	]
-	voiceFolder = _voiceFolder()
-	workspaces = []
-	if os.path.isdir(voiceFolder):
-		workspaces = [
-			folder
-			for name in sorted(os.listdir(voiceFolder))
-			if pattern.match(name)
-			for folder in _dataFolders(os.path.join(voiceFolder, name))
-		]
-	return addons + workspaces
 
 
 class Voice(BaseVoice):
