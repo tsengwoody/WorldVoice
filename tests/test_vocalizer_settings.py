@@ -9,6 +9,7 @@ import sys
 
 import pytest
 from worldvoice_cancel_wrapper_harness import (
+	end_process,
 	give_voices,
 	install_sonic,
 	load_usable_engine,
@@ -102,7 +103,73 @@ def test_switching_rate_boost_keeps_the_rate(env):
 		set_and_wait(core, "rate", percent)
 		for boost in (True, False):
 			set_and_wait(core, "rateBoost", boost)
-			assert abs(core.rate - percent) <= 1, (percent, boost)
+			assert core.rate == READ_BACK.get(percent, percent), (percent, boost)
+
+
+@pytest.mark.parametrize(
+	("setting", "value", "parameter", "sent"),
+	[
+		("rate", 75, "VE_PARAM_SPEECHRATE", 200),
+		("rateBoost", True, "VE_PARAM_SPEECHRATE", 100),
+		("pitch", 75, "VE_PARAM_PITCH", 141),
+		("volume", 75, "VE_PARAM_VOLUME", 75),
+	],
+	ids=["rate", "rateBoost", "pitch", "volume"],
+)
+def test_a_setting_waits_for_the_text_being_spoken(env, monkeypatch, setting, value, parameter, sent):
+	during = []
+
+	def native(instance, text):
+		setattr(env.core, setting, value)
+		during.append((getattr(env.core, setting), list(env.parameters.writes)))
+		end_process(env, instance)
+
+	monkeypatch.setattr(env.native, "processText2Speech", native)
+	speak_and_wait(env.core, "text")
+	# The new value reads back at once; the engine, which must not get it beside its own work, later.
+	assert during == [(value, [])]
+	assert written(env, parameter) == [sent]
+
+
+def test_each_voice_keeps_its_own_rate_and_pitch(engine, monkeypatch):
+	env = load_usable_engine(monkeypatch, engine)
+	give_voices(env, monkeypatch, VOICES)
+	streams = install_sonic(monkeypatch)
+	env.audio = [b"\x01\x02" * 8]
+	core = env.core = env.new_core()
+	# After each text, what every opened voice has: its rates, then its pitches.
+	sent = []
+	try:
+		for voice, boost, rate, pitch in (
+			("Ava", False, 25, 75),
+			("Milena", False, 75, 25),
+			("Milena", True, 50, 25),
+			("Ava", False, 100, 50),
+		):
+			# In the order WorldVoice applies a voice before a text.
+			core.voice = voice
+			for setting, value in (("rateBoost", boost), ("rate", rate), ("pitch", pitch)):
+				set_and_wait(core, setting, value)
+			speak_and_wait(core, "text")
+			assert (core.rate, core.pitch) == (rate, pitch)
+			sent.append(
+				[
+					[
+						env.parameters.values[instance.pHandleData, id]
+						for _voice, instance, _callback in env.opened
+					]
+					for id in (env.types.VE_PARAM_SPEECHRATE, env.types.VE_PARAM_PITCH)
+				],
+			)
+	finally:
+		core.terminate()
+	assert sent == [
+		[[71], [141]],
+		[[71, 200], [141, 71]],
+		[[71, 100], [141, 71]],
+		[[400, 100], [100, 71]],
+	]
+	assert [stream.speeds for stream in streams] == [[1.0], [1.0], [3.25], [1.0]]
 
 
 def every_command():

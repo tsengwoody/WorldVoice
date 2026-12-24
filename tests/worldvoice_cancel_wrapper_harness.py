@@ -375,14 +375,19 @@ ADDON_SONIC = "synthDrivers.WorldVoice.driver.sonic._sonic"
 
 
 def install_sonic(monkeypatch, name=ADDON_SONIC):
-	"""Put a fake Sonic under name; return the list of the streams made from it."""
-	streams = []
+	"""Put a fake Sonic under name; return the list of the streams made from it.
+
+	Like the real one, it makes no stream before initialize() has loaded its library.
+	"""
+	streams, loaded = [], []
 
 	def make(sample_rate, channels):
+		if not loaded:
+			raise RuntimeError("Sonic is not initialized")
 		streams.append(FakeSonic(sample_rate, channels))
 		return streams[-1]
 
-	StubModules(monkeypatch).module(name, SonicStream=make, initialize=lambda: None)
+	StubModules(monkeypatch).module(name, SonicStream=make, initialize=lambda: loaded.append(True))
 	return streams
 
 

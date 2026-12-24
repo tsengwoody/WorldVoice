@@ -1,8 +1,7 @@
 """Where VE and Cerence look for voice data, and in which order.
 
-They offer their WorldVoice-workspace folder as a resource path only when it exists. Decided by the user
-(2026-10-28), an approved change to the inner drivers: without the folder, the resource list can come out
-empty, so the inner constructor's "no resources available" check can apply.
+They offer their WorldVoice-workspace folder only when it exists: without it the list can come out empty,
+so the constructor's "no resources available" check can apply.
 """
 
 import os

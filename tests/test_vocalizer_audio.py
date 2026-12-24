@@ -4,8 +4,10 @@ Every block passes Sonic, also at normal speed, and is fed in pieces large enoug
 FakeSonic turns every byte over, so a test can tell what passed it.
 """
 
+import gc
 import sys
 import threading
+import weakref
 
 import pytest
 from runtime_harness import live_operations, segment_host, segment_lifecycle
@@ -96,11 +98,13 @@ def test_a_boosted_rate_is_heard_in_the_text_being_spoken(env, monkeypatch):
 		# The worker is busy here, so a value that waits in its queue would come after the text.
 		core.rate = 100
 		emit(env, instance, end=False)
+		core.rateBoost = False
+		emit(env, instance, end=False)
 		end_process(env, instance)
 
 	monkeypatch.setattr(env.native, "processText2Speech", native)
 	speak_and_wait(core, "long text")
-	assert [stream.speeds for stream in streams] == [[3.25, 6.0]]
+	assert [stream.speeds for stream in streams] == [[3.25, 6.0, 1.0]]
 
 
 def test_cancelled_speech_leaves_no_audio_for_the_next(env, monkeypatch):
@@ -199,3 +203,17 @@ def test_the_engine_ends_with_all_its_threads(env, monkeypatch, before):
 	assert env.closed == [1, "library"]
 	assert real_player(env.core).closes == 1
 	assert problems(env) == []
+
+
+def test_an_ended_engine_is_not_kept(env):
+	speak_and_wait(env.core, "text")
+	env.core.terminate()
+	ended = weakref.ref(env.core)
+	env.core = env.new_core()
+
+	def gone():
+		gc.collect()
+		return ended() is None
+
+	# The native callback is kept for good (_RETAINED_CALLBACKS); it must not keep the engine with it.
+	eventually(gone)
