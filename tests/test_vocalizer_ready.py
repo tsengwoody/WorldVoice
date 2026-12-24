@@ -1,13 +1,12 @@
 """VE and Cerence are ready only when the DLLs their inner initialize loads are on disk.
 
 Spec 2026-11-07-hide-unavailable-engines §4.2 (D1–D4): ready() checks the files only, at the paths
-the inner driver derives, so the Speech Engine panel can hide an engine that cannot load.
+the inner driver loads them from, so the Speech Engine panel can hide an engine that cannot load.
 """
 
 import ctypes
 import os
 import sys
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -40,8 +39,7 @@ def _load(monkeypatch, name):
 			},
 		),
 	)
-	# Nine folders above the inner module, as its initialize derives NVDA's config directory.
-	workspace = Path(_inner_file(name)).parents[8] / "WorldVoice-workspace" / name
+	workspace = harness.config_path / "WorldVoice-workspace" / name
 	paths = [str(workspace / "lib" / LIB[name] / file) for file in FILES[name]]
 	return SimpleNamespace(name=name, harness=harness, module=harness.module, logged=logged, paths=paths)
 

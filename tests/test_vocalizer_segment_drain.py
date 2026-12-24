@@ -1019,7 +1019,8 @@ def test_cancel_discards_sonic_internal_tail_before_next_segment(env, monkeypatc
 
 def test_real_sonic_initialization_failure_uses_native_pcm_fallback(env, monkeypatch):
 	callback = callback_handler(env.core)
-	callback._ensureSonicStream = env.original_driver.VECallback._ensureSonicStream.__get__(callback)
+	# Without the fixture's stand-in, the driver's own method runs.
+	del callback._ensureSonicStream
 	monkeypatch.setattr(env.native, "processText2Speech", lambda instance, text: emit(env, instance))
 	_, _, call = speak(env)
 	finish(call)

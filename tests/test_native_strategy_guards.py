@@ -493,13 +493,33 @@ def _barrier_expressions(tree):
 	return found
 
 
+# (level, module) of the shared barriers, relative to driver/<Engine>/ and by their full name, which
+# also works for a package loaded from the workspace.
+BARRIER_MODULES = {(3, "runtime.barriers"), (0, "synthDrivers.WorldVoice.runtime.barriers")}
+
+
 def _barrier_imports(tree):
 	return {
 		alias.name
 		for node in tree.body
-		if isinstance(node, ast.ImportFrom) and node.module == "runtime.barriers" and node.level == 3
+		if isinstance(node, ast.ImportFrom) and (node.level, node.module) in BARRIER_MODULES
 		for alias in node.names
 	}
+
+
+@pytest.mark.parametrize(
+	("module", "shared"),
+	[
+		("...runtime.barriers", True),
+		("synthDrivers.WorldVoice.runtime.barriers", True),
+		(".runtime.barriers", False),
+		("runtime.barriers", False),
+		("other.runtime.barriers", False),
+	],
+)
+def test_barriers_count_only_from_worldvoices_runtime(module, shared):
+	tree = ast.parse(f"from {module} import AUDIO_FED, PLAYED_OUT")
+	assert _barrier_imports(tree) == ({"AUDIO_FED", "PLAYED_OUT"} if shared else set())
 
 
 @pytest.mark.parametrize("engine", ENGINES)

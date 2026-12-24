@@ -132,7 +132,7 @@ def test_the_inner_constructor_builds_its_native_callback_from_the_contextual_on
 		((handler, native),) = wrapped
 		assert handler is callback_handler(core)
 		assert native is native_callback(core)
-		assert type(handler) is not inner.VECallback
+		assert type(handler) is getattr(harness.module, f"_Contextual{harness.engine}Callback")
 		assert isinstance(handler, inner.VECallback)
 		assert player_of(handler) is record.players[0]
 	finally:
