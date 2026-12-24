@@ -6,6 +6,7 @@ voice or language add-ons and of WorldVoice-workspace/RHVoice/voice.
 """
 
 import ctypes
+import os
 import sys
 
 import pytest
@@ -28,7 +29,7 @@ def env(monkeypatch, tmp_path):
 	monkeypatch.delitem(sys.modules, "synthDrivers.WorldVoice.runtime.segmentHost", raising=False)
 	env = load_rhvoice(monkeypatch, tmp_path)
 	finish(env)
-	config = tmp_path / "config"
+	config = tmp_path / "使用者 設定"
 	monkeypatch.setattr(env.inner, "__file__", str(config / INNER_UNDER_CONFIG))
 	monkeypatch.setattr(sys.modules["globalVars"].appArgs, "configPath", str(config))
 	env.config = config
@@ -131,3 +132,39 @@ def test_ready_checks_exactly_the_folders_the_engine_gets(env):
 
 	assert [path.encode("utf-8") for path in env.outer._resourcePaths()] == engine
 	assert len(engine) == 6
+
+
+def test_the_engine_gets_the_voice_folders_in_order(env, monkeypatch):
+	_addon(env, "RHVoice-voice-Zoe", "lang2data", "data", "langdata")
+	_addon(env, "RHVoice-language-English", "data")
+	_workspace_voice(env, "RHVoice-voice-Anna", "data")
+	_workspace_voice(env, "RHVoice-language-Russian", "langdata", "data")
+	# A disk may list the folders in any order.
+	listdir = os.listdir
+	monkeypatch.setattr(os, "listdir", lambda path: sorted(listdir(path), reverse=True))
+	add_ons = env.config / "addons"
+	expected = [
+		str(path)
+		for path in (
+			add_ons / "RHVoice-voice-Zoe" / "data",
+			add_ons / "RHVoice-voice-Zoe" / "langdata",
+			add_ons / "RHVoice-voice-Zoe" / "lang2data",
+			add_ons / "RHVoice-language-English" / "data",
+			env.voice / "RHVoice-language-Russian" / "data",
+			env.voice / "RHVoice-language-Russian" / "langdata",
+			env.voice / "RHVoice-voice-Anna" / "data",
+		)
+	]
+	assert env.outer._resourcePaths() == expected
+
+	given = []
+
+	def new_engine(params):
+		for path in params._obj.resource_paths:
+			if path is None:
+				return 1
+			given.append(path.decode("utf-8"))
+
+	monkeypatch.setattr(env.native.RHVoice_new_tts_engine, "function", new_engine)
+	env.outer.SynthDriver().terminate()
+	assert given == expected

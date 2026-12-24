@@ -12,7 +12,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from addon_loader import WORLDVOICE, load_source
-from worldvoice_cancel_wrapper_harness import load_real_driver_with_native_stubs
+from worldvoice_cancel_wrapper_harness import load_real_driver_with_native_stubs, place_under
 
 FILES = {"VE": ["msvcr110.dll", "ve.dll", "vplatform.dll"], "Cerence": ["ve.dll", "vplatform.dll"]}
 NATIVE = {"VE": "ve2", "Cerence": "ttsapi"}
@@ -127,3 +127,38 @@ def test_ready_checks_exactly_what_initialize_loads(monkeypatch, name, maxsize, 
 
 	assert loaded == engine.module._nativeFiles()
 	assert all(os.path.basename(os.path.dirname(path)) == lib for path in loaded)
+
+
+def test_ready_and_the_opened_engine_use_the_same_files(engine, monkeypatch, tmp_path):
+	"""With files on disk, from ready() to what the constructor gives the library."""
+	harness = engine.harness
+	workspace = place_under(harness, monkeypatch, tmp_path / "使用者 設定")
+	monkeypatch.delenv("PROGRAMDATA", raising=False)
+	assert engine.module.Voice.ready() is False
+	files = [workspace / "lib" / LIB[engine.name] / file for file in FILES[engine.name]]
+	files[0].parent.mkdir(parents=True)
+	for file in files:
+		file.touch()
+	assert engine.module.Voice.ready() is True
+
+	loaded, resources = [], []
+
+	def get_interfaces(install, platform):
+		given = platform._obj
+		resources.extend(given.apDataInstall[: given.u16NbrOfDataInstall])
+
+	def load_library(path):
+		loaded.append(path)
+		library = MagicMock()
+		library.vplatform_GetInterfaces.side_effect = get_interfaces
+		return library
+
+	monkeypatch.setattr(harness.native, "cdll", SimpleNamespace(LoadLibrary=load_library))
+	monkeypatch.setattr(harness.native, "initialize", harness.native_initialize)
+	monkeypatch.setattr(harness.native, "close", lambda instance: None)
+	monkeypatch.setattr(harness.native, "terminate", lambda: None)
+	monkeypatch.setattr(harness.original_driver, "getResourcePaths", harness.get_resource_paths)
+	harness.new_core().terminate()
+	assert loaded == [str(file) for file in files]
+	# The engine's own data comes before the voices.
+	assert resources == [str(workspace / "common"), str(workspace)]
