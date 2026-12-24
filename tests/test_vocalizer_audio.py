@@ -21,6 +21,7 @@ from worldvoice_cancel_wrapper_harness import (
 	end_process,
 	install_sonic,
 	load_usable_engine,
+	native_message,
 	queued_begins,
 	real_player,
 	set_and_wait,
@@ -217,3 +218,23 @@ def test_an_ended_engine_is_not_kept(env):
 
 	# The native callback is kept for good (_RETAINED_CALLBACKS); it must not keep the engine with it.
 	eventually(gone)
+
+
+def test_an_ended_engine_leaves_the_library_a_harmless_callback(env):
+	speak_and_wait(env.core, "text")
+	_voice, instance, callback = env.opened.pop()
+	kept, player = weakref.ref(callback), weakref.ref(real_player(env.core))
+	env.core.terminate()
+	env.core = env.new_core()
+	del callback
+
+	def player_gone():
+		gc.collect()
+		return player() is None
+
+	eventually(player_gone)
+	# The library may still hold its address: freed memory there would crash NVDA.
+	late = kept()
+	assert late is not None
+	message = native_message(env.types, env.types.VE_MSG_ENDPROCESS, env.types.VE_OUTDATA())
+	assert late(instance, None, message) == env.types.NUAN_E_TTS_USERSTOP
