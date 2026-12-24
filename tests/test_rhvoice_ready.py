@@ -12,10 +12,6 @@ import sys
 import pytest
 from rhvoice_drain_harness import finish, load_rhvoice
 
-# Where the inner module sits under NVDA's config directory once installed. A driver may ask globalVars
-# for that directory or count it from this file, so the fixture sets both.
-INNER_UNDER_CONFIG = "addons/WorldVoice/synthDrivers/WorldVoice/driver/RHVoice/driver/__init__.py"
-
 
 class _Addon:
 	def __init__(self, name, path):
@@ -30,7 +26,6 @@ def env(monkeypatch, tmp_path):
 	env = load_rhvoice(monkeypatch, tmp_path)
 	finish(env)
 	config = tmp_path / "使用者 設定"
-	monkeypatch.setattr(env.inner, "__file__", str(config / INNER_UNDER_CONFIG))
 	monkeypatch.setattr(sys.modules["globalVars"].appArgs, "configPath", str(config))
 	env.config = config
 	env.voice = config / "WorldVoice-workspace" / "RHVoice" / "voice"

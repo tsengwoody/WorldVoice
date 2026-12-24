@@ -5,7 +5,7 @@ import threading
 import types
 from functools import partial
 
-from addon_loader import WORLDVOICE, load_source
+from addon_loader import ROOT, WORLDVOICE, load_source
 from nvda_stubs import StubModules
 from waiting import eventually
 
@@ -54,8 +54,8 @@ def load_real_driver_with_native_stubs(
 	"""
 	root = WORLDVOICE / "driver"
 	engine_path = root / engine
-	# The folder an installed add-on finds NVDA's configuration in, counted from its inner driver.
-	config_path = (engine_path / "driver/__init__.py").parents[7]
+	# NVDA's configuration folder; it does not exist, so no workspace is found in it.
+	config_path = ROOT / "no-configuration"
 	native_name = "ve2" if engine == "VE" else "ttsapi"
 	stubs = StubModules(monkeypatch)
 	module, package = stubs.module, stubs.package
@@ -288,15 +288,8 @@ def load_real_driver_with_native_stubs(
 
 
 def place_under(env, monkeypatch, config):
-	"""Make config NVDA's configuration folder; return the engine's workspace folder in it.
-
-	A driver may ask globalVars for the folder or count it from where its own files are installed.
-	"""
-	inner = config / "addons/WorldVoice/synthDrivers/WorldVoice/driver" / env.engine / "driver"
-	native_name = env.native.__name__.rpartition(".")[2]
+	"""Make config NVDA's configuration folder; return the engine's workspace folder in it."""
 	monkeypatch.setattr(sys.modules["globalVars"].appArgs, "configPath", str(config))
-	monkeypatch.setattr(env.original_driver, "__file__", str(inner / "__init__.py"))
-	monkeypatch.setattr(env.native, "__file__", str(inner / native_name / "__init__.py"))
 	return config / "WorldVoice-workspace" / env.engine
 
 
