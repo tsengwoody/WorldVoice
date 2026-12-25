@@ -12,10 +12,13 @@ from types import SimpleNamespace
 
 import pytest
 from addon_loader import WORLDVOICE, load_definitions, load_source
+from drain_controls import OPENERS
 from espeak_drain_harness import finish, load_espeak
-from runtime_drain_integration_harness import ENGINES, assemble
+from runtime_drain_integration_harness import OneCoreControl, assemble
 from runtime_harness import MemoryRepository
 from waiting import WAIT_TIMEOUT, eventually
+
+ENGINES = {"OneCore": OneCoreControl.open, **OPENERS}
 
 
 def _words(text):
@@ -39,12 +42,11 @@ def _synth_driver(manager):
 @pytest.mark.parametrize("engine", ENGINES)
 def test_choosing_another_voice_mid_segment_lets_the_request_finish(
 	monkeypatch,
-	tmp_path,
 	engine,
 	when,
 	follow_main_locale,
 ):
-	c = assemble(monkeypatch, tmp_path)
+	c = assemble(monkeypatch, ENGINES)
 	try:
 		control = c.controls[engine]
 		switching = sys.modules["config"].conf["WorldVoice"]["autoLanguageSwitching"]

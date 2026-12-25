@@ -9,16 +9,9 @@ from addon_loader import alias_package
 from onecore_drain_harness import ROOT, in_thread, load_onecore
 from runtime_harness import MemoryRepository, load_runtime, load_scheduler
 from waiting import HOLD_TIMEOUT, WAIT_TIMEOUT
-from worldvoice_cancel_wrapper_harness import (
-	emit,
-	fake_parameters,
-	load_real_driver_with_native_stubs,
-	real_player,
-)
 from worldvoice_harness import EventStub
 
 PACKAGE = "synthDrivers.WorldVoice"
-ENGINES = ("OneCore", "VE", "Cerence")
 
 
 class NativeCall:
@@ -38,10 +31,11 @@ class AudioBarrier:
 
 
 class EngineControl:
-	def __init__(self, env, engine, monkeypatch):
-		self.env, self.engine = env, engine
-		self.core = env.driver if engine == "OneCore" else env.core
-		self.player = env.player if engine == "OneCore" else real_player(self.core)
+	"""One engine of a composition: its core, its player, and its native calls as tests release them."""
+
+	def __init__(self, engine, env, outer, notifier, core, player, monkeypatch):
+		self.engine, self.env, self.outer, self.notifier = engine, env, outer, notifier
+		self.core, self.player = core, player
 		self.condition = Condition()
 		self.started = Event()
 		self.calls, self.contexts, self.commands, self.sinks, self.applied = [], [], [], [], []
@@ -75,7 +69,7 @@ class EngineControl:
 
 		monkeypatch.setattr(self.player, "feed", feed)
 		monkeypatch.setattr(self.player, "idle", idle)
-		if engine == "OneCore":
+		if hasattr(self.player, "sync"):
 			monkeypatch.setattr(self.player, "sync", idle)
 		monkeypatch.setattr(self.player, "stop", stop)
 		original_segment = self.core.speak_segment
@@ -89,31 +83,17 @@ class EngineControl:
 			return original_segment(commands, token, context=context, on_event=on_event)
 
 		monkeypatch.setattr(self.core, "speak_segment", speak_segment)
-		if engine == "OneCore":
-			original_native = env.native.ocSpeech_speak.function
+		self._hold_native(monkeypatch)
 
-			def speak(token, text):
-				original_native(token, text)
-				self._start(token, text)
+	def _hold_native(self, monkeypatch):
+		"""Make each native call start through _start and end when the test completes it."""
+		raise NotImplementedError
 
-			monkeypatch.setattr(env.native.ocSpeech_speak, "function", speak)
-		else:
-
-			def speak(instance, text):
-				call = self._start(instance, text)
-				assert call.release.wait(HOLD_TIMEOUT), "Vocalizer native result was never released"
-				indexes = [
-					command.index
-					for command in call.commands
-					if isinstance(command, self.env.commands.IndexCommand)
-				]
-				emit(env, instance, payload=b"pcm-tail", index=indexes[0]) if indexes else emit(
-					env,
-					instance,
-					payload=b"pcm-tail",
-				)
-
-			monkeypatch.setattr(env.native, "processText2Speech", speak)
+	def indexes(self, call):
+		"""The indexes among the commands of a native call."""
+		return [
+			command.index for command in call.commands if isinstance(command, self.env.commands.IndexCommand)
+		]
 
 	def _start(self, instance, text):
 		call = NativeCall(
@@ -147,19 +127,11 @@ class EngineControl:
 	def complete_native(self, number=1, *, frames=8):
 		"""Release a native result, preserving real callback/feed ownership."""
 		call = self.wait_call(number)
-		if self.engine == "OneCore":
-			indexes = [
-				command.index
-				for command in call.commands
-				if isinstance(command, self.env.commands.IndexCommand)
-			]
-			markers = "|".join(f"{index}:{20000 if frames else 0}" for index in indexes)
-			callback = in_thread(lambda: self.env.native.respond(frames=frames, markers=markers))
-			call.callback = callback
-			self.callbacks.append(callback)
-		else:
-			call.release.set()
+		self._release(call, frames)
 		return call
+
+	def _release(self, call, frames):
+		call.release.set()
 
 	def tail(self, number=1, *, frames=8, idle_number=None):
 		"""Native completes and all tail is fed, while actual audio stays busy."""
@@ -177,11 +149,44 @@ class EngineControl:
 			call.release.set()
 		for barrier in tuple(self.idles):
 			barrier.release.set()
-		if self.engine == "OneCore":
-			self.env.player.sync_release.set()
+
+	def settle(self):
+		"""Answer what the native engine still owes before the composition shuts down."""
 
 
-def assemble(monkeypatch, tmp_path, *, supported=True, index_range=(1, 9999)):
+class OneCoreControl(EngineControl):
+	@classmethod
+	def open(cls, monkeypatch, shared):
+		env = load_onecore(monkeypatch, **shared)
+		return cls("OneCore", env, env.outer, env.outer, env.driver, env.player, monkeypatch)
+
+	def _hold_native(self, monkeypatch):
+		native = self.env.native.ocSpeech_speak
+		original_native = native.function
+
+		def speak(token, text):
+			original_native(token, text)
+			self._start(token, text)
+
+		monkeypatch.setattr(native, "function", speak)
+
+	def _release(self, call, frames):
+		markers = "|".join(f"{index}:{20000 if frames else 0}" for index in self.indexes(call))
+		call.callback = in_thread(lambda: self.env.native.respond(frames=frames, markers=markers))
+		self.callbacks.append(call.callback)
+
+	def release_all(self):
+		super().release_all()
+		self.env.player.sync_release.set()
+
+	def settle(self):
+		# Consume outstanding fixed OneCore responses before native shutdown.
+		if self.core._segmentNative is not None:
+			self.env.native.respond(failure=True)
+
+
+def assemble(monkeypatch, engines, *, supported=True, index_range=(1, 9999)):
+	"""Compose the engines, each opened by engines[name](monkeypatch, shared) as its EngineControl."""
 	# Clear cached Python boundaries so every test uses one models/commands graph.
 	for name in tuple(sys.modules):
 		if name.startswith(PACKAGE + "."):
@@ -220,48 +225,11 @@ def assemble(monkeypatch, tmp_path, *, supported=True, index_range=(1, 9999)):
 	commands.LangChangeCommand = LangChangeCommand
 	for name in ("CharacterModeCommand", "PitchCommand", "RateCommand", "VolumeCommand", "PhonemeCommand"):
 		setattr(commands, name, type(name, (SpeechCommand,), {}))
-	controls = {}
-	controls["OneCore"] = EngineControl(
-		load_onecore(
-			monkeypatch,
-			rt=rt,
-			scheduler=scheduler,
-			voice_base=voice_base,
-			commands=commands,
-		),
-		"OneCore",
-		monkeypatch,
-	)
-	for engine in ("VE", "Cerence"):
-		env = load_real_driver_with_native_stubs(
-			monkeypatch,
-			engine,
-			rt=rt,
-			voice_base=voice_base,
-			commands=commands,
-			property_setters=True,
-		)
-		env.commands = commands
-		fake_parameters(env, monkeypatch)
-		monkeypatch.setattr(env.native, "getSpeechDBList", lambda *args: ["default"])
-		if engine == "VE":
-			# A second VE voice lets a request switch voices within one engine.
-			monkeypatch.setattr(
-				env.native,
-				"getVoiceList",
-				lambda language: [
-					SimpleNamespace(szVoiceName=b"fake"),
-					SimpleNamespace(szVoiceName=b"fake2"),
-				],
-			)
-		monkeypatch.setattr(env.native, "close", lambda *args: None)
-		monkeypatch.setattr(env.native, "terminate", lambda: None)
-		env.core = env.new_core()
-		env.core._veCallbackHandler._ensureSonicStream = lambda: False
-		controls[engine] = EngineControl(env, engine, monkeypatch)
+	shared = {"rt": rt, "scheduler": scheduler, "voice_base": voice_base, "commands": commands}
+	controls = {name: open_engine(monkeypatch, shared) for name, open_engine in engines.items()}
 	# Mocked NVDA setting descriptors and VoiceInfo supply realistic metadata.
-	for engine, control in controls.items():
-		outer = control.env.outer if engine == "OneCore" else control.env.module
+	for control in controls.values():
+		outer = control.outer
 		monkeypatch.setattr(
 			outer.SynthDriver,
 			"supportedSettings",
@@ -286,11 +254,7 @@ def assemble(monkeypatch, tmp_path, *, supported=True, index_range=(1, 9999)):
 		"engine": {},
 		"role": {},
 	}
-	engine_classes = {
-		name: (controls[name].env.outer if name == "OneCore" else controls[name].env.module).Voice
-		for name in ENGINES
-		if name in controls
-	}
+	engine_classes = {name: control.outer.Voice for name, control in controls.items()}
 	manager_module = importlib.import_module(PACKAGE + ".voices.manager")
 	ledger = importlib.import_module(PACKAGE + ".bridge.indexLedger").IndexLedger()
 	bridge_type = importlib.import_module(PACKAGE + ".bridge.nvdaEvents").NvdaEventBridge
@@ -315,9 +279,8 @@ def assemble(monkeypatch, tmp_path, *, supported=True, index_range=(1, 9999)):
 	# The loaded wrappers retain different NVDA Notification objects; reconnect
 	# each hardware notification to the same production event bridge.
 	for control in controls.values():
-		wrapper = control.env.outer if control.engine == "OneCore" else control.env.original_driver
-		monkeypatch.setattr(wrapper.synthIndexReached, "notify", index.notify)
-		monkeypatch.setattr(wrapper.synthDoneSpeaking, "notify", done.notify)
+		monkeypatch.setattr(control.notifier.synthIndexReached, "notify", index.notify)
+		monkeypatch.setattr(control.notifier.synthDoneSpeaking, "notify", done.notify)
 	bridge = bridge_type(
 		owner,
 		doneEvent=done,
@@ -415,7 +378,7 @@ class DrainComposition:
 	def key(self, engine):
 		return next(spec.name for spec in self.manager.table if spec.engine == engine)
 
-	def submit(self, sequence, engine="OneCore"):
+	def submit(self, sequence, engine):
 		requests = []
 		original = self.tasks.new_request
 
@@ -444,10 +407,8 @@ class DrainComposition:
 	def close(self):
 		for control in self.controls.values():
 			control.release_all()
-		# Consume outstanding fixed OneCore responses before native shutdown.
-		onecore = self.controls["OneCore"]
-		if onecore.core._segmentNative is not None:
-			onecore.env.native.respond(failure=True)
+		for control in self.controls.values():
+			control.settle()
 		self.tasks.shutdown(self.manager.playback_ports)
 		self.bridge.close()
 		self.manager.terminate(commit=False)

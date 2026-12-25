@@ -4,14 +4,17 @@ from concurrent.futures import TimeoutError
 from threading import Event
 
 import pytest
-from runtime_drain_integration_harness import ENGINES, assemble
+from drain_controls import OPENERS
+from runtime_drain_integration_harness import OneCoreControl, assemble
 from waiting import HOLD_TIMEOUT, WAIT_TIMEOUT, eventually, stays_unset
 from worldvoice_cancel_wrapper_harness import queued_begins
 
+ENGINES = {"OneCore": OneCoreControl.open, **OPENERS}
+
 
 @pytest.fixture
-def composition(monkeypatch, tmp_path):
-	c = assemble(monkeypatch, tmp_path)
+def composition(monkeypatch):
+	c = assemble(monkeypatch, ENGINES)
 	yield c
 	c.close()
 
@@ -34,9 +37,9 @@ def test_wrapper_index_precedes_audio_drain_and_request_done(composition, engine
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_requests_keep_speaking_after_the_index_range_is_used(monkeypatch, tmp_path, engine):
+def test_requests_keep_speaking_after_the_index_range_is_used(monkeypatch, engine):
 	# Before the fix the fourth request failed: three wire indexes had been used and never came back.
-	c = assemble(monkeypatch, tmp_path, index_range=(1, 3))
+	c = assemble(monkeypatch, ENGINES, index_range=(1, 3))
 	try:
 		control = c.controls[engine]
 		requests = []
@@ -104,9 +107,9 @@ def test_next_engine_starts_only_after_segment_drain(composition, engines):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_a_degraded_index_only_segment_still_drains_and_reports_its_indexes(monkeypatch, tmp_path, engine):
+def test_a_degraded_index_only_segment_still_drains_and_reports_its_indexes(monkeypatch, engine):
 	# Two indexes have no run in 1..1, so the segment degrades and the wrapper gets no command.
-	c = assemble(monkeypatch, tmp_path, index_range=(1, 1))
+	c = assemble(monkeypatch, ENGINES, index_range=(1, 1))
 	try:
 		control = c.controls[engine]
 		request = c.submit((c.commands.IndexCommand(701), c.commands.IndexCommand(702)), engine)
@@ -398,8 +401,8 @@ def test_blank_index_only_and_break_only_finish_via_drain(composition, engine, c
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_unsupported_profile_uses_legacy_from_first_segment(monkeypatch, tmp_path, engine):
-	c = assemble(monkeypatch, tmp_path, supported=False)
+def test_unsupported_profile_uses_legacy_from_first_segment(monkeypatch, engine):
+	c = assemble(monkeypatch, ENGINES, supported=False)
 	try:
 		control = c.controls[engine]
 		assert control.session.completion.mode is c.rt.models.CompletionMode.LEGACY_DONE
@@ -446,7 +449,6 @@ def hold_first_retire(monkeypatch, core):
 @pytest.mark.parametrize("engine", ["VE", "Cerence"])
 def test_cancelled_vocalizer_done_cannot_start_the_next_engine_early(
 	monkeypatch,
-	tmp_path,
 	caplog,
 	engine,
 	cancelled,
@@ -456,7 +458,7 @@ def test_cancelled_vocalizer_done_cannot_start_the_next_engine_early(
 	# the next request on the same core. Its DONE must stay silent: it would end that request's
 	# task on this core, and the request's next engine would start while this core still has
 	# the request to speak.
-	c = assemble(monkeypatch, tmp_path, supported=False)
+	c = assemble(monkeypatch, ENGINES, supported=False)
 	try:
 		control = c.controls[engine]
 		other = c.controls["Cerence" if engine == "VE" else "VE"]
