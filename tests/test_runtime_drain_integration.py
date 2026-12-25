@@ -1,6 +1,7 @@
 """Correlated drains across the real manager, adapters, bridge and wrappers."""
 
 from concurrent.futures import TimeoutError
+from functools import partial
 from threading import Event
 
 import pytest
@@ -12,14 +13,29 @@ from worldvoice_cancel_wrapper_harness import queued_begins
 ENGINES = {"OneCore": OneCoreControl.open, **OPENERS}
 
 
+@pytest.fixture(params=ENGINES)
+def engine(request):
+	return request.param
+
+
 @pytest.fixture
-def composition(monkeypatch):
-	c = assemble(monkeypatch, ENGINES)
+def two_voices():
+	"""An engine of the composition with two voices, and their ids."""
+	return "VE", "fake", "fake2"
+
+
+@pytest.fixture
+def assemble_engines(monkeypatch):
+	return partial(assemble, monkeypatch, ENGINES)
+
+
+@pytest.fixture
+def composition(assemble_engines):
+	c = assemble_engines()
 	yield c
 	c.close()
 
 
-@pytest.mark.parametrize("engine", ENGINES)
 def test_wrapper_index_precedes_audio_drain_and_request_done(composition, engine):
 	c = composition
 	request = c.submit(("hello", c.commands.IndexCommand(703)), engine)
@@ -36,10 +52,9 @@ def test_wrapper_index_precedes_audio_drain_and_request_done(composition, engine
 	assert [kind for kind, _ in c.output.timeline] == ["index", "drain", "done"]
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_requests_keep_speaking_after_the_index_range_is_used(monkeypatch, engine):
+def test_requests_keep_speaking_after_the_index_range_is_used(assemble_engines, engine):
 	# Before the fix the fourth request failed: three wire indexes had been used and never came back.
-	c = assemble(monkeypatch, ENGINES, index_range=(1, 3))
+	c = assemble_engines(index_range=(1, 3))
 	try:
 		control = c.controls[engine]
 		requests = []
@@ -60,10 +75,10 @@ def test_requests_keep_speaking_after_the_index_range_is_used(monkeypatch, engin
 		c.close()
 
 
-@pytest.mark.parametrize("engines", [("VE", "Cerence", "VE")])
-def test_next_engine_starts_only_after_segment_drain(composition, engines):
+def test_next_engine_starts_only_after_segment_drain(composition, engine):
 	c = composition
-	a, b, _ = engines
+	a = engine
+	*_, b = (name for name in c.controls if name != engine)
 	request = c.submit(
 		(
 			"first",
@@ -106,17 +121,16 @@ def test_next_engine_starts_only_after_segment_drain(composition, engines):
 	assert len(c.output.drains) == 3
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_a_degraded_index_only_segment_still_drains_and_reports_its_indexes(monkeypatch, engine):
+def test_a_degraded_index_only_segment_still_drains_and_reports_its_indexes(assemble_engines, engine):
 	# Two indexes have no run in 1..1, so the segment degrades and the wrapper gets no command.
-	c = assemble(monkeypatch, ENGINES, index_range=(1, 1))
+	c = assemble_engines(index_range=(1, 1))
 	try:
 		control = c.controls[engine]
 		request = c.submit((c.commands.IndexCommand(701), c.commands.IndexCommand(702)), engine)
 		control.wait_contexts(1)
 		assert control.commands == [()]
-		# Vocalizer skips the native call for empty speech; its final player idle still drains.
-		if engine == "OneCore":
+		# An engine may skip the native call for empty speech; its final player idle still drains.
+		if "nothing" in control.native_without_text:
 			barrier = control.tail(frames=0)
 		else:
 			barrier = control.wait_idle()
@@ -154,7 +168,6 @@ def test_cached_voice_still_has_two_segment_drains(composition):
 	assert request.state is c.scheduler.RequestState.COMPLETED
 
 
-@pytest.mark.parametrize("engine", ENGINES)
 def test_pause_resume_holds_request_after_actual_idle_returns(composition, engine):
 	c = composition
 	request = c.submit(("paused",), engine)
@@ -174,7 +187,6 @@ def test_pause_resume_holds_request_after_actual_idle_returns(composition, engin
 	assert len(c.output.dones) == 1
 
 
-@pytest.mark.parametrize("engine", ENGINES)
 def test_cancel_and_stale_sink_cannot_release_new_same_source_segment(composition, engine):
 	c = composition
 	control = c.controls[engine]
@@ -296,9 +308,10 @@ def test_setting_revision_reapplies_without_reusing_segment_context(composition)
 	assert len(c.output.dones) == 1
 
 
-def test_voice_switch_reapplies_native_settings_and_keeps_distinct_drains(composition):
+def test_voice_switch_reapplies_native_settings_and_keeps_distinct_drains(composition, two_voices):
 	c = composition
-	a, b = "VE:fake", "VE:fake2"
+	engine, first, second = two_voices
+	a, b = f"{engine}:{first}", f"{engine}:{second}"
 	c.manager.resolve_playback(b)
 	c.store.state(b).update(rate=31)
 	request = c.submit(
@@ -309,17 +322,17 @@ def test_voice_switch_reapplies_native_settings_and_keeps_distinct_drains(compos
 			c.rt.models.SelectVoice(a),
 			"english again",
 		),
-		"VE",
+		engine,
 	)
-	control = c.controls["VE"]
+	control = c.controls[engine]
 	for number in (1, 2, 3):
 		barrier = control.tail(number)
 		assert len(control.calls) == number
 		barrier.release.set()
 	c.wait_done()
-	assert [snapshot.voice_id for snapshot in control.applied] == ["fake", "fake2", "fake"]
+	assert [snapshot.voice_id for snapshot in control.applied] == [first, second, first]
 	assert [snapshot.rate for snapshot in control.applied] == [50, 31, 50]
-	instances = [call.instance.pHandleData for call in control.calls]
+	instances = [control.native_voice(call) for call in control.calls]
 	assert instances[0] != instances[1]
 	assert instances[0] == instances[2]
 	assert len({context.segment_id for context in control.contexts}) == 3
@@ -365,16 +378,7 @@ def test_language_change_active_native_call_cannot_escape_cancel(composition, mo
 	assert len(c.output.dones) == 1
 
 
-# Blank text reaches OneCore as a native call, as an index alone does; Vocalizer drops it.
-@pytest.mark.parametrize(
-	("content", "engine"),
-	[
-		(content, engine)
-		for content in ("blank", "index", "break")
-		for engine in ENGINES
-		if (content, engine) != ("blank", "OneCore")
-	],
-)
+@pytest.mark.parametrize("content", ["blank", "index", "break"])
 def test_blank_index_only_and_break_only_finish_via_drain(composition, engine, content):
 	c = composition
 	sequence = {
@@ -384,9 +388,9 @@ def test_blank_index_only_and_break_only_finish_via_drain(composition, engine, c
 	}[content]
 	request = c.submit(sequence, engine)
 	control = c.controls[engine]
-	# Vocalizer can omit native submission for blank speech, but its real final
+	# An engine can omit native submission for blank speech, but its real final
 	# player idle still owns completion of this scheduler segment.
-	if content == "blank" and engine in ("VE", "Cerence"):
+	if content not in control.native_without_text:
 		barrier = control.wait_idle()
 		assert control.calls == []
 	else:
@@ -400,9 +404,8 @@ def test_blank_index_only_and_break_only_finish_via_drain(composition, engine, c
 	assert request.tasks[0].future.result(timeout=WAIT_TIMEOUT) is True
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_unsupported_profile_uses_legacy_from_first_segment(monkeypatch, engine):
-	c = assemble(monkeypatch, ENGINES, supported=False)
+def test_unsupported_profile_uses_legacy_from_first_segment(assemble_engines, engine):
+	c = assemble_engines(supported=False)
 	try:
 		control = c.controls[engine]
 		assert control.session.completion.mode is c.rt.models.CompletionMode.LEGACY_DONE
@@ -415,13 +418,14 @@ def test_unsupported_profile_uses_legacy_from_first_segment(monkeypatch, engine)
 		barrier = control.tail()
 		assert len(control.calls) == 1
 		barrier.release.set()
-		if engine == "OneCore":
+		idles = control.idles_per_ordinary_request
+		if idles == 2:
 			control.wait_idle(2).release.set()
 		second = control.wait_call(2)
 		assert second.context is None
 		assert control.contexts == []
-		control.tail(2, idle_number=3 if engine == "OneCore" else 2).release.set()
-		if engine == "OneCore":
+		control.tail(2, idle_number=idles + 1).release.set()
+		if idles == 2:
 			control.wait_idle(4).release.set()
 		c.wait_done()
 		assert c.output.drains == []
@@ -448,6 +452,7 @@ def hold_first_retire(monkeypatch, core):
 @pytest.mark.parametrize("cancelled", ["mid-native-call", "queued-behind-a-retire"])
 @pytest.mark.parametrize("engine", ["VE", "Cerence"])
 def test_cancelled_vocalizer_done_cannot_start_the_next_engine_early(
+	assemble_engines,
 	monkeypatch,
 	caplog,
 	engine,
@@ -458,7 +463,7 @@ def test_cancelled_vocalizer_done_cannot_start_the_next_engine_early(
 	# the next request on the same core. Its DONE must stay silent: it would end that request's
 	# task on this core, and the request's next engine would start while this core still has
 	# the request to speak.
-	c = assemble(monkeypatch, ENGINES, supported=False)
+	c = assemble_engines(supported=False)
 	try:
 		control = c.controls[engine]
 		other = c.controls["Cerence" if engine == "VE" else "VE"]

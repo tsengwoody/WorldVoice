@@ -8,6 +8,7 @@ request alone: the segments already queued keep their voice and finish.
 """
 
 import sys
+from functools import partial
 from types import SimpleNamespace
 
 import pytest
@@ -21,12 +22,22 @@ from waiting import WAIT_TIMEOUT, eventually
 ENGINES = {"OneCore": OneCoreControl.open, **OPENERS}
 
 
-def _words(text):
+@pytest.fixture(params=ENGINES)
+def engine(request):
+	return request.param
+
+
+@pytest.fixture
+def assemble_engines(monkeypatch):
+	return partial(assemble, monkeypatch, ENGINES)
+
+
+def words_of(text):
 	"""The test words a native call received, whatever markup the wrapper added."""
 	return [word for word in ("first", "second") if word in str(text)]
 
 
-def _synth_driver(manager):
+def synth_driver_over(manager):
 	"""The real SynthDriver._set_voice over manager, without NVDA's base class."""
 	namespace = load_definitions(WORLDVOICE / "__init__.py", ["SynthDriver"], {}, members={"_set_voice"})
 	synth = namespace["SynthDriver"]()
@@ -39,21 +50,20 @@ def _synth_driver(manager):
 # main locale's role, which must not touch the engine either.
 @pytest.mark.parametrize("follow_main_locale", [True, False])
 @pytest.mark.parametrize("when", ["during_native", "during_playback"])
-@pytest.mark.parametrize("engine", ENGINES)
 def test_choosing_another_voice_mid_segment_lets_the_request_finish(
-	monkeypatch,
+	assemble_engines,
 	engine,
 	when,
 	follow_main_locale,
 ):
-	c = assemble(monkeypatch, ENGINES)
+	c = assemble_engines()
 	try:
 		control = c.controls[engine]
 		switching = sys.modules["config"].conf["WorldVoice"]["autoLanguageSwitching"]
 		switching["keepMainLocaleVoiceConsistent"] = follow_main_locale
 		c.manager.default_voice_name = c.key(engine)
 		other = next(spec for spec in c.manager.table if spec.engine != engine)
-		synth = _synth_driver(c.manager)
+		synth = synth_driver_over(c.manager)
 		IndexCommand = c.commands.IndexCommand
 		request = c.submit(
 			("first", IndexCommand(701), c.rt.models.Pause(0.001), "second", IndexCommand(702)),
@@ -77,7 +87,7 @@ def test_choosing_another_voice_mid_segment_lets_the_request_finish(
 		c.wait_done()
 		assert [task.future.result(timeout=WAIT_TIMEOUT) for task in request.tasks] == [True, None, True]
 		assert request.state is c.scheduler.RequestState.COMPLETED
-		assert [_words(call.text) for call in control.calls] == [["first"], ["second"]]
+		assert [words_of(call.text) for call in control.calls] == [["first"], ["second"]]
 		assert c.controls[other.engine].calls == []
 		assert c.output.indexes == [701, 702]
 		assert len(c.output.dones) == 1
@@ -182,7 +192,7 @@ def test_choosing_another_voice_mid_espeak_segment_lets_the_request_finish(monke
 		name: facade.VoiceFacade(M.VoiceSpec(voice_id, name, name, "en", "eSpeak", "en"), binding)
 		for voice_id, name in (("en", "eSpeak:en"), ("max", "eSpeak:max"))
 	}
-	synth = _synth_driver(_Voices(voices, "eSpeak:en"))
+	synth = synth_driver_over(_Voices(voices, "eSpeak:en"))
 	env.native.next_scripts = [{}, {"auto_return": True}]
 	request = tasks.new_request()
 	tasks.append_speech(request, session, "eSpeak:en", ("first",))
@@ -205,7 +215,7 @@ def test_choosing_another_voice_mid_espeak_segment_lets_the_request_finish(monke
 		assert [task.future.result(timeout=WAIT_TIMEOUT) for task in request.tasks] == [True, None, True]
 		eventually(lambda: output.dones == 1)
 		assert request.state is env.scheduler.RequestState.COMPLETED
-		assert [_words(call.text) for call in env.native.calls] == [["first"], ["second"]]
+		assert [words_of(call.text) for call in env.native.calls] == [["first"], ["second"]]
 		assert adapter.cancels == 0
 	finally:
 		tasks.shutdown([session])

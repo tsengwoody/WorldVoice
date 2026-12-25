@@ -33,6 +33,12 @@ class AudioBarrier:
 class EngineControl:
 	"""One engine of a composition: its core, its player, and its native calls as tests release them."""
 
+	# What a request without a word can hold and still reach the native engine: "nothing" (no command
+	# at all), "blank", "index" or "break". The rest ends with the player's idle alone.
+	native_without_text = frozenset()
+	# How often the player idles for one ordinary request.
+	idles_per_ordinary_request = 1
+
 	def __init__(self, engine, env, outer, notifier, core, player, monkeypatch):
 		self.engine, self.env, self.outer, self.notifier = engine, env, outer, notifier
 		self.core, self.player = core, player
@@ -133,6 +139,10 @@ class EngineControl:
 	def _release(self, call, frames):
 		call.release.set()
 
+	def native_voice(self, call):
+		"""Which voice the engine was told to speak call with."""
+		return call.instance
+
 	def tail(self, number=1, *, frames=8, idle_number=None):
 		"""Native completes and all tail is fed, while actual audio stays busy."""
 		self.complete_native(number, frames=frames)
@@ -155,6 +165,9 @@ class EngineControl:
 
 
 class OneCoreControl(EngineControl):
+	native_without_text = frozenset({"nothing", "blank", "index", "break"})
+	idles_per_ordinary_request = 2
+
 	@classmethod
 	def open(cls, monkeypatch, shared):
 		env = load_onecore(monkeypatch, **shared)

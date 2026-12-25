@@ -14,6 +14,8 @@ from worldvoice_cancel_wrapper_harness import (
 
 
 class VocalizerControl(EngineControl):
+	native_without_text = frozenset({"index", "break"})
+
 	@classmethod
 	def open(cls, engine, monkeypatch, shared):
 		env = load_real_driver_with_native_stubs(
@@ -46,6 +48,9 @@ class VocalizerControl(EngineControl):
 			emit(self.env, instance, payload=b"pcm-tail", **options)
 
 		monkeypatch.setattr(self.env.native, "processText2Speech", speak)
+
+	def native_voice(self, call):
+		return call.instance.pHandleData
 
 
 OPENERS = {engine: partial(VocalizerControl.open, engine) for engine in ("VE", "Cerence")}
