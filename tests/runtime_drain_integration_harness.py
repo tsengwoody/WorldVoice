@@ -5,7 +5,7 @@ import sys
 from threading import Condition, Event
 from types import ModuleType, SimpleNamespace
 
-from addon_loader import alias_package
+from addon_loader import alias_package, load_source
 from onecore_drain_harness import ROOT, in_thread, load_onecore
 from runtime_harness import MemoryRepository, load_runtime, load_scheduler
 from waiting import HOLD_TIMEOUT, WAIT_TIMEOUT
@@ -196,6 +196,51 @@ class OneCoreControl(EngineControl):
 		# Consume outstanding fixed OneCore responses before native shutdown.
 		if self.core._segmentNative is not None:
 			self.env.native.respond(failure=True)
+
+
+class PluginPlayer:
+	def __init__(self):
+		self.fed = []
+
+	def feed(self, data, size=None, onDone=None):
+		self.fed.append(data)
+
+	def idle(self):
+		pass
+
+	def stop(self):
+		pass
+
+	def close(self):
+		pass
+
+	def pause(self, switch):
+		pass
+
+
+class PluginControl(EngineControl):
+	"""plugin_engine.py, whose native call blocks until the test completes it."""
+
+	@classmethod
+	def open(cls, monkeypatch, shared):
+		players = []
+
+		def open_player(**kwargs):
+			players.append(PluginPlayer())
+			return players[-1]
+
+		monkeypatch.setattr(sys.modules["nvwave"], "WavePlayer", open_player)
+		outer = load_source(monkeypatch, "plugin_engine", ROOT / "tests/plugin_engine.py")
+		env = SimpleNamespace(outer=outer, commands=shared["commands"])
+		core = outer.SynthDriver()
+		return cls("Plugin", env, outer, outer, core, players[0], monkeypatch)
+
+	def _hold_native(self, monkeypatch):
+		def speak(voice, text):
+			call = self._start(voice, text)
+			assert call.release.wait(HOLD_TIMEOUT), "the plugin's native call was never released"
+
+		monkeypatch.setattr(self.env.outer.native, "speak", speak)
 
 
 def assemble(monkeypatch, engines, *, supported=True, index_range=(1, 9999)):

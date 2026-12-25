@@ -6,11 +6,11 @@ from threading import Event
 
 import pytest
 from drain_controls import OPENERS
-from runtime_drain_integration_harness import OneCoreControl, assemble
+from runtime_drain_integration_harness import OneCoreControl, PluginControl, assemble
 from waiting import HOLD_TIMEOUT, WAIT_TIMEOUT, eventually, stays_unset
 from worldvoice_cancel_wrapper_harness import queued_begins
 
-ENGINES = {"OneCore": OneCoreControl.open, **OPENERS}
+ENGINES = {"OneCore": OneCoreControl.open, **OPENERS, "Plugin": PluginControl.open}
 
 
 @pytest.fixture(params=ENGINES)

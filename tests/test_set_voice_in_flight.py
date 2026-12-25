@@ -15,11 +15,11 @@ import pytest
 from addon_loader import WORLDVOICE, load_definitions, load_source
 from drain_controls import OPENERS
 from espeak_drain_harness import finish, load_espeak
-from runtime_drain_integration_harness import OneCoreControl, assemble
+from runtime_drain_integration_harness import OneCoreControl, PluginControl, assemble
 from runtime_harness import MemoryRepository
 from waiting import WAIT_TIMEOUT, eventually
 
-ENGINES = {"OneCore": OneCoreControl.open, **OPENERS}
+ENGINES = {"OneCore": OneCoreControl.open, **OPENERS, "Plugin": PluginControl.open}
 
 
 @pytest.fixture(params=ENGINES)
