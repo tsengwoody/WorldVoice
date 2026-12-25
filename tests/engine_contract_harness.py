@@ -17,14 +17,14 @@ from waiting import HOLD_TIMEOUT, WAIT_TIMEOUT
 from worldvoice_cancel_wrapper_harness import Token, emit, load_real_driver_with_native_stubs, real_player
 
 
-def _fresh_lifecycle_module(monkeypatch):
+def fresh_lifecycle_module(monkeypatch):
 	# Each loader reloads runtime models; reload the coordinator too so its
 	# event enum belongs to that same runtime copy.
 	monkeypatch.delitem(sys.modules, "synthDrivers.WorldVoice.runtime._segmentLifecycle", raising=False)
 	monkeypatch.delitem(sys.modules, "synthDrivers.WorldVoice.runtime.segmentHost", raising=False)
 
 
-class _Adapter:
+class EngineAdapter:
 	engine = ""
 
 	def bind(self, env, core):
@@ -69,11 +69,11 @@ class _Adapter:
 		player.stop = stop
 
 
-class EspeakAdapter(_Adapter):
+class EspeakAdapter(EngineAdapter):
 	engine = "Espeak"
 
 	def open(self, monkeypatch, tmp_path):
-		_fresh_lifecycle_module(monkeypatch)
+		fresh_lifecycle_module(monkeypatch)
 		env = load_espeak(monkeypatch, tmp_path)
 		self.bind(env, env.driver)
 
@@ -89,11 +89,11 @@ class EspeakAdapter(_Adapter):
 		finish_espeak(self.env)
 
 
-class RHVoiceAdapter(_Adapter):
+class RHVoiceAdapter(EngineAdapter):
 	engine = "RHVoice"
 
 	def open(self, monkeypatch, tmp_path):
-		_fresh_lifecycle_module(monkeypatch)
+		fresh_lifecycle_module(monkeypatch)
 		env = load_rhvoice(monkeypatch, tmp_path)
 		self.bind(env, env.driver)
 
@@ -111,11 +111,11 @@ class RHVoiceAdapter(_Adapter):
 		finish_rhvoice(self.env)
 
 
-class SAPI5Adapter(_Adapter):
+class SAPI5Adapter(EngineAdapter):
 	engine = "SAPI5"
 
 	def open(self, monkeypatch, tmp_path):
-		_fresh_lifecycle_module(monkeypatch)
+		fresh_lifecycle_module(monkeypatch)
 		env = load_sapi5(monkeypatch)
 		self.bind(env, env.driver)
 
@@ -137,11 +137,11 @@ class SAPI5Adapter(_Adapter):
 		self.core.terminate()
 
 
-class OneCoreAdapter(_Adapter):
+class OneCoreAdapter(EngineAdapter):
 	engine = "OneCore"
 
 	def open(self, monkeypatch, tmp_path):
-		_fresh_lifecycle_module(monkeypatch)
+		fresh_lifecycle_module(monkeypatch)
 		env = load_onecore(monkeypatch)
 		self.bind(env, env.driver)
 
@@ -166,9 +166,9 @@ class OneCoreAdapter(_Adapter):
 		self.core.terminate()
 
 
-class _NuanceAdapter(_Adapter):
+class _NuanceAdapter(EngineAdapter):
 	def open(self, monkeypatch, tmp_path):
-		_fresh_lifecycle_module(monkeypatch)
+		fresh_lifecycle_module(monkeypatch)
 		env = load_real_driver_with_native_stubs(monkeypatch, self.engine)
 		core = env.new_core()
 		env.core = core

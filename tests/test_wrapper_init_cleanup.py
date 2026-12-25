@@ -23,12 +23,12 @@ class Boom(Exception):
 	pass
 
 
-def _fresh_runtime(monkeypatch):
+def fresh_runtime(monkeypatch):
 	monkeypatch.delitem(sys.modules, "synthDrivers.WorldVoice.runtime._segmentLifecycle", raising=False)
 	monkeypatch.delitem(sys.modules, "synthDrivers.WorldVoice.runtime.segmentHost", raising=False)
 
 
-def _record(monkeypatch, outer):
+def record_cleanup(monkeypatch, outer):
 	"""Record the wrapper's segment hosts, release order and error logs."""
 	record = SimpleNamespace(hosts=[], calls=[], logged=[])
 
@@ -50,13 +50,13 @@ def _record(monkeypatch, outer):
 	return record
 
 
-def _assert_host_released(record):
+def assert_host_released(record):
 	(host,) = record.hosts
 	assert host.terminated
 	assert not delivery_thread(segment_lifecycle(host)).is_alive()
 
 
-def _assert_one_cleanup_error_logged(record, engine):
+def assert_one_cleanup_error_logged(record, engine):
 	((level, args, kwargs),) = record.logged
 	assert (level, args, kwargs) == (
 		"error",
@@ -70,10 +70,10 @@ def _assert_one_cleanup_error_logged(record, engine):
 
 @pytest.fixture
 def rhvoice(monkeypatch, tmp_path):
-	_fresh_runtime(monkeypatch)
+	fresh_runtime(monkeypatch)
 	env = load_rhvoice(monkeypatch, tmp_path)
 	finish_rhvoice(env)
-	record = _record(monkeypatch, env.outer)
+	record = record_cleanup(monkeypatch, env.outer)
 	record.threads, record.players = [], []
 
 	class RecordingThread(env.inner.TTSThread):
@@ -122,7 +122,7 @@ def test_rhvoice_a_failing_inner_constructor_releases_the_host(rhvoice):
 	env.native.RHVoice_new_tts_engine = RHVoiceFunction(lambda params: 0)
 	with pytest.raises(RuntimeError, match="RHVoice: initialization error"):
 		env.outer.SynthDriver()
-	_assert_host_released(record)
+	assert_host_released(record)
 	assert record.threads == []
 	assert record.calls == ["host"]
 
@@ -135,7 +135,7 @@ def test_rhvoice_a_failing_step_after_the_inner_constructor_terminates_the_inner
 	_fail_rhvoice_player_lookup_once(monkeypatch, env)
 	with pytest.raises(Boom, match="player lookup failed"):
 		env.outer.SynthDriver()
-	_assert_host_released(record)
+	assert_host_released(record)
 	(thread,) = record.threads
 	assert not thread.is_alive()
 	assert record.calls == ["thread", "player", "engine", "host"]
@@ -153,9 +153,9 @@ def test_rhvoice_a_failing_cleanup_step_is_logged_and_the_host_still_released(rh
 	_fail_rhvoice_player_lookup_once(monkeypatch, env)
 	with pytest.raises(Boom, match="player lookup failed"):
 		env.outer.SynthDriver()
-	_assert_host_released(record)
+	assert_host_released(record)
 	assert record.calls == ["thread", "player", "engine", "host"]
-	_assert_one_cleanup_error_logged(record, "RHVoice")
+	assert_one_cleanup_error_logged(record, "RHVoice")
 
 
 # eSpeak ---------------------------------------------------------------------
@@ -163,11 +163,11 @@ def test_rhvoice_a_failing_cleanup_step_is_logged_and_the_host_still_released(rh
 
 @pytest.fixture
 def espeak(monkeypatch, tmp_path):
-	_fresh_runtime(monkeypatch)
+	fresh_runtime(monkeypatch)
 	env = load_espeak(monkeypatch, tmp_path)
 	# NVDA's eSpeak state is module-global: release the harness driver before building another.
 	finish_espeak(env)
-	record = _record(monkeypatch, env.outer)
+	record = record_cleanup(monkeypatch, env.outer)
 	record.threads, record.players = [], []
 
 	class RecordingThread(env.inner.BgThread):
@@ -210,7 +210,7 @@ def test_espeak_a_failing_nvda_constructor_releases_the_host(espeak):
 	env.native.espeak_Initialize = env.native.espeak_Initialize.__class__(lambda *args: -1)
 	with pytest.raises(OSError, match="espeak_Initialize failed"):
 		env.outer.SynthDriver()
-	_assert_host_released(record)
+	assert_host_released(record)
 	assert record.threads == []
 	assert record.calls == ["host"]
 
@@ -220,7 +220,7 @@ def test_espeak_a_failing_install_terminates_nvda_espeak_and_the_host(espeak, mo
 	_fail_espeak_install(monkeypatch, env)
 	with pytest.raises(Boom, match="install failed"):
 		env.outer.SynthDriver()
-	_assert_host_released(record)
+	assert_host_released(record)
 	(thread,) = record.threads
 	assert not thread.is_alive()
 	assert [player.closed for player in record.players] == [True]
@@ -240,9 +240,9 @@ def test_espeak_a_failing_cleanup_step_is_logged_and_the_host_still_released(esp
 	_fail_espeak_install(monkeypatch, env)
 	with pytest.raises(Boom, match="install failed"):
 		env.outer.SynthDriver()
-	_assert_host_released(record)
+	assert_host_released(record)
 	assert record.calls == ["thread", "native", "host"]
-	_assert_one_cleanup_error_logged(record, "eSpeak")
+	assert_one_cleanup_error_logged(record, "eSpeak")
 
 
 # OneCore --------------------------------------------------------------------
@@ -250,10 +250,10 @@ def test_espeak_a_failing_cleanup_step_is_logged_and_the_host_still_released(esp
 
 @pytest.fixture
 def onecore(monkeypatch):
-	_fresh_runtime(monkeypatch)
+	fresh_runtime(monkeypatch)
 	env = load_onecore(monkeypatch)
 	env.driver.terminate()
-	return env, _record(monkeypatch, env.outer)
+	return env, record_cleanup(monkeypatch, env.outer)
 
 
 def _fail_onecore_initialize(env):
@@ -305,7 +305,7 @@ def test_onecore_a_failing_nvda_constructor_releases_the_host(onecore):
 	_fail_onecore_initialize(env)
 	with pytest.raises(Boom, match="ocSpeech_initialize failed"):
 		probe()
-	_assert_host_released(record)
+	assert_host_released(record)
 	assert record.calls == ["host"]
 
 
@@ -319,7 +319,7 @@ def test_onecore_a_failing_step_after_the_token_terminates_it_and_releases_the_h
 	# Callbacks are blocked before the token ends; then the token, then the host.
 	assert released == [(123, True, True)]
 	assert record.calls == ["token", "host"]
-	_assert_host_released(record)
+	assert_host_released(record)
 	assert env.outer._TERMINATED_CALLBACKS[-1] is env.native.callback
 	state = native_release_state(built[0])
 	assert state.token is None
@@ -335,7 +335,7 @@ def test_onecore_a_null_token_is_not_terminated(onecore):
 	with pytest.raises(Boom, match="ocSpeech_setVoice failed"):
 		probe()
 	assert record.calls == ["host"]
-	_assert_host_released(record)
+	assert_host_released(record)
 
 
 def test_onecore_a_failing_token_release_is_logged_and_the_original_error_raised(onecore):
@@ -346,8 +346,8 @@ def test_onecore_a_failing_token_release_is_logged_and_the_original_error_raised
 	with pytest.raises(Boom, match="ocSpeech_setVoice failed"):
 		probe()
 	assert record.calls == ["token", "host"]
-	_assert_host_released(record)
-	_assert_one_cleanup_error_logged(record, "OneCore")
+	assert_host_released(record)
+	assert_one_cleanup_error_logged(record, "OneCore")
 
 
 def test_onecore_a_failing_wrapper_step_before_the_parent_releases_the_host(onecore, monkeypatch):
@@ -359,7 +359,7 @@ def test_onecore_a_failing_wrapper_step_before_the_parent_releases_the_host(onec
 	monkeypatch.setattr(env.outer, "StopGate", stopGate)
 	with pytest.raises(Boom, match="stop gate failed"):
 		env.outer.SynthDriver()
-	_assert_host_released(record)
+	assert_host_released(record)
 	assert record.calls == ["host"]
 
 
@@ -376,8 +376,8 @@ def test_onecore_a_failing_host_release_is_logged_and_the_original_error_raised(
 	_fail_onecore_initialize(env)
 	with pytest.raises(Boom, match="ocSpeech_initialize failed"):
 		env.outer.SynthDriver()
-	_assert_host_released(record)
-	_assert_one_cleanup_error_logged(record, "OneCore")
+	assert_host_released(record)
+	assert_one_cleanup_error_logged(record, "OneCore")
 
 
 # SAPI5 ----------------------------------------------------------------------
@@ -387,7 +387,7 @@ def test_onecore_a_failing_host_release_is_logged_and_the_original_error_raised(
 def sapi5(monkeypatch):
 	env = load_sapi5(monkeypatch)
 	env.driver.terminate()
-	record = _record(monkeypatch, env.outer)
+	record = record_cleanup(monkeypatch, env.outer)
 	record.threads, record.players, record.sinks = [], [], []
 
 	class RecordingThread(env.outer.Thread):
@@ -445,7 +445,7 @@ def test_sapi5_a_failing_nvda_constructor_releases_the_host(sapi5, monkeypatch):
 	monkeypatch.setattr(sys.modules["comtypes.client"], "CreateObject", create)
 	with pytest.raises(Boom, match="no SAPI5 voice object"):
 		env.outer.SynthDriver()
-	_assert_host_released(record)
+	assert_host_released(record)
 	assert record.players == []
 	assert record.calls == ["host"]
 
@@ -459,7 +459,7 @@ def test_sapi5_a_failing_audio_setup_closes_the_player_and_releases_the_host(sap
 	monkeypatch.setattr(env.base, "sonicInitialize", sonicInitialize)
 	with pytest.raises(Boom, match="sonic failed"):
 		env.outer.SynthDriver()
-	_assert_host_released(record)
+	assert_host_released(record)
 	assert record.threads == []
 	assert [player.closed for player in record.players] == [True]
 	assert record.calls == ["player", "host"]
@@ -470,7 +470,7 @@ def test_sapi5_a_failing_sink_install_releases_the_sink_worker_player_and_host(s
 	_fail_sapi5_sink_install(monkeypatch, env)
 	with pytest.raises(Boom, match="notify sink refused"):
 		env.outer.SynthDriver()
-	_assert_host_released(record)
+	assert_host_released(record)
 	(sink,) = record.sinks
 	assert sink._eventSource is None
 	(thread,) = record.threads
@@ -492,8 +492,8 @@ def test_sapi5_a_failing_cleanup_step_is_logged_and_the_host_still_released(sapi
 	_fail_sapi5_sink_install(monkeypatch, env)
 	with pytest.raises(Boom, match="notify sink refused"):
 		env.outer.SynthDriver()
-	_assert_host_released(record)
+	assert_host_released(record)
 	(thread,) = record.threads
 	assert not thread.is_alive()
 	assert record.calls == ["sink", "thread", "player", "host"]
-	_assert_one_cleanup_error_logged(record, "SAPI5")
+	assert_one_cleanup_error_logged(record, "SAPI5")

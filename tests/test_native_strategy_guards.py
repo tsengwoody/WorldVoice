@@ -87,10 +87,10 @@ NVDA_ESPEAK = REF / "nvda/source/synthDrivers/espeak.py"
 
 def test_espeak_nvda_names_are_listed_and_exist_in_nvda():
 	tree = ast.parse((ROOT / "driver/Espeak/__init__.py").read_text(encoding="utf-8"))
-	module_names = _class_constant(tree, "_EspeakPort", "NVDA_MODULE_NAMES")
+	module_names = class_constant(tree, "_EspeakPort", "NVDA_MODULE_NAMES")
 	assert module_names == _module_reads(tree, "_espeak")
 	assert module_names == {"EE_OK", "_execWhenDone", "espeakDLL", "isSpeaking", "onIndexReached", "player"}
-	assert _class_constant(tree, "_EspeakPort", "NVDA_PRIVATES") == set()
+	assert class_constant(tree, "_EspeakPort", "NVDA_PRIVATES") == set()
 	nvda = NVDA_ESPEAK.read_text(encoding="utf-8")
 	synth = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "SynthDriver")
 	overridden = {
@@ -101,7 +101,7 @@ def test_espeak_nvda_names_are_listed_and_exist_in_nvda():
 		and not n.name.startswith("__")
 		and f"def {n.name}(" in nvda
 	}
-	assert overridden == _class_constant(tree, "_EspeakPort", "NVDA_OVERRIDES") == {"_onIndexReached"}
+	assert overridden == class_constant(tree, "_EspeakPort", "NVDA_OVERRIDES") == {"_onIndexReached"}
 
 
 NVDA_SAPI5 = REF / "nvda/source/synthDrivers/sapi5.py"
@@ -111,7 +111,7 @@ def _sapi5_tree():
 	return ast.parse((ROOT / "driver/SAPI5/__init__.py").read_text(encoding="utf-8"))
 
 
-def _class_constant(tree, class_name, constant):
+def class_constant(tree, class_name, constant):
 	node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == class_name)
 	assign = next(
 		n
@@ -139,9 +139,9 @@ def _module_reads(tree, alias):
 
 def test_sapi5_nvda_privates_are_listed_and_exist_in_nvda():
 	tree = _sapi5_tree()
-	privates = _class_constant(tree, "_Sapi5HostNames", "NVDA_PRIVATES")
-	overrides = _class_constant(tree, "_Sapi5HostNames", "NVDA_OVERRIDES")
-	assert _class_constant(tree, "_Sapi5HostNames", "NVDA_MODULE_NAMES") == _module_reads(tree, "sapi5")
+	privates = class_constant(tree, "_Sapi5HostNames", "NVDA_PRIVATES")
+	overrides = class_constant(tree, "_Sapi5HostNames", "NVDA_OVERRIDES")
+	assert class_constant(tree, "_Sapi5HostNames", "NVDA_MODULE_NAMES") == _module_reads(tree, "sapi5")
 	own = set()
 	for node in tree.body:
 		if isinstance(node, ast.ClassDef):
@@ -242,7 +242,7 @@ NVDA_ONECORE = REF / "nvda/source/synthDrivers/oneCore.py"
 INNER_ONECORE = ROOT / "driver/OneCore/driver/__init__.py"
 
 
-def _own_names(tree):
+def own_names(tree):
 	own = set()
 	for node in tree.body:
 		if isinstance(node, ast.ClassDef):
@@ -263,9 +263,9 @@ def _own_names(tree):
 
 def test_onecore_parent_privates_are_listed_and_exist():
 	tree = ast.parse((ROOT / "driver/OneCore/__init__.py").read_text(encoding="utf-8"))
-	privates = _class_constant(tree, "_OneCoreHostNames", "NVDA_PRIVATES")
-	overrides = _class_constant(tree, "_OneCoreHostNames", "NVDA_OVERRIDES")
-	assert _class_constant(tree, "_OneCoreHostNames", "NVDA_MODULE_NAMES") == _module_reads(tree, "oneCore")
+	privates = class_constant(tree, "_OneCoreHostNames", "NVDA_PRIVATES")
+	overrides = class_constant(tree, "_OneCoreHostNames", "NVDA_OVERRIDES")
+	assert class_constant(tree, "_OneCoreHostNames", "NVDA_MODULE_NAMES") == _module_reads(tree, "oneCore")
 	accessed = {
 		n.attr
 		for n in ast.walk(tree)
@@ -275,7 +275,7 @@ def test_onecore_parent_privates_are_listed_and_exist():
 		and isinstance(n.value, ast.Name)
 		and n.value.id in {"self", "driver"}
 	}
-	assert accessed - _own_names(tree) <= privates
+	assert accessed - own_names(tree) <= privates
 	# Existence on every supported NVDA: tests/test_nvda_release_names.py.
 	parents = INNER_ONECORE.read_text(encoding="utf-8") + NVDA_ONECORE.read_text(encoding="utf-8")
 	synth = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "SynthDriver")
@@ -291,7 +291,7 @@ def test_onecore_parent_privates_are_listed_and_exist():
 
 
 def _vocalizer_own_names(tree):
-	own = _own_names(tree)
+	own = own_names(tree)
 	for node in tree.body:
 		if isinstance(node, ast.ClassDef):
 			for item in node.body:
@@ -312,8 +312,8 @@ def _vocalizer_own_names(tree):
 @pytest.mark.parametrize(("engine", "names"), [("VE", "_VEInnerNames"), ("Cerence", "_CerenceInnerNames")])
 def test_vocalizer_inner_privates_are_listed_and_exist(engine, names):
 	tree = ast.parse((ROOT / "driver" / engine / "__init__.py").read_text(encoding="utf-8"))
-	privates = _class_constant(tree, names, "INNER_PRIVATES")
-	overrides = _class_constant(tree, names, "INNER_OVERRIDES")
+	privates = class_constant(tree, names, "INNER_PRIVATES")
+	overrides = class_constant(tree, names, "INNER_OVERRIDES")
 	accessed = {
 		n.attr
 		for n in ast.walk(tree)
@@ -346,7 +346,7 @@ def test_vocalizer_voice_declares_waitfactor_and_variant(engine):
 	source = (ROOT / "driver" / engine / "__init__.py").read_text(encoding="utf-8")
 	tree = ast.parse(source)
 	voice = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Voice")
-	assert _class_constant(tree, "Voice", "extraCapabilities") == {"waitfactor", "variant"}, voice.name
+	assert class_constant(tree, "Voice", "extraCapabilities") == {"waitfactor", "variant"}, voice.name
 
 
 NVDA_MODULE_ALIASES = {"Espeak": "_espeak", "SAPI5": "sapi5", "OneCore": "oneCore"}
