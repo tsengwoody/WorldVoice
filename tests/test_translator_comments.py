@@ -8,38 +8,11 @@ import re
 from pathlib import Path
 
 import pytest
-from source_rules import addon_files
+from source_rules import addon_files, misplaced_translator_comments
 
 ADDON = Path(__file__).resolve().parents[1] / "addon"
 # Same exclusions as pyproject.toml and prek.toml.
 EXCLUDED = re.compile(r"^synthDrivers/WorldVoice/(driver/[^/]+/driver/|unicodeScripts/script_data\.py$)")
-GETTEXT_CALL = re.compile(r"\b(_|pgettext|ngettext|npgettext)\(")
-# NVDA's multi-line form places the comment inside the call's parentheses.
-GETTEXT_OPEN = re.compile(r"\b(_|pgettext|ngettext|npgettext)\($")
-
-
-def _misplaced_lines(lines):
-	"""Return 1-based line numbers of translator comments not followed by a gettext call."""
-	misplaced = []
-	for number, line in enumerate(lines):
-		if not line.lstrip().startswith("# Translators:"):
-			continue
-		if number > 0 and GETTEXT_OPEN.search(lines[number - 1].rstrip()):
-			continue
-		following = number + 1
-		while following < len(lines) and lines[following].lstrip().startswith("#"):
-			following += 1
-		if following == len(lines) or not GETTEXT_CALL.search(lines[following]):
-			misplaced.append(number + 1)
-	return misplaced
-
-
-def misplaced_translator_comments(files):
-	return [
-		f"{name}:{number}"
-		for name, path in files.items()
-		for number in _misplaced_lines(path.read_text(encoding="utf-8").splitlines())
-	]
 
 
 def test_translator_comments_precede_gettext_calls():

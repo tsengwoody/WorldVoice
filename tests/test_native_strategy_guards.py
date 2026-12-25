@@ -8,7 +8,15 @@ import pytest
 from addon_loader import REF
 from engine_source_contract import *
 from engine_source_contract import EngineSource, barrier_imports, lease_bypasses
-from source_rules import UNTRACKED_ENGINES, addon_files, class_constant, own_names, without_engines
+from source_rules import (
+	UNTRACKED_ENGINES,
+	addon_files,
+	class_constant,
+	own_names,
+	token_names,
+	token_uses,
+	without_engines,
+)
 
 ROOT = Path(__file__).resolve().parents[1] / "addon/synthDrivers/WorldVoice"
 # Packages under driver/ that are not engine wrappers.
@@ -257,45 +265,6 @@ def test_wrappers_read_no_nvda_module_attribute_at_import():
 def test_barriers_count_only_from_worldvoices_runtime(module, shared):
 	tree = ast.parse(f"from {module} import AUDIO_FED, PLAYED_OUT")
 	assert barrier_imports(tree) == ({"AUDIO_FED", "PLAYED_OUT"} if shared else set())
-
-
-_TOKEN_NAMES = frozenset({"cancellationToken", "supportsCancellationToken"})
-
-
-def token_names(tree):
-	"""Where code names the old token keyword or trait: parameters, keyword arguments, attributes,
-	plain names and string constants (so "cancellationToken" in extraCapabilities counts).
-	A string constant counts only when it equals a token name; comments and docstrings (even one
-	that is exactly a token name) are not code and do not count."""
-	docstrings = {
-		id(node.body[0].value)
-		for node in ast.walk(tree)
-		if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef)
-		and node.body
-		and isinstance(node.body[0], ast.Expr)
-		and isinstance(node.body[0].value, ast.Constant)
-	}
-	for node in ast.walk(tree):
-		if isinstance(node, ast.arg | ast.keyword):
-			name = node.arg
-		elif isinstance(node, ast.Attribute):
-			name = node.attr
-		elif isinstance(node, ast.Name):
-			name = node.id
-		elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings:
-			name = node.value
-		else:
-			continue
-		if name in _TOKEN_NAMES:
-			yield node.lineno
-
-
-def token_uses(files):
-	return [
-		f"{name}:{line}"
-		for name, path in files.items()
-		for line in token_names(ast.parse(path.read_text(encoding="utf-8")))
-	]
 
 
 def test_token_name_detection():
