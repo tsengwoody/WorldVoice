@@ -10,6 +10,7 @@ from worldvoice_cancel_wrapper_harness import Token, emit, load_real_driver_with
 
 class RHVoiceAdapter(EngineAdapter):
 	engine = "RHVoice"
+	audio_modes = (("default", True), ("wasapi", True), ("unknown", True))
 
 	def open(self, monkeypatch, tmp_path):
 		fresh_lifecycle_module(monkeypatch)
@@ -31,6 +32,12 @@ class RHVoiceAdapter(EngineAdapter):
 
 
 class _NuanceAdapter(EngineAdapter):
+	pause_after_terminate = RuntimeError
+
+	@property
+	def outer(self):
+		return self.env.module
+
 	def open(self, monkeypatch, tmp_path):
 		fresh_lifecycle_module(monkeypatch)
 		env = load_real_driver_with_native_stubs(monkeypatch, self.engine)

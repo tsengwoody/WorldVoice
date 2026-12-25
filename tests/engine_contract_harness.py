@@ -23,10 +23,26 @@ def fresh_lifecycle_module(monkeypatch):
 
 class EngineAdapter:
 	engine = ""
+	# (audio mode, whether drain is supported in it): the engine contract checks each of them.
+	audio_modes = (("default", True),)
+	# What pause() does after terminate(): None when it returns, or the error it raises. One behaviour
+	# for all would change a shutdown race, so each engine keeps its own, and a change is deliberate.
+	pause_after_terminate = None
+
+	@property
+	def display_name(self):
+		"""The name a terminated driver gives in its error."""
+		return self.engine
+
+	@property
+	def outer(self):
+		"""The module of the outer layer."""
+		return self.env.outer
 
 	def bind(self, env, core):
 		self.env = env
 		self.core = core
+		self.models = env.rt.models
 		self.EventKind = env.rt.models.EventKind
 		self.PlaybackContext = env.rt.models.PlaybackContext
 
@@ -68,6 +84,10 @@ class EngineAdapter:
 
 class EspeakAdapter(EngineAdapter):
 	engine = "Espeak"
+	display_name = "eSpeak"
+	audio_modes = (("default", True), ("legacy", True), ("unknown", True))
+	# From NVDA's _espeak.pause on the player that terminate set to None.
+	pause_after_terminate = AttributeError
 
 	def open(self, monkeypatch, tmp_path):
 		fresh_lifecycle_module(monkeypatch)
@@ -88,6 +108,7 @@ class EspeakAdapter(EngineAdapter):
 
 class SAPI5Adapter(EngineAdapter):
 	engine = "SAPI5"
+	audio_modes = (("wasapi", True), ("legacy", False), ("unknown", False))
 
 	def open(self, monkeypatch, tmp_path):
 		fresh_lifecycle_module(monkeypatch)
@@ -114,6 +135,7 @@ class SAPI5Adapter(EngineAdapter):
 
 class OneCoreAdapter(EngineAdapter):
 	engine = "OneCore"
+	audio_modes = (("wasapi", True),)
 
 	def open(self, monkeypatch, tmp_path):
 		fresh_lifecycle_module(monkeypatch)

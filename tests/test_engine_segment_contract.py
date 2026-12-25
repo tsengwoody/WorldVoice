@@ -21,18 +21,6 @@ ADAPTERS = {
 }
 
 
-# The name a terminated driver gives in its error, where it differs from the adapter's engine name.
-DISPLAY_NAMES = {"Espeak": "eSpeak"}
-
-
-def _engines():
-	"""Every engine."""
-	params = []
-	for name in ADAPTERS:
-		params.append(pytest.param(name, id=name))
-	return params
-
-
 class Events(list):
 	def __init__(self, adapter):
 		super().__init__()
@@ -60,9 +48,9 @@ class Events(list):
 		return self[0]
 
 
-@pytest.fixture
+@pytest.fixture(params=ADAPTERS.values(), ids=ADAPTERS)
 def engine(request, monkeypatch, tmp_path):
-	adapter = ADAPTERS[request.param]()
+	adapter = request.param()
 	adapter.open(monkeypatch, tmp_path)
 	yield adapter
 	adapter.close()
@@ -82,7 +70,6 @@ def _start_speak(adapter, token, context, events):
 	return thread, errors
 
 
-@pytest.mark.parametrize("engine", _engines(), indirect=True)
 def test_segment_after_terminate_fails_once_without_native_call(engine):
 	engine.terminate()
 	context = engine.PlaybackContext(object(), 19)
@@ -96,13 +83,12 @@ def test_segment_after_terminate_fails_once_without_native_call(engine):
 	assert event.kind is engine.EventKind.SEGMENT_FAILED
 	assert event.source_id is context.source_id
 	assert event.segment_id == 19
-	assert str(event.error) == f"{DISPLAY_NAMES.get(engine.engine, engine.engine)} driver has terminated"
+	assert str(event.error) == f"{engine.display_name} driver has terminated"
 	assert events.on_delivery_thread == [True]
 	assert events.threads[0] != caller.ident
 	assert engine.native_call_count() == 0
 
 
-@pytest.mark.parametrize("engine", _engines(), indirect=True)
 def test_cancelled_token_never_reaches_native_or_sink(engine):
 	token = engine.new_token()
 	token.cancel()
@@ -115,7 +101,6 @@ def test_cancelled_token_never_reaches_native_or_sink(engine):
 	assert engine.native_call_count() == 0
 
 
-@pytest.mark.parametrize("engine", _engines(), indirect=True)
 def test_speak_segment_returns_before_delivery(engine):
 	context = engine.PlaybackContext(object(), 23)
 	events = Events(engine)
@@ -139,14 +124,12 @@ def test_speak_segment_returns_before_delivery(engine):
 	assert returned_early, "speak_segment did not return before the segment completed"
 
 
-@pytest.mark.parametrize("engine", _engines(), indirect=True)
 def test_every_core_speaks_segments_through_the_shared_mixin(engine):
 	# Nothing in a loaded wrapper's MRO shadows the shared entry (a parent driver gaining one would).
 	core = type(engine.core)
 	assert core.speak_segment is sys.modules[core.__module__].SegmentHostSpeaker.speak_segment
 
 
-@pytest.mark.parametrize("engine", _engines(), indirect=True)
 def test_ordinary_speak_after_terminate_raises(engine):
 	engine.terminate()
 	calls = engine.native_call_count()
@@ -155,23 +138,9 @@ def test_ordinary_speak_after_terminate_raises(engine):
 	assert engine.native_call_count() == calls
 
 
-# pause() after terminate differs by engine (cons.md B15). Unifying it would change a shutdown race,
-# so phase 45' keeps it; the table makes a later change deliberate. eSpeak's comes from NVDA's
-# _espeak.pause on the player that terminate set to None.
-POST_TERMINATE_PAUSE = {
-	"VE": RuntimeError,
-	"Cerence": RuntimeError,
-	"Espeak": AttributeError,
-	"OneCore": None,
-	"RHVoice": None,
-	"SAPI5": None,
-}
-
-
-@pytest.mark.parametrize("engine", _engines(), indirect=True)
 def test_pause_after_terminate_keeps_each_engine_behaviour(engine):
 	engine.terminate()
-	expected = POST_TERMINATE_PAUSE[engine.engine]
+	expected = engine.pause_after_terminate
 	if expected is None:
 		assert engine.core.pause(True) is None
 	elif expected is RuntimeError:
@@ -182,7 +151,6 @@ def test_pause_after_terminate_keeps_each_engine_behaviour(engine):
 			engine.core.pause(True)
 
 
-@pytest.mark.parametrize("engine", _engines(), indirect=True)
 def test_segment_after_player_stop_failure_fails(engine):
 	engine.fail_next_stop()
 	# Cancel reports the failed stop to its caller, and the failure stays latched.
@@ -207,7 +175,6 @@ def test_segment_after_player_stop_failure_fails(engine):
 	assert engine.native_call_count() == native_calls
 
 
-@pytest.mark.parametrize("engine", _engines(), indirect=True)
 def test_segment_after_ordinary_speech_drains(engine):
 	# A direct caller may speak ordinary speech and then a segment on one core; every engine runs
 	# the segment after it. Production never mixes the two on one core: the engine adapter's
