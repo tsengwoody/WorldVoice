@@ -1024,6 +1024,26 @@ def test_cancel_does_not_wait_for_prepare(prepare_env):
 	assert env.strategy.submitted == []
 
 
+def test_terminate_during_preparation_drops_the_segment_without_native_work(prepare_env, monkeypatch):
+	env = prepare_env
+	abandoned, abandon = [], env.host.abandon
+	monkeypatch.setattr(env.host, "abandon", lambda record: (abandoned.append(record), abandon(record)))
+	env.strategy.prepare_release.clear()
+	_, _, events = env.speak()
+	assert env.strategy.prepare_entered.wait(WAIT_TIMEOUT)
+	(operation,) = accepted_operations(env.host)
+	assert env.host.terminate()
+	env.strategy.prepare_release.set()
+	env.host.wait_idle()
+	eventually(lambda: not accepted_operations(env.host), message="the segment was never discarded")
+	assert env.strategy.submitted == []
+	assert not operation.work.is_valid()
+	assert pending_records(env.host) == ()
+	# The terminated host refuses the segment before it queues a record: there is none to abandon.
+	assert abandoned == []
+	assert events == []
+
+
 def test_segment_prepare_error_fails_only_that_segment(prepare_env):
 	env = prepare_env
 	env.strategy.prepare_error = ValueError("conversion failed")
