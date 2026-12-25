@@ -2,10 +2,10 @@
 
 import importlib
 import sys
-from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 
 import pytest
+from engine_contract import fresh_discovery, fresh_policies, real_completion_selector
 from runtime_harness import lifecycle_hooks, segment_host, segment_lifecycle
 from sapi5_drain_harness import load_sapi5
 from worldvoice_harness import load_voice_manager
@@ -292,14 +292,6 @@ COMMANDS = (
 )
 
 
-def real_completion_selector(policies, warnings, *, version="2026.1"):
-	"""The driver's selector: CompletionPolicy.select with NVDA's version and logger."""
-	policy = policies.CompletionPolicy()
-	policy.nvdaVersion = version
-	policy._logger = SimpleNamespace(warning=lambda *args: warnings.append(args))
-	return policy.select
-
-
 @pytest.mark.parametrize(
 	"profile,use_wasapi,expected",
 	[
@@ -394,11 +386,6 @@ AUDIO_MODES = {
 }
 
 
-def fresh_policies(monkeypatch):
-	monkeypatch.delitem(sys.modules, "synthDrivers.WorldVoice.bridge.completionPolicies", raising=False)
-	return importlib.import_module("synthDrivers.WorldVoice.bridge.completionPolicies")
-
-
 @pytest.mark.parametrize("engine", SIX_ENGINES)
 def test_six_enabled_profiles_use_shared_lifecycle(monkeypatch, tmp_path, engine):
 	"""The actual opened outer core must select DRAIN before any segment starts."""
@@ -446,16 +433,6 @@ def test_six_enabled_profiles_use_shared_lifecycle(monkeypatch, tmp_path, engine
 			assert warnings == []
 	finally:
 		installed.close()
-
-
-def fresh_discovery(monkeypatch):
-	"""engineRegistry/discovery.py without the package __init__, which scans the disk through NVDA."""
-	registry = "synthDrivers.WorldVoice.engineRegistry"
-	package = ModuleType(registry)
-	package.__path__ = [str(Path(sys.modules["synthDrivers.WorldVoice"].__path__[0]) / "engineRegistry")]
-	monkeypatch.setitem(sys.modules, registry, package)
-	monkeypatch.delitem(sys.modules, registry + ".discovery", raising=False)
-	return importlib.import_module(registry + ".discovery")
 
 
 @pytest.mark.parametrize("engine", SIX_ENGINES)

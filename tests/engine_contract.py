@@ -1,0 +1,206 @@
+"""What WorldVoice asks of every engine wrapper, tested once for all of them.
+
+Each repository runs these tests for its own engines: a test module imports them with
+``from engine_contract import *`` and gives the fixture engine, an opened EngineAdapter
+(engine_contract_harness.py). WorldVoice-engines does so for the engines it keeps.
+"""
+
+import importlib
+import sys
+from pathlib import Path
+from threading import Condition, Thread, get_ident
+from types import ModuleType, SimpleNamespace
+
+import pytest
+from waiting import WAIT_TIMEOUT, eventually, stays_false
+
+
+class Events(list):
+	def __init__(self, adapter):
+		super().__init__()
+		self.condition = Condition()
+		self.threads = []
+		self.on_delivery_thread = []
+		self._adapter = adapter
+
+	def append(self, event):
+		on_delivery_thread = self._adapter.on_delivery_thread()
+		with self.condition:
+			super().append(event)
+			self.threads.append(get_ident())
+			self.on_delivery_thread.append(on_delivery_thread)
+			self.condition.notify_all()
+
+	def wait_one(self, timeout=WAIT_TIMEOUT):
+		eventually(lambda: bool(self), timeout, message="no terminal event delivered")
+		# A duplicate delivered shortly after the first event must still be caught.
+		stays_false(
+			self.condition,
+			lambda: len(self) > 1,
+			message=lambda: f"expected one terminal event, got {list(self)}",
+		)
+		return self[0]
+
+
+def _start_speak(adapter, token, context, events):
+	errors = []
+
+	def run():
+		try:
+			adapter.speak(("hello",), token, context, events.append)
+		except Exception as error:  # noqa: BLE001 - the test reports any caller-thread failure
+			errors.append(error)
+
+	thread = Thread(target=run, name="contract caller", daemon=True)
+	thread.start()
+	return thread, errors
+
+
+def test_segment_after_terminate_fails_once_without_native_call(engine):
+	engine.terminate()
+	context = engine.PlaybackContext(object(), 19)
+	events = Events(engine)
+	caller, errors = _start_speak(engine, engine.new_token(), context, events)
+
+	event = events.wait_one()
+	caller.join(WAIT_TIMEOUT)
+
+	assert not caller.is_alive() and errors == []
+	assert event.kind is engine.EventKind.SEGMENT_FAILED
+	assert event.source_id is context.source_id
+	assert event.segment_id == 19
+	assert str(event.error) == f"{engine.display_name} driver has terminated"
+	assert events.on_delivery_thread == [True]
+	assert events.threads[0] != caller.ident
+	assert engine.native_call_count() == 0
+
+
+def test_cancelled_token_never_reaches_native_or_sink(engine):
+	token = engine.new_token()
+	token.cancel()
+	events = Events(engine)
+	caller, errors = _start_speak(engine, token, engine.PlaybackContext(object(), 21), events)
+
+	caller.join(WAIT_TIMEOUT)
+	stays_false(events.condition, lambda: bool(events), message=lambda: f"unexpected events {list(events)}")
+	assert not caller.is_alive() and errors == []
+	assert engine.native_call_count() == 0
+
+
+def test_speak_segment_returns_before_delivery(engine):
+	context = engine.PlaybackContext(object(), 23)
+	events = Events(engine)
+	caller, errors = _start_speak(engine, engine.new_token(), context, events)
+
+	caller.join(WAIT_TIMEOUT)
+	returned_early = not caller.is_alive()
+	delivered_early = list(events)
+	engine.complete()
+	event = events.wait_one()
+	caller.join(WAIT_TIMEOUT)
+
+	assert delivered_early == []
+	assert errors == []
+	assert event.kind is engine.EventKind.SEGMENT_DRAINED
+	assert event.source_id is context.source_id
+	assert event.segment_id == 23
+	assert events.on_delivery_thread == [True]
+	assert events.threads[0] != caller.ident
+	# Checked last so every other assertion still applies when speak_segment blocks (refactor.md C3).
+	assert returned_early, "speak_segment did not return before the segment completed"
+
+
+def test_every_core_speaks_segments_through_the_shared_mixin(engine):
+	# Nothing in a loaded wrapper's MRO shadows the shared entry (a parent driver gaining one would).
+	core = type(engine.core)
+	assert core.speak_segment is sys.modules[core.__module__].SegmentHostSpeaker.speak_segment
+
+
+def test_ordinary_speak_after_terminate_raises(engine):
+	engine.terminate()
+	calls = engine.native_call_count()
+	with pytest.raises(RuntimeError, match="driver has terminated"):
+		engine.speak_ordinary(("hello",))
+	assert engine.native_call_count() == calls
+
+
+def test_pause_after_terminate_keeps_each_engine_behaviour(engine):
+	engine.terminate()
+	expected = engine.pause_after_terminate
+	if expected is None:
+		assert engine.core.pause(True) is None
+	elif expected is RuntimeError:
+		with pytest.raises(RuntimeError, match=f"^{engine.engine} driver has terminated$"):
+			engine.core.pause(True)
+	else:
+		with pytest.raises(expected):
+			engine.core.pause(True)
+
+
+def test_segment_after_player_stop_failure_fails(engine):
+	engine.fail_next_stop()
+	# Cancel reports the failed stop to its caller, and the failure stays latched.
+	with pytest.raises(OSError, match="^player stop failed$"):
+		engine.core.cancel()
+	native_calls = engine.native_call_count()
+	context = engine.PlaybackContext(object(), 25)
+	events = Events(engine)
+	caller, errors = _start_speak(engine, engine.new_token(), context, events)
+
+	event = events.wait_one()
+	caller.join(WAIT_TIMEOUT)
+
+	assert not caller.is_alive() and errors == []
+	assert event.kind is engine.EventKind.SEGMENT_FAILED
+	assert event.source_id is context.source_id
+	assert event.segment_id == 25
+	assert events.on_delivery_thread == [True]
+	assert events.threads[0] != caller.ident
+	# Failed because of the latched stop failure, not for another reason.
+	assert str(event.error) == "player stop failed"
+	assert engine.native_call_count() == native_calls
+
+
+def test_segment_after_ordinary_speech_drains(engine):
+	# A direct caller may speak ordinary speech and then a segment on one core; every engine runs
+	# the segment after it. Production never mixes the two on one core: the engine adapter's
+	# completion contract is fixed before it speaks (bridge/engineAdapter.py configureCompletion).
+	engine.speak_ordinary(("first",))
+	engine.complete_ordinary()
+	ordinary_calls = engine.native_call_count()
+	context = engine.PlaybackContext(object(), 27)
+	events = Events(engine)
+	caller, errors = _start_speak(engine, engine.new_token(), context, events)
+	eventually(
+		lambda: engine.native_call_count() > ordinary_calls,
+		message="the segment never reached native synthesis",
+	)
+	engine.complete()
+	event = events.wait_one()
+	caller.join(WAIT_TIMEOUT)
+	assert not caller.is_alive() and errors == []
+	assert event.kind is engine.EventKind.SEGMENT_DRAINED
+	assert event.segment_id == 27
+
+
+def fresh_policies(monkeypatch):
+	monkeypatch.delitem(sys.modules, "synthDrivers.WorldVoice.bridge.completionPolicies", raising=False)
+	return importlib.import_module("synthDrivers.WorldVoice.bridge.completionPolicies")
+
+
+def real_completion_selector(policies, warnings, *, version="2026.1"):
+	"""The driver's selector: CompletionPolicy.select with NVDA's version and logger."""
+	policy = policies.CompletionPolicy()
+	policy.nvdaVersion = version
+	policy._logger = SimpleNamespace(warning=lambda *args: warnings.append(args))
+	return policy.select
+
+
+def fresh_discovery(monkeypatch):
+	"""engineRegistry/discovery.py without the package __init__, which scans the disk through NVDA."""
+	registry = "synthDrivers.WorldVoice.engineRegistry"
+	package = ModuleType(registry)
+	package.__path__ = [str(Path(sys.modules["synthDrivers.WorldVoice"].__path__[0]) / "engineRegistry")]
+	monkeypatch.setitem(sys.modules, registry, package)
+	monkeypatch.delitem(sys.modules, registry + ".discovery", raising=False)
+	return importlib.import_module(registry + ".discovery")
