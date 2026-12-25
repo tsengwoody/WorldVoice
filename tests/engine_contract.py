@@ -12,6 +12,7 @@ from threading import Condition, Thread, get_ident
 from types import ModuleType, SimpleNamespace
 
 import pytest
+from runtime_harness import lifecycle_hooks, segment_host, segment_lifecycle
 from waiting import WAIT_TIMEOUT, eventually, stays_false
 
 
@@ -196,6 +197,40 @@ def real_completion_selector(policies, warnings, *, version="2026.1"):
 	return policy.select
 
 
+def test_the_drain_profile_uses_the_shared_lifecycle(engine, monkeypatch):
+	"""The actual opened outer core must select DRAIN before any segment starts."""
+	outer, core = engine.outer, engine.core
+	policies = fresh_policies(monkeypatch)
+	modes = engine.models.CompletionMode
+	assert outer.Voice.synthDriverClass is type(core)
+	assert outer.Voice.drainProfile is not None
+	# The host owns the lifecycle and implements its hooks.
+	host = segment_host(core)
+	assert isinstance(host, sys.modules["synthDrivers.WorldVoice.runtime.segmentHost"].SegmentHost)
+	assert lifecycle_hooks(segment_lifecycle(host)) is host
+	policy = policies.CompletionPolicy()
+	for audio_mode, expected in engine.audio_modes:
+		contract, support = policy.contractFor(
+			outer.Voice,
+			core,
+			nvdaVersion="2026.1",
+			audioMode=audio_mode,
+		)
+		assert support.supported is expected and support.reason
+		assert contract.mode is (modes.DRAIN if expected else modes.LEGACY_DONE)
+		if expected:
+			# Every wrapper's drain profile is enabled on unverified evidence.
+			assert "unverified" in support.reason
+			assert contract.index_range == policies.IndexRange(1, 9999)
+	# The driver's own selector, with the audio mode the core reports; a fallback would log a warning.
+	warnings = []
+	selected = real_completion_selector(policies, warnings)(outer.Voice, core)
+	assert selected.mode is modes.DRAIN
+	assert selected.index_range is not None
+	assert warnings == []
+	assert engine.native_call_count() == 0
+
+
 def fresh_discovery(monkeypatch):
 	"""engineRegistry/discovery.py without the package __init__, which scans the disk through NVDA."""
 	registry = "synthDrivers.WorldVoice.engineRegistry"
@@ -204,3 +239,13 @@ def fresh_discovery(monkeypatch):
 	monkeypatch.setitem(sys.modules, registry, package)
 	monkeypatch.delitem(sys.modules, registry + ".discovery", raising=False)
 	return importlib.import_module(registry + ".discovery")
+
+
+def test_the_loaded_voice_passes_the_pre_rename_check(engine, monkeypatch):
+	# Discovery skips a Voice that has a pre-rename contract name, inherited ones included (hasattr),
+	# so the loaded class is checked the same way, not only the names its class body defines.
+	try:
+		discovery = fresh_discovery(monkeypatch)
+		assert discovery._pre_rename_contract_names(engine.outer.Voice) == []
+	finally:
+		sys.modules.pop("synthDrivers.WorldVoice.engineRegistry.discovery", None)

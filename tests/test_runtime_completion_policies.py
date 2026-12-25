@@ -1,12 +1,11 @@
 """Evidence-gated completion selection and resource-bound adapter configuration."""
 
 import importlib
-import sys
 from types import SimpleNamespace
 
 import pytest
-from engine_contract import fresh_discovery, fresh_policies, real_completion_selector
-from runtime_harness import lifecycle_hooks, segment_host, segment_lifecycle
+from engine_contract import fresh_policies, real_completion_selector
+from runtime_harness import segment_host
 from sapi5_drain_harness import load_sapi5
 from worldvoice_harness import load_voice_manager
 
@@ -339,113 +338,6 @@ def test_sapi5_legacy_first_segment_remains_legacy_done(monkeypatch):
 		assert segment_host(installed.driver).current() is None
 	finally:
 		installed.driver.terminate()
-
-
-SIX_ENGINES = ["OneCore", "VE", "Cerence", "SAPI5", "Espeak", "RHVoice"]
-
-
-def load_installed_engine(monkeypatch, tmp_path, engine):
-	"""Open the installed outer wrapper for *engine* on its fake native boundary."""
-	control = None
-	if engine in ("OneCore", "VE", "Cerence"):
-		from runtime_drain_integration_harness import assemble
-
-		composition = assemble(monkeypatch, tmp_path)
-		control = composition.controls[engine]
-		outer = control.env.outer if engine == "OneCore" else control.env.module
-		core, close = control.core, composition.close
-		mode, rt = ("wasapi" if engine == "OneCore" else "default"), composition.rt
-	elif engine == "SAPI5":
-		installed = load_sapi5(monkeypatch)
-		outer, core, close, mode = installed.outer, installed.driver, installed.driver.terminate, "wasapi"
-		rt = installed.rt
-	elif engine == "Espeak":
-		from espeak_drain_harness import finish, load_espeak
-
-		installed = load_espeak(monkeypatch, tmp_path)
-		outer, core, close, mode = installed.outer, installed.driver, lambda: finish(installed), "default"
-		rt = installed.rt
-	else:
-		from rhvoice_drain_harness import finish, load_rhvoice
-
-		installed = load_rhvoice(monkeypatch, tmp_path)
-		outer, core, close, mode = installed.outer, installed.driver, lambda: finish(installed), "default"
-		rt = installed.rt
-	return SimpleNamespace(outer=outer, core=core, close=close, mode=mode, control=control, rt=rt)
-
-
-# Each engine's audio modes with whether drain is supported in it: the shared-lifecycle test checks
-# every one. The three engines with a fixed mode list only the mode load_installed_engine opens.
-AUDIO_MODES = {
-	"OneCore": (("wasapi", True),),
-	"VE": (("default", True),),
-	"Cerence": (("default", True),),
-	"SAPI5": (("wasapi", True), ("legacy", False), ("unknown", False)),
-	"Espeak": (("default", True), ("legacy", True), ("unknown", True)),
-	"RHVoice": (("default", True), ("wasapi", True), ("unknown", True)),
-}
-
-
-@pytest.mark.parametrize("engine", SIX_ENGINES)
-def test_six_enabled_profiles_use_shared_lifecycle(monkeypatch, tmp_path, engine):
-	"""The actual opened outer core must select DRAIN before any segment starts."""
-	installed = load_installed_engine(monkeypatch, tmp_path, engine)
-	outer, core, control = installed.outer, installed.core, installed.control
-	try:
-		policies = fresh_policies(monkeypatch)
-		assert outer.Voice.synthDriverClass is type(core)
-		assert outer.Voice.drainProfile is not None
-		# The host owns the lifecycle and implements its hooks.
-		host = segment_host(core)
-		assert isinstance(host, outer.SegmentHost)
-		assert lifecycle_hooks(segment_lifecycle(host)) is host
-		policy = policies.CompletionPolicy()
-		contract, support = policy.contractFor(
-			outer.Voice,
-			core,
-			nvdaVersion="2026.1",
-			audioMode=installed.mode,
-		)
-		assert support.supported is True
-		assert contract.mode is policies.CompletionMode.DRAIN
-		assert contract.index_range == policies.IndexRange(1, 9999)
-		if control is not None:
-			assert control.session.completion.mode is installed.rt.models.CompletionMode.DRAIN
-			assert control.calls == []
-		for audio_mode, expected in AUDIO_MODES[engine]:
-			contract, support = policy.contractFor(
-				outer.Voice,
-				core,
-				nvdaVersion="2026.1",
-				audioMode=audio_mode,
-			)
-			assert support.supported is expected and support.reason
-			if expected:
-				# Every wrapper's drain profile is enabled on unverified evidence.
-				assert "unverified" in support.reason
-			modes = installed.rt.models.CompletionMode
-			assert contract.mode is (modes.DRAIN if expected else modes.LEGACY_DONE)
-		warnings = []
-		selected = real_completion_selector(policies, warnings)(outer.Voice, core)
-		assert selected.mode is installed.rt.models.CompletionMode.DRAIN
-		assert selected.index_range is not None
-		if engine == "RHVoice":
-			assert warnings == []
-	finally:
-		installed.close()
-
-
-@pytest.mark.parametrize("engine", SIX_ENGINES)
-def test_six_loaded_voices_pass_the_pre_rename_check(monkeypatch, tmp_path, engine):
-	# Discovery skips a Voice that has a pre-rename contract name, inherited ones included (hasattr),
-	# so the loaded class is checked the same way, not only the names its class body defines.
-	installed = load_installed_engine(monkeypatch, tmp_path, engine)
-	try:
-		discovery = fresh_discovery(monkeypatch)
-		assert discovery._pre_rename_contract_names(installed.outer.Voice) == []
-	finally:
-		sys.modules.pop("synthDrivers.WorldVoice.engineRegistry.discovery", None)
-		installed.close()
 
 
 def test_select_warns_once_per_distinct_fallback_profile(env):
