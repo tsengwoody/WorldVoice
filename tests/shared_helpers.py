@@ -21,6 +21,7 @@ SHARED_WITH_ENGINES = {
 	"runtime_drain_contract": ("*",),
 	"runtime_drain_integration_harness": ("EngineControl", "OneCoreControl", "assemble"),
 	"runtime_harness": (
+		"forget_completion_rules",
 		"live_operations",
 		"load_runtime",
 		"load_scheduler",

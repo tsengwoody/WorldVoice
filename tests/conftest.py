@@ -10,7 +10,7 @@ from addon_loader import alias_package
 from hypothesis import settings
 from mutation_support import name_trampolines_by_file, running_under_mutmut
 from nvda_stubs import StubModules
-from runtime_harness import RUNTIME, MemoryRepository, load_runtime
+from runtime_harness import RUNTIME, MemoryRepository, forget_completion_rules, load_runtime
 from worldvoice_harness import EventStub, load_voice_manager
 
 # A failing assertion in a shared contract shows its values, as one in a test module does.
@@ -32,14 +32,7 @@ else:
 
 @pytest.fixture(autouse=True)
 def fresh_completion_rules(monkeypatch):
-	"""Bind runtime.completion to the models each test loads.
-
-	Harnesses reload runtime.models per test, often under an alias package. A
-	completion module imported by an earlier test would keep that test's enums.
-	"""
-	for name, module in tuple(sys.modules.items()):
-		if (getattr(module, "__file__", None) or "").replace("\\", "/").endswith("runtime/completion.py"):
-			monkeypatch.delitem(sys.modules, name)
+	forget_completion_rules(monkeypatch)
 
 
 @pytest.fixture
