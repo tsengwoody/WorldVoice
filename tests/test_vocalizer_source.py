@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 import pytest
+from engine_source_contract import lease_bypasses
 from source_rules import class_constant, own_names
 
 ROOT = Path(__file__).resolve().parents[1] / "addon/synthDrivers/WorldVoice"
@@ -67,3 +68,11 @@ def test_vocalizer_voice_declares_waitfactor_and_variant(engine):
 	tree = ast.parse(source)
 	voice = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Voice")
 	assert class_constant(tree, "Voice", "extraCapabilities") == {"waitfactor", "variant"}, voice.name
+
+
+@pytest.mark.parametrize("engine", ["VE", "Cerence"])
+def test_vocalizer_feeds_and_stops_only_through_the_lease(engine):
+	# VE and Cerence keep the raw player in _realPlayer for the inner driver and their idles, but feed
+	# and stop it through the lease.
+	tree = ast.parse((ROOT / "driver" / engine / "__init__.py").read_text(encoding="utf-8"))
+	assert lease_bypasses(tree, ("_realPlayer",)) == []
