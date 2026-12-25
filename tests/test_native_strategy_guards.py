@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from addon_loader import REF
+from source_rules import class_constant, own_names
 
 ROOT = Path(__file__).resolve().parents[1] / "addon/synthDrivers/WorldVoice"
 # Packages under driver/ that are not engine wrappers.
@@ -111,16 +112,6 @@ def _sapi5_tree():
 	return ast.parse((ROOT / "driver/SAPI5/__init__.py").read_text(encoding="utf-8"))
 
 
-def class_constant(tree, class_name, constant):
-	node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == class_name)
-	assign = next(
-		n
-		for n in node.body
-		if isinstance(n, ast.Assign) and any(getattr(t, "id", None) == constant for t in n.targets)
-	)
-	return set(ast.literal_eval(assign.value.args[0])) if assign.value.args else set()
-
-
 def _module_reads(tree, alias):
 	"""Every attribute the wrapper reads through the NVDA module object called alias.
 
@@ -193,72 +184,8 @@ def test_sapi5_nvda_privates_are_listed_and_exist_in_nvda():
 	assert overridden == overrides
 
 
-INNER_RHVOICE = ROOT / "driver/RHVoice/driver/__init__.py"
-
-
-def test_rhvoice_reaches_inner_privates_only_through_its_port():
-	source = (ROOT / "driver/RHVoice/__init__.py").read_text(encoding="utf-8")
-	tree = ast.parse(source)
-	port = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "_RHVoiceInner")
-	port_source = ast.get_source_segment(source, port)
-	assert "_SynthDriver__" not in source.replace(port_source, "")
-	inner_source = INNER_RHVOICE.read_text(encoding="utf-8")
-	# Only the inner SynthDriver mangles to _SynthDriver__; other classes reuse the same names.
-	inner_class = next(
-		n for n in ast.parse(inner_source).body if isinstance(n, ast.ClassDef) and n.name == "SynthDriver"
-	)
-	inner = ast.get_source_segment(inner_source, inner_class)
-	for name in set(re.findall(r"_SynthDriver__(\w+)", port_source)):
-		assert re.search(rf"self\.__{name}\b", inner), name
-
-
-# _RHVoiceInner.segmentDone() copies the player steps of the vendored DoneCallback.__call__
-# (everything but the notify), so it is pinned by its normalized source, not just its names.
-RHVOICE_DONE_CALLBACK_CALL = """def __call__(self, user_data):
-    try:
-        if self.__cancel_flag.is_set():
-            return
-        self.__player.on_done()
-        self.__player.idle()
-        if self.__cancel_flag.is_set():
-            return
-        synthDoneSpeaking.notify(synth=self.__synth)
-    except Exception:
-        log.error('RHVoice done callback', exc_info=True)"""
-
-
-def test_rhvoice_segment_done_mirrors_the_pinned_inner_done_callback():
-	tree = ast.parse(INNER_RHVOICE.read_text(encoding="utf-8"))
-	callback = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "DoneCallback")
-	call = next(n for n in callback.body if isinstance(n, ast.FunctionDef) and n.name == "__call__")
-	assert ast.unparse(call) == RHVOICE_DONE_CALLBACK_CALL, (
-		"The vendored RHVoice DoneCallback.__call__ changed: re-check _RHVoiceInner.segmentDone() "
-		"in driver/RHVoice/__init__.py, which mirrors its steps without the notify, then update "
-		"RHVOICE_DONE_CALLBACK_CALL."
-	)
-
-
 NVDA_ONECORE = REF / "nvda/source/synthDrivers/oneCore.py"
 INNER_ONECORE = ROOT / "driver/OneCore/driver/__init__.py"
-
-
-def own_names(tree):
-	own = set()
-	for node in tree.body:
-		if isinstance(node, ast.ClassDef):
-			for item in node.body:
-				if isinstance(item, ast.FunctionDef):
-					own.add(item.name)
-					if item.name == "__init__":
-						own |= {
-							n.attr
-							for n in ast.walk(item)
-							if isinstance(n, ast.Attribute)
-							and isinstance(n.ctx, ast.Store)
-							and isinstance(n.value, ast.Name)
-							and n.value.id == "self"
-						}
-	return own
 
 
 def test_onecore_parent_privates_are_listed_and_exist():
@@ -288,65 +215,6 @@ def test_onecore_parent_privates_are_listed_and_exist():
 		and re.search(rf"def {n.name}\(", parents)
 	}
 	assert overridden == overrides
-
-
-def _vocalizer_own_names(tree):
-	own = own_names(tree)
-	for node in tree.body:
-		if isinstance(node, ast.ClassDef):
-			for item in node.body:
-				if isinstance(item, ast.Assign):
-					own |= {t.id for t in item.targets if isinstance(t, ast.Name)}
-				if isinstance(item, ast.FunctionDef) and item.name == "_installGuard":
-					own |= {
-						n.attr
-						for n in ast.walk(item)
-						if isinstance(n, ast.Attribute)
-						and isinstance(n.ctx, ast.Store)
-						and isinstance(n.value, ast.Name)
-						and n.value.id == "self"
-					}
-	return own
-
-
-@pytest.mark.parametrize(("engine", "names"), [("VE", "_VEInnerNames"), ("Cerence", "_CerenceInnerNames")])
-def test_vocalizer_inner_privates_are_listed_and_exist(engine, names):
-	tree = ast.parse((ROOT / "driver" / engine / "__init__.py").read_text(encoding="utf-8"))
-	privates = class_constant(tree, names, "INNER_PRIVATES")
-	overrides = class_constant(tree, names, "INNER_OVERRIDES")
-	accessed = {
-		n.attr
-		for n in ast.walk(tree)
-		if isinstance(n, ast.Attribute)
-		and n.attr.startswith("_")
-		and not n.attr.startswith("__")
-		and isinstance(n.value, ast.Name)
-	}
-	assert accessed - _vocalizer_own_names(tree) <= privates
-	inner = "".join(
-		p.read_text(encoding="utf-8") for p in (ROOT / "driver" / engine / "driver").rglob("*.py")
-	)
-	assert all(re.search(rf"\b{re.escape(name)}\b", inner) for name in privates)
-	synth = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "SynthDriver")
-	overridden = {
-		n.name
-		for n in synth.body
-		if isinstance(n, ast.FunctionDef)
-		and n.name.startswith("_")
-		and not n.name.startswith("__")
-		and re.search(rf"def {n.name}\(", inner)
-	}
-	assert overridden == overrides
-
-
-@pytest.mark.parametrize("engine", ["VE", "Cerence"])
-def test_vocalizer_voice_declares_waitfactor_and_variant(engine):
-	# The Voice declares exactly waitfactor and variant: like every engine, the core is cancelled
-	# through cancel() (its SegmentHost) and takes no request token (fix/ve-drop-cancellation-token).
-	source = (ROOT / "driver" / engine / "__init__.py").read_text(encoding="utf-8")
-	tree = ast.parse(source)
-	voice = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Voice")
-	assert class_constant(tree, "Voice", "extraCapabilities") == {"waitfactor", "variant"}, voice.name
 
 
 NVDA_MODULE_ALIASES = {"Espeak": "_espeak", "SAPI5": "sapi5", "OneCore": "oneCore"}

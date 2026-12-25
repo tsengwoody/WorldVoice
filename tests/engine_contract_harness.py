@@ -7,14 +7,11 @@ stays here so later phases only need to update the adapters.
 """
 
 import sys
-from threading import Event
 
 from espeak_drain_harness import finish as finish_espeak, load_espeak
 from onecore_drain_harness import in_thread, load_onecore
-from rhvoice_drain_harness import finish as finish_rhvoice, load_rhvoice
 from sapi5_drain_harness import load_sapi5
-from waiting import HOLD_TIMEOUT, WAIT_TIMEOUT
-from worldvoice_cancel_wrapper_harness import Token, emit, load_real_driver_with_native_stubs, real_player
+from waiting import WAIT_TIMEOUT
 
 
 def fresh_lifecycle_module(monkeypatch):
@@ -89,28 +86,6 @@ class EspeakAdapter(EngineAdapter):
 		finish_espeak(self.env)
 
 
-class RHVoiceAdapter(EngineAdapter):
-	engine = "RHVoice"
-
-	def open(self, monkeypatch, tmp_path):
-		fresh_lifecycle_module(monkeypatch)
-		env = load_rhvoice(monkeypatch, tmp_path)
-		self.bind(env, env.driver)
-
-	def complete(self):
-		self.env.native.wait_call()
-		self.env.native.release()
-
-	def native_call_count(self):
-		return len(self.env.native.calls)
-
-	def _player(self):
-		return self.core._SynthDriver__player
-
-	def close(self):
-		finish_rhvoice(self.env)
-
-
 class SAPI5Adapter(EngineAdapter):
 	engine = "SAPI5"
 
@@ -164,52 +139,3 @@ class OneCoreAdapter(EngineAdapter):
 		self.env.player.feed_release.set()
 		self.env.player.sync_release.set()
 		self.core.terminate()
-
-
-class _NuanceAdapter(EngineAdapter):
-	def open(self, monkeypatch, tmp_path):
-		fresh_lifecycle_module(monkeypatch)
-		env = load_real_driver_with_native_stubs(monkeypatch, self.engine)
-		core = env.new_core()
-		env.core = core
-		core._veCallbackHandler._ensureSonicStream = lambda: False
-		monkeypatch.setattr(env.original_driver.synthIndexReached, "notify", lambda **kwargs: None)
-		monkeypatch.setattr(env.original_driver.synthDoneSpeaking, "notify", lambda **kwargs: None)
-		# The fake SDK has no native resources to release on terminate.
-		monkeypatch.setattr(env.native, "close", lambda instance: None)
-		monkeypatch.setattr(env.native, "terminate", lambda: None)
-		self.idle_release = Event()
-		real_player(core).idle = lambda: self.idle_release.wait(HOLD_TIMEOUT)
-		real_player(core).stop = self.idle_release.set
-		self.calls = []
-
-		def native(instance, text):
-			self.calls.append(text)
-			emit(env, instance)
-
-		monkeypatch.setattr(env.native, "processText2Speech", native)
-		self.bind(env, core)
-
-	def new_token(self):
-		return Token()
-
-	def complete(self):
-		self.idle_release.set()
-
-	def native_call_count(self):
-		return len(self.calls)
-
-	def _player(self):
-		return real_player(self.core)
-
-	def close(self):
-		self.idle_release.set()
-		self.core.terminate()
-
-
-class VEAdapter(_NuanceAdapter):
-	engine = "VE"
-
-
-class CerenceAdapter(_NuanceAdapter):
-	engine = "Cerence"

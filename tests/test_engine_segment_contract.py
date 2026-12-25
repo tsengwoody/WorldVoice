@@ -7,14 +7,8 @@ import sys
 from threading import Condition, Thread, get_ident
 
 import pytest
-from engine_contract_harness import (
-	CerenceAdapter,
-	EspeakAdapter,
-	OneCoreAdapter,
-	RHVoiceAdapter,
-	SAPI5Adapter,
-	VEAdapter,
-)
+from engine_adapters import CerenceAdapter, RHVoiceAdapter, VEAdapter
+from engine_contract_harness import EspeakAdapter, OneCoreAdapter, SAPI5Adapter
 from waiting import WAIT_TIMEOUT, eventually, stays_false
 
 ADAPTERS = {
