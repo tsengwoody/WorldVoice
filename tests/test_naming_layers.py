@@ -43,14 +43,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from addon_loader import REF
+from addon_loader import REF, WORLDVOICE
 from mutation_support import running_under_mutmut
 from nvda_stubs import worldvoice_conf
 from pipeline_harness import load_synth
+from source_rules import SYNTH, Files, addon_files
 
 ROOT = Path(__file__).resolve().parents[1]
-ADDON = ROOT / "addon"
-SYNTH = "synthDrivers/WorldVoice/"
 
 CORE = tuple(
 	SYNTH + path
@@ -224,7 +223,7 @@ class _Module:
 		self.classes = {node.name: node for node in self.tree.body if isinstance(node, ast.ClassDef)}
 
 
-class _Index:
+class Index:
 	"""Modules by dotted name, to read the base classes that a checked class names."""
 
 	def __init__(self, sources: dict[str, str]):
@@ -234,9 +233,8 @@ class _Index:
 		}
 
 	@classmethod
-	def of_addon(cls) -> "_Index":
-		files = sorted(ADDON.rglob("*.py"))
-		return cls({file.relative_to(ADDON).as_posix(): file.read_text(encoding="utf-8") for file in files})
+	def of_files(cls, files: Files) -> "Index":
+		return cls({name: path.read_text(encoding="utf-8") for name, path in files.items()})
 
 	def _lookup(self, module_name: str, name: str, depth: int = 0) -> ast.ClassDef | None:
 		"""The class module_name defines or imports as name, following re-exports."""
@@ -287,7 +285,7 @@ class _Index:
 class _Walker:
 	"""Each name one module binds, with whether a base class of its class defines it (rule 2)."""
 
-	def __init__(self, index: _Index, module: _Module):
+	def __init__(self, index: Index, module: _Module):
 		self.index = index
 		self.module = module
 		self.found: list[tuple[Definition, bool]] = []
@@ -345,7 +343,7 @@ class _Walker:
 				self.add(scope, target.attr, "field", target.lineno, target.attr in inherited)
 
 
-def violations(index: _Index) -> dict[tuple[str, str], Definition]:
+def violations(index: Index) -> dict[tuple[str, str], Definition]:
 	"""The definitions in checked modules that break their layer's style and override nothing."""
 	found = {}
 	for module in index.modules.values():
@@ -364,12 +362,11 @@ def _listed(*tables: dict) -> set[tuple[str, str]]:
 
 @pytest.fixture(scope="module")
 def addon_violations():
-	return violations(_Index.of_addon())
+	return violations(Index.of_files(addon_files()))
 
 
 def test_every_add_on_module_has_a_layer():
-	paths = sorted(file.relative_to(ADDON).as_posix() for file in ADDON.rglob("*.py"))
-	assert [path for path in paths if layer(path) is None] == []
+	assert [path for path in addon_files() if layer(path) is None] == []
 
 
 # mutmut's rewritten copy adds its own snake_case mutant functions to every mutated module; the
@@ -403,8 +400,7 @@ def test_no_module_imports_typing_override():
 			"The minimum NVDA version now runs Python 3.13, so typing.override imports there: delete this test.",
 		)
 	importers = []
-	for file in sorted(ADDON.rglob("*.py")):
-		path = file.relative_to(ADDON).as_posix()
+	for path, file in addon_files().items():
 		if layer(path) == "excluded":
 			continue
 		for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
@@ -454,8 +450,7 @@ def _stored_identifiers(monkeypatch):
 			names += [(f"nvda.ini [WorldVoice][{section}]", key) for key in values]
 	names += [("nvda.ini [WorldVoice][voices][<voice>]", name) for name in _voice_parameter_names()]
 	names += [("driver setting id", setting_id) for setting_id in _driver_setting_ids(monkeypatch)]
-	for file in sorted(ADDON.rglob("*.py")):
-		path = file.relative_to(ADDON).as_posix()
+	for path, file in addon_files().items():
 		if layer(path) != "host":
 			continue
 		for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
@@ -466,7 +461,7 @@ def _stored_identifiers(monkeypatch):
 
 def _voice_parameter_names():
 	"""The keys of each voice's section: the names of runtime/voiceSettings.VOICE_PARAMETERS."""
-	source = (ADDON / SYNTH / "runtime/voiceSettings.py").read_text(encoding="utf-8")
+	source = (WORLDVOICE / "runtime/voiceSettings.py").read_text(encoding="utf-8")
 	for node in ast.parse(source).body:
 		if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "VOICE_PARAMETERS":
 			return [ast.literal_eval(row.elts[0]) for row in node.value.elts]
@@ -554,7 +549,7 @@ HOST_MODULE = SYNTH + "bridge/example.py"
 	],
 )
 def test_the_guard_reads_each_kind_of_name(path, source, expected):
-	assert [qualname for _path, qualname in violations(_Index({path: source}))] == expected
+	assert [qualname for _path, qualname in violations(Index({path: source}))] == expected
 
 
 def test_the_guard_lets_an_override_keep_the_base_name():
@@ -568,7 +563,7 @@ def test_the_guard_lets_an_override_keep_the_base_name():
 			"\tdef own_name(self):\n\t\tpass\n"
 		),
 	}
-	assert [qualname for _path, qualname in violations(_Index(sources))] == ["Adapter.own_name"]
+	assert [qualname for _path, qualname in violations(Index(sources))] == ["Adapter.own_name"]
 
 
 def test_the_guard_flags_an_override_parameter_the_base_lacks():
@@ -581,7 +576,7 @@ def test_the_guard_flags_an_override_parameter_the_base_lacks():
 			"\tdef speak_segment(self, segment_id, extra_flag=None):\n\t\tpass\n"
 		),
 	}
-	found = violations(_Index(sources))
+	found = violations(Index(sources))
 	assert [qualname for _path, qualname in found] == ["Adapter.speak_segment.<locals>.extra_flag"]
 
 
@@ -597,7 +592,7 @@ def test_the_guard_follows_a_base_imported_under_an_alias():
 			"\tdef own_name(self):\n\t\tpass\n"
 		),
 	}
-	assert [qualname for _path, qualname in violations(_Index(sources))] == ["Port.own_name"]
+	assert [qualname for _path, qualname in violations(Index(sources))] == ["Port.own_name"]
 
 
 def test_the_guard_reads_the_imported_base_of_a_class_with_its_name():
@@ -607,5 +602,5 @@ def test_the_guard_reads_the_imported_base_of_a_class_with_its_name():
 		"class SynthDriver(SynthDriver):\n"
 		"\tdef own_name(self):\n\t\tpass\n"
 	)
-	found = violations(_Index({HOST_MODULE: source}))
+	found = violations(Index({HOST_MODULE: source}))
 	assert [qualname for _path, qualname in found] == ["SynthDriver.own_name"]

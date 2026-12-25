@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 import pytest
+from source_rules import addon_files
 
 ADDON = Path(__file__).resolve().parents[1] / "addon"
 # Same exclusions as pyproject.toml and prek.toml.
@@ -33,15 +34,17 @@ def _misplaced_lines(lines):
 	return misplaced
 
 
+def misplaced_translator_comments(files):
+	return [
+		f"{name}:{number}"
+		for name, path in files.items()
+		for number in _misplaced_lines(path.read_text(encoding="utf-8").splitlines())
+	]
+
+
 def test_translator_comments_precede_gettext_calls():
-	misplaced = []
-	for path in sorted(ADDON.rglob("*.py")):
-		relative = path.relative_to(ADDON).as_posix()
-		if EXCLUDED.search(relative):
-			continue
-		lines = path.read_text(encoding="utf-8").splitlines()
-		misplaced.extend(f"{relative}:{number}" for number in _misplaced_lines(lines))
-	assert misplaced == []
+	files = {name: path for name, path in addon_files().items() if not EXCLUDED.search(name)}
+	assert misplaced_translator_comments(files) == []
 
 
 ZH_TW_CATALOG = ADDON / "locale/zh_TW/LC_MESSAGES/nvda.po"

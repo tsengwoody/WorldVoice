@@ -8,13 +8,11 @@ import pytest
 from addon_loader import REF
 from engine_source_contract import *
 from engine_source_contract import EngineSource, barrier_imports, lease_bypasses
-from source_rules import class_constant, own_names
+from source_rules import UNTRACKED_ENGINES, addon_files, class_constant, own_names, without_engines
 
 ROOT = Path(__file__).resolve().parents[1] / "addon/synthDrivers/WorldVoice"
 # Packages under driver/ that are not engine wrappers.
 NON_ENGINE_PACKAGES = {"sonic"}
-# Untracked packages that may exist locally; the WorldVoice-engines repository tests them.
-UNTRACKED_PACKAGES = {"Neural"}
 
 
 ALL = {"AUDIO_FED", "ENGINE_DONE", "PLAYED_OUT"}
@@ -43,7 +41,7 @@ def _driver_packages():
 def test_every_driver_package_is_an_engine_or_listed():
 	# A new wrapper gets a row in SOURCES, a helper package is named on purpose.
 	assert set(SOURCES) <= set(_driver_packages())
-	assert set(_driver_packages()) - set(SOURCES) - UNTRACKED_PACKAGES == NON_ENGINE_PACKAGES
+	assert set(_driver_packages()) - set(SOURCES) - UNTRACKED_ENGINES == NON_ENGINE_PACKAGES
 
 
 def test_espeak_touches_nvda_privates_only_through_its_port():
@@ -264,7 +262,7 @@ def test_barriers_count_only_from_worldvoices_runtime(module, shared):
 _TOKEN_NAMES = frozenset({"cancellationToken", "supportsCancellationToken"})
 
 
-def _token_names(tree):
+def token_names(tree):
 	"""Where code names the old token keyword or trait: parameters, keyword arguments, attributes,
 	plain names and string constants (so "cancellationToken" in extraCapabilities counts).
 	A string constant counts only when it equals a token name; comments and docstrings (even one
@@ -292,6 +290,14 @@ def _token_names(tree):
 			yield node.lineno
 
 
+def token_uses(files):
+	return [
+		f"{name}:{line}"
+		for name, path in files.items()
+		for line in token_names(ast.parse(path.read_text(encoding="utf-8")))
+	]
+
+
 def test_token_name_detection():
 	source = (
 		'"""cancellationToken"""\n'
@@ -302,7 +308,7 @@ def test_token_name_detection():
 		'extra = frozenset({"cancellationToken"})\n'
 		"cancellationToken = None\n"
 	)
-	assert sorted(_token_names(ast.parse(source))) == [3, 4, 5, 6, 7]
+	assert sorted(token_names(ast.parse(source))) == [3, 4, 5, 6, 7]
 
 
 def test_no_add_on_code_names_the_request_token():
@@ -310,13 +316,7 @@ def test_no_add_on_code_names_the_request_token():
 	# one (fix/ve-drop-cancellation-token). This keeps the keyword and the trait from coming back
 	# in any add-on source, vendored inner drivers included. The VE and Cerence Voice capabilities
 	# are also pinned by test_vocalizer_voice_declares_waitfactor_and_variant.
-	found = sorted(
-		f"{path.relative_to(ROOT)}:{line}"
-		for path in ROOT.rglob("*.py")
-		if not set(path.relative_to(ROOT).parts[:2]) & UNTRACKED_PACKAGES
-		for line in _token_names(ast.parse(path.read_text(encoding="utf-8")))
-	)
-	assert found == []
+	assert token_uses(without_engines(addon_files(), UNTRACKED_ENGINES)) == []
 
 
 def test_onecore_feeds_and_stops_only_through_the_lease():

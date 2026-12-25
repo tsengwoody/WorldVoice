@@ -9,28 +9,27 @@ import warnings
 from pathlib import Path
 
 import pytest
+from source_rules import UNTRACKED_ENGINES, addon_files, without_engines, without_vendored
 
 ROOT = Path(__file__).resolve().parents[1]
-ADDON = ROOT / "addon"
 
 
-def _addon_sources():
-	for path in ADDON.rglob("*.py"):
-		parts = path.relative_to(ADDON).parts
-		if parts[:3] == ("synthDrivers", "WorldVoice", "driver") and (
-			parts[3] == "sonic" or len(parts) > 5 and parts[4] == "driver"
-		):
-			continue
-		yield path
+def _sources():
+	return without_vendored(addon_files())
+
+
+def blind_excepts_without_reason(files):
+	return [
+		f"{name}:{number}"
+		for name, path in files.items()
+		for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+		if "noqa: BLE001" in line and not re.search(r"noqa: BLE001 - \S", line)
+	]
 
 
 def test_every_blind_except_says_where_the_error_goes():
-	missing = []
-	for path in (*_addon_sources(), *(ROOT / "tests").glob("*.py")):
-		for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-			if "noqa: BLE001" in line and not re.search(r"noqa: BLE001 - \S", line):
-				missing.append(f"{path.relative_to(ROOT)}:{number}")
-	assert missing == []
+	tests = {f"tests/{path.name}": path for path in (ROOT / "tests").glob("*.py")}
+	assert blind_excepts_without_reason({**_sources(), **tests}) == []
 
 
 def _prek_hooks():
@@ -97,9 +96,12 @@ def _own_body(handler):
 	return "\n".join(ast.unparse(statement) for statement in body)
 
 
-def _marked_handlers():
-	"""(location, reason, the first matching _REASONS keys) for every handler with a BLE001 reason."""
-	for path in _addon_sources():
+def marked_handlers(files, reasons):
+	"""(location, reason, the first matching keys of reasons) for every handler with a BLE001 reason.
+
+	reasons is a sequence of (keys, reason); keys match a handler whose own body holds all of them.
+	"""
+	for name, path in files.items():
 		source = path.read_text(encoding="utf-8")
 		lines = source.splitlines()
 		for node in ast.walk(ast.parse(source)):
@@ -109,15 +111,15 @@ def _marked_handlers():
 			if match is None:
 				continue
 			body = _own_body(node)
-			keys = next((keys for keys, _reason in _REASONS if all(key in body for key in keys)), None)
-			yield f"{path.relative_to(ROOT)}:{node.lineno}", match.group(1), keys
+			keys = next((keys for keys, _reason in reasons if all(key in body for key in keys)), None)
+			yield f"{name}:{node.lineno}", match.group(1), keys
 
 
 def test_blind_except_reasons_match_their_handlers():
 	reasons = dict(_REASONS)
 	wrong = [
 		f"{where}: {reason!r} != {reasons[keys]!r}"
-		for where, reason, keys in _marked_handlers()
+		for where, reason, keys in marked_handlers(_sources(), _REASONS)
 		if keys is not None and reason != reasons[keys]
 	]
 	assert wrong == []
@@ -126,7 +128,7 @@ def test_blind_except_reasons_match_their_handlers():
 def test_every_reason_entry_still_checks_a_handler():
 	# An entry no marked handler selects checks nothing: a renamed call it names silently ends
 	# the check of its handlers.
-	used = {keys for _where, _reason, keys in _marked_handlers()}
+	used = {keys for _where, _reason, keys in marked_handlers(_sources(), _REASONS)}
 	assert [keys for keys, _reason in _REASONS if keys not in used] == []
 
 
@@ -208,13 +210,9 @@ def _last_word(node):
 	return words[-1] if words else ""
 
 
-def _engine_stops():
+def engine_stops(files):
 	"""(file, enclosing qualified name, line, call) for every stop()/cancel() on a voice or engine endpoint."""
-	for path in _addon_sources():
-		name = path.relative_to(ADDON).as_posix()
-		if name.startswith("synthDrivers/WorldVoice/driver/Neural/"):
-			# A locally restored, untracked Neural engine is not the add-on's own source.
-			continue
+	for name, path in files.items():
 		found = []
 
 		def visit(node, scope, found=found):
@@ -239,7 +237,7 @@ def _engine_stops():
 def test_engines_are_stopped_only_through_the_scheduler():
 	stray = [
 		f"{name}:{line} {scope}: {call}"
-		for name, scope, line, call in _engine_stops()
+		for name, scope, line, call in engine_stops(without_engines(_sources(), UNTRACKED_ENGINES))
 		if (name, scope) not in _ENGINE_CANCEL_HOPS
 	]
 	assert stray == []
@@ -247,18 +245,25 @@ def test_engines_are_stopped_only_through_the_scheduler():
 
 def test_every_engine_cancel_hop_is_still_in_place():
 	# A hop no call matches checks nothing: a rename would let a new direct stop through.
-	found = {(name, scope) for name, scope, _line, _call in _engine_stops()}
+	found = {
+		(name, scope)
+		for name, scope, _line, _call in engine_stops(without_engines(_sources(), UNTRACKED_ENGINES))
+	}
 	assert sorted(_ENGINE_CANCEL_HOPS - found) == []
 
 
-def test_voices_offer_no_stop_or_cancel():
-	# Voice objects are what callers outside the runtime hold; a stop there bypasses the scheduler.
-	methods = [
-		f"{path.relative_to(ADDON).as_posix()}:{item.lineno} {node.name}.{item.name}"
-		for path in _addon_sources()
+def voice_stops(files):
+	"""Each stop or cancel method of a voice class."""
+	return [
+		f"{name}:{item.lineno} {node.name}.{item.name}"
+		for name, path in files.items()
 		for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
 		if isinstance(node, ast.ClassDef) and node.name in ("Voice", "VoiceFacade")
 		for item in node.body
 		if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef) and item.name in ("stop", "cancel")
 	]
-	assert methods == []
+
+
+def test_voices_offer_no_stop_or_cancel():
+	# Voice objects are what callers outside the runtime hold; a stop there bypasses the scheduler.
+	assert voice_stops(_sources()) == []

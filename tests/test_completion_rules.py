@@ -2,9 +2,7 @@
 
 import ast
 
-from runtime_harness import RUNTIME
-
-ADDON = RUNTIME.parent
+from source_rules import SYNTH, addon_files
 
 
 def _mode_comparisons(path):
@@ -35,18 +33,24 @@ def _mode_comparisons(path):
 # Only code that defines or builds a contract may compare CompletionMode
 # members; everything else reads the contract through its completion rule.
 ALLOWED = {
-	"runtime/completion.py": None,
-	"runtime/models.py": {"__post_init__"},
-	"bridge/completionPolicies.py": None,
+	SYNTH + "runtime/completion.py": None,
+	SYNTH + "runtime/models.py": {"__post_init__"},
+	SYNTH + "bridge/completionPolicies.py": None,
 }
 
 
+def stray_mode_comparisons(files, allowed):
+	"""The comparisons against a CompletionMode member that allowed does not name.
+
+	allowed is {path: the functions that may compare, or None for every function of the module}.
+	"""
+	return [
+		f"{name}:{line} in {function}"
+		for name, path in files.items()
+		for line, function in _mode_comparisons(path)
+		if allowed.get(name, ()) is not None and function not in allowed.get(name, ())
+	]
+
+
 def test_completion_mode_is_compared_only_where_contracts_are_built():
-	found = []
-	for path in sorted(ADDON.rglob("*.py")):
-		relative = path.relative_to(ADDON).as_posix()
-		allowed = ALLOWED.get(relative, set())
-		for line, function in _mode_comparisons(path):
-			if allowed is not None and function not in allowed:
-				found.append(f"{relative}:{line} in {function}")
-	assert found == []
+	assert stray_mode_comparisons(addon_files(), ALLOWED) == []
