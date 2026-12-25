@@ -8,92 +8,14 @@ request alone: the segments already queued keep their voice and finish.
 """
 
 import sys
-from functools import partial
 from types import SimpleNamespace
 
 import pytest
-from addon_loader import WORLDVOICE, load_definitions, load_source
-from drain_controls import OPENERS
+from addon_loader import WORLDVOICE, load_source
 from espeak_drain_harness import finish, load_espeak
-from runtime_drain_integration_harness import OneCoreControl, PluginControl, assemble
+from runtime_drain_contract import synth_driver_over, words_of
 from runtime_harness import MemoryRepository
 from waiting import WAIT_TIMEOUT, eventually
-
-ENGINES = {"OneCore": OneCoreControl.open, **OPENERS, "Plugin": PluginControl.open}
-
-
-@pytest.fixture(params=ENGINES)
-def engine(request):
-	return request.param
-
-
-@pytest.fixture
-def assemble_engines(monkeypatch):
-	return partial(assemble, monkeypatch, ENGINES)
-
-
-def words_of(text):
-	"""The test words a native call received, whatever markup the wrapper added."""
-	return [word for word in ("first", "second") if word in str(text)]
-
-
-def synth_driver_over(manager):
-	"""The real SynthDriver._set_voice over manager, without NVDA's base class."""
-	namespace = load_definitions(WORLDVOICE / "__init__.py", ["SynthDriver"], {}, members={"_set_voice"})
-	synth = namespace["SynthDriver"]()
-	synth._voiceManager = manager
-	synth._voice = None
-	return synth
-
-
-# keepMainLocaleVoiceConsistent is on by default: the voice setter then also reassigns the
-# main locale's role, which must not touch the engine either.
-@pytest.mark.parametrize("follow_main_locale", [True, False])
-@pytest.mark.parametrize("when", ["during_native", "during_playback"])
-def test_choosing_another_voice_mid_segment_lets_the_request_finish(
-	assemble_engines,
-	engine,
-	when,
-	follow_main_locale,
-):
-	c = assemble_engines()
-	try:
-		control = c.controls[engine]
-		switching = sys.modules["config"].conf["WorldVoice"]["autoLanguageSwitching"]
-		switching["keepMainLocaleVoiceConsistent"] = follow_main_locale
-		c.manager.default_voice_name = c.key(engine)
-		other = next(spec for spec in c.manager.table if spec.engine != engine)
-		synth = synth_driver_over(c.manager)
-		IndexCommand = c.commands.IndexCommand
-		request = c.submit(
-			("first", IndexCommand(701), c.rt.models.Pause(0.001), "second", IndexCommand(702)),
-			engine,
-		)
-		if when == "during_native":
-			control.wait_call(1)
-			synth._set_voice(other.name)
-			barrier = control.tail(1)
-		else:
-			# Native synthesis is done and the audio fed; the player is still playing it.
-			barrier = control.tail(1)
-			synth._set_voice(other.name)
-		assert c.manager.default_voice_name == other.name
-		main_locale = c.manager.voice_consistency.main_locale(c.manager.default_voice_instance)
-		assert (c.manager.roles.voice_for(main_locale) == other.name) is follow_main_locale
-		assert c.output.dones == []
-		barrier.release.set()
-		# The second segment keeps the voice it was queued with.
-		control.tail(2).release.set()
-		c.wait_done()
-		assert [task.future.result(timeout=WAIT_TIMEOUT) for task in request.tasks] == [True, None, True]
-		assert request.state is c.scheduler.RequestState.COMPLETED
-		assert [words_of(call.text) for call in control.calls] == [["first"], ["second"]]
-		assert c.controls[other.engine].calls == []
-		assert c.output.indexes == [701, 702]
-		assert len(c.output.dones) == 1
-		assert [kind for kind, _ in c.output.timeline] == ["index", "drain", "index", "drain", "done"]
-	finally:
-		c.close()
 
 
 class _Output:

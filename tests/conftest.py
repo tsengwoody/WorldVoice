@@ -14,7 +14,7 @@ from runtime_harness import RUNTIME, MemoryRepository, load_runtime
 from worldvoice_harness import EventStub, load_voice_manager
 
 # A failing assertion in a shared contract shows its values, as one in a test module does.
-pytest.register_assert_rewrite("engine_contract", "engine_source_contract")
+pytest.register_assert_rewrite("engine_contract", "engine_source_contract", "runtime_drain_contract")
 
 # Property tests: a quick default for every run, and a deep profile for hunting edge cases:
 # HYPOTHESIS_PROFILE=deep python3 -m pytest tests -k property
