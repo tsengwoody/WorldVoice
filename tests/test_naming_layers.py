@@ -45,7 +45,7 @@ from addon_loader import REF, WORLDVOICE
 from mutation_support import running_under_mutmut
 from nvda_stubs import worldvoice_conf
 from pipeline_harness import load_synth
-from source_rules import SYNTH, Index, addon_files, layer, violations
+from source_rules import ENGINES_KEPT_ELSEWHERE, SYNTH, Index, addon_files, layer, violations, without_engines
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -55,11 +55,6 @@ INTERFACE_NAMES = {
 	SYNTH + "driver/Espeak/__init__.py": {
 		"_SegmentNative.espeak_Synth": "the eSpeak NG DLL export, proxied for NVDA's _espeak.espeakDLL",
 		"_SegmentNative.espeak_ng_Cancel": "the eSpeak NG DLL export, proxied for NVDA's _espeak.espeakDLL",
-	},
-	SYNTH + "driver/RHVoice/__init__.py": {
-		"_NativeLibrary.RHVoice_delete_message": "the RHVoice export the vendored driver's __lib calls by name",
-		"_NativeLibrary.RHVoice_new_message": "the RHVoice export the vendored driver's __lib calls by name",
-		"_NativeLibrary.RHVoice_speak": "the RHVoice export the vendored driver's __lib calls by name",
 	},
 	SYNTH + "driver/SAPI5/__init__.py": {
 		"_SegmentAudioStream.ISequentialStream_RemoteWrite": "NVDA synthDrivers.sapi5.SynthDriverAudioStream."
@@ -91,7 +86,7 @@ def _listed(*tables: dict) -> set[tuple[str, str]]:
 
 @pytest.fixture(scope="module")
 def addon_violations():
-	return violations(Index.of_files(addon_files()))
+	return violations(Index.of_files(without_engines(addon_files(), ENGINES_KEPT_ELSEWHERE)))
 
 
 def test_every_add_on_module_has_a_layer():

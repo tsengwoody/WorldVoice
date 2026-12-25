@@ -56,9 +56,11 @@ def engines(stub_modules, monkeypatch, tmp_path):
 def test_import_discovers_the_bundled_drivers_then_the_workspace_engines(engines):
 	specs = engines.module.ENGINE_SPECS
 	internal = [spec for spec in specs if spec.source == "internal"]
-	assert {"Espeak", "OneCore", "RHVoice", "SAPI5"} <= {spec.name for spec in internal}
+	own = {
+		spec.name: spec.default_enabled for spec in internal if spec.name in ("Espeak", "OneCore", "SAPI5")
+	}
+	assert own == {"Espeak": True, "OneCore": True, "SAPI5": True}
 	assert all(spec.module_name == f"{PACKAGE}.driver.{spec.name}" for spec in internal)
-	assert [spec.name for spec in internal if not spec.default_enabled] == ["RHVoice"]
 	assert specs[-1].name == EXTERNAL and specs[-1].source == "external"
 	assert engines.module.ENGINE_SPEC_INDEX[EXTERNAL] is specs[-1]
 

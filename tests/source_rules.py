@@ -13,8 +13,9 @@ from addon_loader import ADDON
 Files = dict[str, Path]
 
 SYNTH = "synthDrivers/WorldVoice/"
-# Packages that may lie in driver/ of a local checkout; WorldVoice-engines tests them.
-UNTRACKED_ENGINES = frozenset({"Neural"})
+# Engines that the WorldVoice-engines repository keeps and checks with these rules. Their packages may lie in
+# driver/ or not: RHVoice, VE and Cerence ship with the add-on as copies.
+ENGINES_KEPT_ELSEWHERE = frozenset({"Cerence", "IBM", "Neural", "RHVoice", "VE"})
 
 
 def addon_files() -> Files:

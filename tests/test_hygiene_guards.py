@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 from source_rules import (
-	UNTRACKED_ENGINES,
+	ENGINES_KEPT_ELSEWHERE,
 	addon_files,
 	blind_excepts_without_reason,
 	engine_stops,
@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _sources():
-	return without_vendored(addon_files())
+	return without_engines(without_vendored(addon_files()), ENGINES_KEPT_ELSEWHERE)
 
 
 def test_every_blind_except_says_where_the_error_goes():
@@ -68,16 +68,12 @@ def test_deprecation_warnings_fail_the_suite():
 
 
 # The spec's reason table: the first entry whose calls all appear in a handler's
-# own body names where its error goes. Combined entries come first, so a handler
-# that both latches and keeps its error says both.
+# own body names where its error goes.
 _REASONS = (
-	(("_failSegmentControl", "error = exc"), "latched, and kept to raise after the remaining cleanup"),
 	(("record_error",), "recorded on the record; the segment fails"),
 	(("_failSegmentControl",), "latched: the player or engine state is unknown"),
 	(("_latch_fault",), "latched as a lifecycle fault"),
-	(("_terminationError",), "kept and raised once termination finishes"),
 	(("firstError",), "collected; the first is raised after every step ran"),
-	(("error = exc",), "kept and raised after the remaining cleanup"),
 	(("return unsupported",), "any failure means drain is unsupported"),
 	(("return error",), "returned as the admission error"),
 )
@@ -154,7 +150,7 @@ _ENGINE_CANCEL_HOPS = {
 def test_engines_are_stopped_only_through_the_scheduler():
 	stray = [
 		f"{name}:{line} {scope}: {call}"
-		for name, scope, line, call in engine_stops(without_engines(_sources(), UNTRACKED_ENGINES))
+		for name, scope, line, call in engine_stops(_sources())
 		if (name, scope) not in _ENGINE_CANCEL_HOPS
 	]
 	assert stray == []
@@ -162,10 +158,7 @@ def test_engines_are_stopped_only_through_the_scheduler():
 
 def test_every_engine_cancel_hop_is_still_in_place():
 	# A hop no call matches checks nothing: a rename would let a new direct stop through.
-	found = {
-		(name, scope)
-		for name, scope, _line, _call in engine_stops(without_engines(_sources(), UNTRACKED_ENGINES))
-	}
+	found = {(name, scope) for name, scope, _line, _call in engine_stops(_sources())}
 	assert sorted(_ENGINE_CANCEL_HOPS - found) == []
 
 
