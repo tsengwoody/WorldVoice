@@ -1,7 +1,7 @@
 """The voice WorldVoice picks for NVDA's interface language: the first main voice, and an engine switch.
 
-The eSpeak voices are read from the files of eSpeak's own voice list, so their real codes and order
-decide: Afrikaans comes first, and no English or French voice has a code without a region.
+The eSpeak voices are read from the files eSpeak itself reads, so their real codes decide: no English or
+French voice has a code without a region. They are in the order of these codes.
 """
 
 import functools
@@ -9,7 +9,7 @@ import functools
 import pytest
 from addon_loader import REF, load_definitions
 
-ESPEAK_LANG = REF / "synthDrivers/espeak-ng-data/lang"
+ESPEAK_LANG = REF / "nvda/include/espeak/espeak-ng-data/lang"
 NVDA_LANGUAGE_HANDLER = REF / "nvda/source/languageHandler.py"
 NVDA_LOCALE = REF / "nvda/source/locale"
 
@@ -22,7 +22,7 @@ WITHOUT_ESPEAK_VOICE = {"ckb", "gl", "km", "kmr", "mni", "nn_NO", "so"}
 
 @functools.cache
 def espeak_voices():
-	"""eSpeak's voices as NVDA lists them: file name in lower case -> the first language of the file."""
+	"""eSpeak's voices by language code: file name in lower case -> the first language of the file."""
 	voices = {}
 	for file in ESPEAK_LANG.rglob("*"):
 		if file.is_file():
@@ -30,13 +30,13 @@ def espeak_voices():
 			voices[file.name.lower()] = next(
 				line.split()[1] for line in lines if line.startswith("language ")
 			)
-	return voices
+	return dict(sorted(voices.items(), key=lambda voice: (voice[1], voice[0])))
 
 
 @pytest.fixture
 def espeak():
 	if not ESPEAK_LANG.is_dir():
-		pytest.skip("ref/synthDrivers is not available")
+		pytest.skip("ref/nvda has no eSpeak source: check out its submodules")
 	return espeak_voices()
 
 
@@ -85,7 +85,7 @@ def test_espeak_alone(picks, espeak, language, windows, expected):
 		# Windows has no Hong Kong voice here, so the first Chinese voice is picked: eSpeak's.
 		("zh_HK", "zh_HK", "Espeak:cmn", "cmn", "huihui"),
 		# Neither engine has a Galician voice: the first voice of the list, or of the engine.
-		("gl", "gl_ES", "Espeak:af", "af", "hedda"),
+		("gl", "gl_ES", "Espeak:{first}", "{first}", "hedda"),
 	],
 )
 def test_espeak_with_windows_voices(
@@ -97,9 +97,10 @@ def test_espeak_with_windows_voices(
 	espeak_voice,
 	onecore_voice,
 ):
+	first = next(iter(espeak))
 	assert picks(language, windows, Espeak=espeak, OneCore=ONECORE) == (
-		start,
-		{"Espeak": f"Espeak:{espeak_voice}", "OneCore": f"OneCore:{onecore_voice}"},
+		start.format(first=first),
+		{"Espeak": f"Espeak:{espeak_voice.format(first=first)}", "OneCore": f"OneCore:{onecore_voice}"},
 	)
 
 
@@ -114,7 +115,7 @@ def test_every_interface_language_espeak_speaks_gets_a_voice_of_that_language(pi
 		start, _switches = picks(language, "xx_XX", Espeak=espeak)
 		spoken = espeak[start.removeprefix("Espeak:")].split("-")[0]
 		if {"cmn": "zh"}.get(spoken, spoken) != language.split("_")[0]:
-			assert start == "Espeak:af"
+			assert start == f"Espeak:{next(iter(espeak))}"
 			unrelated.add(language)
 	assert unrelated == WITHOUT_ESPEAK_VOICE
 
