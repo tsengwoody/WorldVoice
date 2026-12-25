@@ -2,6 +2,8 @@
 
 import ast
 import re
+from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 import pytest
@@ -11,61 +13,56 @@ from source_rules import class_constant, own_names
 ROOT = Path(__file__).resolve().parents[1] / "addon/synthDrivers/WorldVoice"
 # Packages under driver/ that are not engine wrappers.
 NON_ENGINE_PACKAGES = {"sonic"}
-# Untracked packages that may exist locally. Like any package, one that defines a *Strategy is
-# an engine and gets the generic guards; it is exempt only from the per-engine rows and listings
-# below. Neural restored from storage/Neural-snapshot-*.zip keeps the old interface (no strategy).
+# Untracked packages that may exist locally; the WorldVoice-engines repository tests them.
 UNTRACKED_PACKAGES = {"Neural"}
+
+
+@dataclass(frozen=True)
+class EngineSource:
+	name: str
+	# The folder with the modules of the outer layer.
+	package: Path
+	# The strategy's declared barriers, and its ordinary ones (None: ordinary records take the declared).
+	barriers: tuple[set[str], set[str] | None]
+	# The wrapper's own LeasedPlayer subclass, or None when it uses LeasedPlayer itself.
+	leased_player: str | None
+	# Whether the wrapper has a native queue of its own, not NVDA's.
+	owns_queue: bool = True
+
+	@cached_property
+	def tree(self) -> ast.Module:
+		"""The modules of the outer layer as one module, because a strategy may sit beside __init__.py."""
+		modules = [ast.parse(path.read_text(encoding="utf-8")) for path in sorted(self.package.glob("*.py"))]
+		return ast.Module(body=[node for module in modules for node in module.body], type_ignores=[])
+
+
+ALL = {"AUDIO_FED", "ENGINE_DONE", "PLAYED_OUT"}
+SOURCES = {
+	name: EngineSource(name, ROOT / "driver" / name, barriers, player, name != "Espeak")
+	for name, barriers, player in (
+		("Espeak", (ALL, None), None),
+		("RHVoice", (ALL, None), "_WavePlayer"),
+		("SAPI5", (ALL, {"ENGINE_DONE", "AUDIO_FED"}), "_SegmentPlayer"),
+		("OneCore", ({"AUDIO_FED", "PLAYED_OUT"}, {"AUDIO_FED"}), "_OneCorePlayer"),
+		("VE", (ALL, ALL), "_CallbackPlayer"),
+		("Cerence", (ALL, ALL), "_CallbackPlayer"),
+	)
+}
+
+
+@pytest.fixture(params=SOURCES.values(), ids=SOURCES)
+def engine_source(request):
+	return request.param
 
 
 def _driver_packages():
 	return sorted(path.parent.name for path in (ROOT / "driver").glob("*/__init__.py"))
 
 
-def _defines_strategy(package):
-	tree = ast.parse((ROOT / "driver" / package / "__init__.py").read_text(encoding="utf-8"))
-	return any(isinstance(n, ast.ClassDef) and n.name.endswith("Strategy") for n in tree.body)
-
-
-def _engines():
-	return tuple(package for package in _driver_packages() if _defines_strategy(package))
-
-
-# Every wrapper that defines a *Strategy, so a new one is checked without being listed here.
-ENGINES = _engines()
-
-
 def test_every_driver_package_is_an_engine_or_listed():
-	# A new wrapper without a strategy, or a helper package, must be named on purpose.
-	assert set(_driver_packages()) - set(ENGINES) - UNTRACKED_PACKAGES == NON_ENGINE_PACKAGES
-	assert {"Cerence", "Espeak", "OneCore", "RHVoice", "SAPI5", "VE"} <= set(ENGINES)
-
-
-NEURAL_WITH_STRATEGY = """from ...runtime.barriers import AUDIO_FED
-from ...runtime.segmentHost import NativeStrategy
-
-
-class _NeuralStrategy(NativeStrategy):
-	barriers = frozenset({AUDIO_FED})
-"""
-NEURAL_SNAPSHOT = "class SynthDriver:\n\tpass\n"
-
-
-@pytest.mark.parametrize(
-	("source", "engines"),
-	[(NEURAL_WITH_STRATEGY, ("Neural",)), (NEURAL_SNAPSHOT, ())],
-	ids=["strategy", "snapshot"],
-)
-def test_a_local_neural_is_guarded_when_it_defines_a_strategy(tmp_path, monkeypatch, source, engines):
-	# Neural is untracked, but a local one with a strategy gets the generic guards; the old
-	# snapshot in storage/ defines none and stays an allowed non-engine package.
-	(tmp_path / "driver/Neural").mkdir(parents=True)
-	(tmp_path / "driver/Neural/__init__.py").write_text(source, encoding="utf-8")
-	monkeypatch.setitem(globals(), "ROOT", tmp_path)
-	assert _engines() == engines
-	assert set(_driver_packages()) - set(engines) - UNTRACKED_PACKAGES == set()
-	if engines:
-		with pytest.raises(AssertionError):
-			test_every_strategy_feeds_and_plays_out_its_audio("Neural")
+	# A new wrapper gets a row in SOURCES, a helper package is named on purpose.
+	assert set(SOURCES) <= set(_driver_packages())
+	assert set(_driver_packages()) - set(SOURCES) - UNTRACKED_PACKAGES == NON_ENGINE_PACKAGES
 
 
 def test_espeak_touches_nvda_privates_only_through_its_port():
@@ -274,15 +271,6 @@ def test_wrappers_read_no_nvda_module_attribute_at_import():
 # engine-specific name, needed only when its evidence proves something no shared kind
 # describes, must be listed here as {engine: {name}} with its reason.
 ENGINE_SPECIFIC_BARRIERS = {}
-# Each strategy's declared set and its ordinary set (None: ordinary records take the strategy's).
-DECLARED_BARRIERS = {
-	"Espeak": ({"AUDIO_FED", "ENGINE_DONE", "PLAYED_OUT"}, None),
-	"RHVoice": ({"ENGINE_DONE", "AUDIO_FED", "PLAYED_OUT"}, None),
-	"SAPI5": ({"ENGINE_DONE", "AUDIO_FED", "PLAYED_OUT"}, {"ENGINE_DONE", "AUDIO_FED"}),
-	"OneCore": ({"AUDIO_FED", "PLAYED_OUT"}, {"AUDIO_FED"}),
-	"VE": ({"AUDIO_FED", "ENGINE_DONE", "PLAYED_OUT"}, {"AUDIO_FED", "ENGINE_DONE", "PLAYED_OUT"}),
-	"Cerence": ({"AUDIO_FED", "ENGINE_DONE", "PLAYED_OUT"}, {"AUDIO_FED", "ENGINE_DONE", "PLAYED_OUT"}),
-}
 
 
 def _shared_barriers():
@@ -366,7 +354,7 @@ def _barrier_expressions(tree):
 BARRIER_MODULES = {(3, "runtime.barriers"), (0, "synthDrivers.WorldVoice.runtime.barriers")}
 
 
-def _barrier_imports(tree):
+def barrier_imports(tree):
 	return {
 		alias.name
 		for node in tree.body
@@ -387,13 +375,12 @@ def _barrier_imports(tree):
 )
 def test_barriers_count_only_from_worldvoices_runtime(module, shared):
 	tree = ast.parse(f"from {module} import AUDIO_FED, PLAYED_OUT")
-	assert _barrier_imports(tree) == ({"AUDIO_FED", "PLAYED_OUT"} if shared else set())
+	assert barrier_imports(tree) == ({"AUDIO_FED", "PLAYED_OUT"} if shared else set())
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_strategy_barriers_use_shared_or_listed_names(engine):
-	tree = ast.parse((ROOT / "driver" / engine / "__init__.py").read_text(encoding="utf-8"))
-	shared, imported = _shared_barriers(), _barrier_imports(tree)
+def test_strategy_barriers_use_shared_or_listed_names(engine_source):
+	engine, tree = engine_source.name, engine_source.tree
+	shared, imported = _shared_barriers(), barrier_imports(tree)
 	specific = ENGINE_SPECIFIC_BARRIERS.get(engine, set())
 	assert imported <= set(shared), (engine, imported)
 	for node in _barrier_expressions(tree):
@@ -402,22 +389,19 @@ def test_strategy_barriers_use_shared_or_listed_names(engine):
 		else:
 			assert isinstance(node, ast.Constant), (engine, ast.unparse(node), node.lineno)
 			assert node.value in specific, (engine, node.value, node.lineno)
-	if engine in UNTRACKED_PACKAGES:
-		return  # No declared-set row for an untracked package.
 	declared, ordinary = _declared_barriers(tree)
-	expected_declared, expected_ordinary = DECLARED_BARRIERS[engine]
+	expected_declared, expected_ordinary = engine_source.barriers
 	assert {_barrier_label(node) for node in declared} == expected_declared
 	assert len(declared) == len(expected_declared)
 	assert (None if ordinary is None else {_barrier_label(node) for node in ordinary}) == expected_ordinary
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_every_strategy_feeds_and_plays_out_its_audio(engine):
+def test_every_strategy_feeds_and_plays_out_its_audio(engine_source):
 	# SegmentHost enforces PLAYED_OUT; AUDIO_FED is what every current engine also proves.
-	tree = ast.parse((ROOT / "driver" / engine / "__init__.py").read_text(encoding="utf-8"))
+	tree = engine_source.tree
 	declared, _ = _declared_barriers(tree)
 	assert {"AUDIO_FED", "PLAYED_OUT"} <= {_barrier_label(node) for node in declared}
-	assert {"AUDIO_FED", "PLAYED_OUT"} <= _barrier_imports(tree)
+	assert {"AUDIO_FED", "PLAYED_OUT"} <= barrier_imports(tree)
 
 
 _TOKEN_NAMES = frozenset({"cancellationToken", "supportsCancellationToken"})
@@ -481,77 +465,61 @@ def test_no_add_on_code_names_the_request_token():
 # The latch rule lives in runtime/engineControl.py. Wrappers with their own native queue latch
 # only through one ControlFaultPolicy; eSpeak, whose queue is NVDA's, only through
 # LeasedPlayer's default stop hook.
-QUEUE_OWNING_ENGINES = {"Cerence", "OneCore", "RHVoice", "SAPI5", "VE"}
-# Each engine's own LeasedPlayer subclass (eSpeak uses LeasedPlayer itself).
-LEASED_PLAYERS = {
-	"Cerence": "_CallbackPlayer",
-	"OneCore": "_OneCorePlayer",
-	"RHVoice": "_WavePlayer",
-	"SAPI5": "_SegmentPlayer",
-	"VE": "_CallbackPlayer",
-}
-
-
-def _wrapper_tree(engine):
-	return ast.parse((ROOT / "driver" / engine / "__init__.py").read_text(encoding="utf-8"))
-
-
-def test_no_wrapper_calls_latch_control_error():
+def test_no_wrapper_calls_latch_control_error(engine_source):
 	offenders = [
-		f"{engine}:{node.lineno}"
-		for engine in ENGINES
-		for node in ast.walk(_wrapper_tree(engine))
+		node.lineno
+		for node in ast.walk(engine_source.tree)
 		if isinstance(node, ast.Attribute) and node.attr == "latch_control_error"
 	]
 	assert offenders == []
 
 
-def test_queue_owning_wrappers_build_one_control_fault_policy():
-	counts = {
-		engine: sum(
-			isinstance(node, ast.Call) and ast.unparse(node.func) == "ControlFaultPolicy"
-			for node in ast.walk(_wrapper_tree(engine))
-		)
-		for engine in ENGINES
-		if engine not in UNTRACKED_PACKAGES
-	}
-	assert counts == {engine: int(engine in QUEUE_OWNING_ENGINES) for engine in counts}
+def test_a_queue_owning_wrapper_builds_one_control_fault_policy(engine_source):
+	count = sum(
+		isinstance(node, ast.Call) and ast.unparse(node.func) == "ControlFaultPolicy"
+		for node in ast.walk(engine_source.tree)
+	)
+	assert count == int(engine_source.owns_queue)
 
 
-@pytest.mark.parametrize("engine", sorted(LEASED_PLAYERS))
-def test_engine_players_are_leased(engine):
-	tree = _wrapper_tree(engine)
-	player = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == LEASED_PLAYERS[engine])
-	assert [ast.unparse(base) for base in player.bases] == ["LeasedPlayer"]
+def test_engine_players_are_leased(engine_source):
+	leased = [
+		node.name
+		for node in engine_source.tree.body
+		if isinstance(node, ast.ClassDef) and [ast.unparse(base) for base in node.bases] == ["LeasedPlayer"]
+	]
+	assert leased == ([engine_source.leased_player] if engine_source.leased_player else [])
 
 
-@pytest.mark.parametrize("engine", ["OneCore", "VE", "Cerence"])
-def test_wrapper_feeds_and_stops_only_through_the_lease(engine):
-	# OneCore holds only leased players (its _player property); VE/Cerence keep the raw player in
-	# _realPlayer for the inner driver and their idles, but feed and stop it through the lease.
-	raw = {
-		"OneCore": ("_player._player", "_leasedPlayer._player"),
-		"VE": ("_realPlayer",),
-		"Cerence": ("_realPlayer",),
-	}
-	offenders = [
-		f"{engine}:{node.lineno} {ast.unparse(node.func)}"
-		for node in ast.walk(_wrapper_tree(engine))
+def lease_bypasses(tree, raw_players):
+	"""The feeds and stops that reach a player as one of raw_players, not through its lease."""
+	return [
+		f"{node.lineno} {ast.unparse(node.func)}"
+		for node in ast.walk(tree)
 		if isinstance(node, ast.Call)
 		and isinstance(node.func, ast.Attribute)
 		and node.func.attr in {"feed", "stop"}
-		and ast.unparse(node.func.value).endswith(raw[engine])
+		and ast.unparse(node.func.value).endswith(raw_players)
 	]
-	assert offenders == []
-	if engine == "OneCore":
-		# Every player NVDA or the wrapper assigns is wrapped by the _player setter.
-		synth = next(
-			n for n in _wrapper_tree(engine).body if isinstance(n, ast.ClassDef) and n.name == "SynthDriver"
-		)
-		decorators = {
-			ast.unparse(decorator)
-			for n in synth.body
-			if isinstance(n, ast.FunctionDef) and n.name == "_player"
-			for decorator in n.decorator_list
-		}
-		assert decorators == {"property", "_player.setter"}
+
+
+def test_onecore_feeds_and_stops_only_through_the_lease():
+	# OneCore holds only leased players, by its _player property.
+	tree = SOURCES["OneCore"].tree
+	assert lease_bypasses(tree, ("_player._player", "_leasedPlayer._player")) == []
+	# Every player NVDA or the wrapper assigns is wrapped by the _player setter.
+	synth = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "SynthDriver")
+	decorators = {
+		ast.unparse(decorator)
+		for n in synth.body
+		if isinstance(n, ast.FunctionDef) and n.name == "_player"
+		for decorator in n.decorator_list
+	}
+	assert decorators == {"property", "_player.setter"}
+
+
+@pytest.mark.parametrize("engine", ["VE", "Cerence"])
+def test_vocalizer_feeds_and_stops_only_through_the_lease(engine):
+	# VE and Cerence keep the raw player in _realPlayer for the inner driver and their idles, but feed
+	# and stop it through the lease.
+	assert lease_bypasses(SOURCES[engine].tree, ("_realPlayer",)) == []
