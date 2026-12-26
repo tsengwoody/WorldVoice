@@ -425,6 +425,15 @@ def test_an_engine_is_refused_only_by_an_older_worldvoice(discovery, needed, run
 	assert log.lines == []
 
 
+def test_a_version_of_any_length_is_read_without_an_error(discovery):
+	# Python refuses to convert a number of more than 4300 digits.
+	digits = "9" * 5000
+	log = Log()
+	assert discovery.missing_version({KEY: digits}, "VE", "7.2", log) is None
+	assert [level for level, _message in log.lines] == ["warning"]
+	assert discovery.missing_version({KEY: "7.2"}, "VE", digits, log) is None
+
+
 @pytest.mark.parametrize("value", [7.2, 8, True, "", "v8", "8.0-beta", "8.", ".8", "8 ", "٨.٠", ["8"], {}])
 def test_a_value_that_is_no_version_is_reported_and_refuses_nothing(discovery, value):
 	log = Log()
@@ -589,7 +598,9 @@ def test_the_data_of_a_bundled_engine_does_not_replace_it(discovery, bundled, tm
 	write_engine(workspace / "VE/tools", "{}")
 	assert [engine.source for engine in discover(discovery, tmp_path)] == ["internal"]
 	(workspace / "VE/VE").mkdir()
+	(workspace / "VE/VE/manifest.json").write_text("{}", encoding="utf-8")
 	assert [engine.source for engine in discover(discovery, tmp_path)] == ["internal"]
+	(workspace / "VE/VE/manifest.json").unlink()
 	(workspace / "VE/VE/__init__.py").write_text("", encoding="utf-8")
 	log = Log()
 	assert [engine.source for engine in discover(discovery, tmp_path, log=log)] == ["internal"]
@@ -630,18 +641,86 @@ def test_own_engines_are_those_that_are_not_kept_elsewhere(discovery):
 	assert bundled - ENGINES_KEPT_ELSEWHERE == discovery.OWN_ENGINES
 
 
-def test_a_workspace_folder_that_cannot_be_listed_is_no_engine(discovery, bundled, monkeypatch, tmp_path):
-	locked = tmp_path / "workspace/VE"
-	write_engine(locked / "VE", "{}")
-	iterdir = Path.iterdir
+def deny(monkeypatch, method, denied):
+	"""Path.method raises for the path denied, as Windows does when the user may not read it."""
+	real = getattr(Path, method)
 
-	def deny(path):
-		if path == locked:
-			raise PermissionError(path)
-		return iterdir(path)
+	def call(path, *args, **kwargs):
+		if path == denied:
+			raise PermissionError("denied")
+		return real(path, *args, **kwargs)
 
-	monkeypatch.setattr(Path, "iterdir", deny)
-	assert [engine.source for engine in discover(discovery, tmp_path)] == ["internal"]
+	monkeypatch.setattr(Path, method, call)
+
+
+@pytest.mark.parametrize(
+	("method", "denied", "found", "warning"),
+	[
+		("iterdir", "workspace", ["A", "VE"], "Cannot look for engines in {}: denied"),
+		("is_dir", "workspace", ["A", "VE"], "Cannot look for engines in {}: denied"),
+		(
+			"iterdir",
+			"workspace/VE",
+			["A", "VE", "Z"],
+			"Skipping VE engine candidate: {} cannot be read (denied)",
+		),
+		(
+			"is_dir",
+			"workspace/VE",
+			["A", "VE", "Z"],
+			"Skipping VE engine candidate: {} cannot be read (denied)",
+		),
+		(
+			"is_file",
+			"workspace/VE/VE/manifest.json",
+			["A", "VE", "Z"],
+			"Skipping VE engine candidate: {} cannot be read (denied)",
+		),
+		("iterdir", "driver", ["VE", "Z"], "Cannot look for engines in {}: denied"),
+		(
+			"is_file",
+			"driver/A/__init__.py",
+			["VE", "Z"],
+			"Skipping A engine candidate: {} cannot be read (denied)",
+		),
+		(
+			"is_file",
+			"driver/A/manifest.json",
+			["VE", "Z"],
+			"Skipping A engine candidate: {} cannot be read (denied)",
+		),
+	],
+)
+def test_what_cannot_be_read_is_reported_and_the_other_engines_are_found(
+	discovery,
+	bundled,
+	monkeypatch,
+	tmp_path,
+	method,
+	denied,
+	found,
+	warning,
+):
+	# An error here would come out of the import of WorldVoice and leave it without any engine.
+	write_engine(tmp_path / "driver/A", "{}")
+	write_engine(tmp_path / "workspace/VE/VE", "{}")
+	write_engine(tmp_path / "workspace/Z/Z", "{}")
+	deny(monkeypatch, method, tmp_path / denied)
+	log = Log()
+
+	assert [engine.name for engine in discover(discovery, tmp_path, log=log)] == found
+
+	top = Path(*Path(denied).parts[:2])
+	assert ("warning", warning.format(tmp_path / top)) in log.lines
+	assert len([line for line in log.lines if line[0] == "warning"]) == 1
+
+
+def test_a_plain_file_in_the_workspace_is_passed_over_without_a_word(discovery, tmp_path):
+	(tmp_path / "workspace").mkdir()
+	(tmp_path / "workspace/readme.txt").write_text("", encoding="utf-8")
+	log = Log()
+	assert discover(discovery, tmp_path, log=log) == []
+	assert log.lines == []
 
 
 # Reading an archive before it is imported (2026-12-26-engine-interface-design.md, 3.4)
@@ -664,7 +743,14 @@ TOO_NEW = json.dumps({"label": "VE engine", KEY: "7.3"})
 		({"VE/VE/manifest.json": TOO_NEW}, [("VE engine", "7.3")]),
 		({"VE/VE/manifest.json": json.dumps({KEY: "7.3"})}, [("VE", "7.3")]),
 		({"ve/VE/Manifest.json": TOO_NEW}, [("VE engine", "7.3")]),
-		({"./VE/VE/manifest.json": TOO_NEW}, [("VE engine", "7.3")]),
+		# The import drops drives, shares, roots and dots from the path, so these replace VE/VE too.
+		*(
+			({f"{prefix}VE/VE/manifest.json": json.dumps({KEY: "7.3"})}, [("VE", "7.3")])
+			for prefix in ("./", "/", "../", "C:/", "C:", "//server/share/", "\\", "/../../")
+		),
+		({"VE\\VE\\manifest.json": TOO_NEW}, [("VE engine", "7.3")]),
+		({"VE/./VE//manifest.json": TOO_NEW}, [("VE engine", "7.3")]),
+		({"VE /VE./manifest.json": json.dumps({KEY: "7.3"})}, [("VE", "7.3")]),
 		(
 			{"IBM/IBM/manifest.json": "{}", "VE/VE/manifest.json": TOO_NEW, "X/X/manifest.json": TOO_NEW},
 			[("VE engine", "7.3"), ("VE engine", "7.3")],

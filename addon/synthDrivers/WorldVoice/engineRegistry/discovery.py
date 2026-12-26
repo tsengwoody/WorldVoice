@@ -3,11 +3,13 @@ from __future__ import annotations
 import importlib
 import json
 import logging
+import ntpath
 import os
 import re
 import sys
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
 from zipfile import ZipFile
 
@@ -97,49 +99,61 @@ def missing_version(
 	return needed if running_key is not None and running_key < needed_key else None
 
 
-def _iter_internal_candidates(internal_root: Path):
-	if not internal_root.is_dir():
-		return
-	for child in sorted(internal_root.iterdir(), key=lambda item: item.name):
-		package_init = child / "__init__.py"
-		manifest = child / MANIFEST_FILENAME
-		if not child.is_dir() or not package_init.is_file():
-			continue
-		yield child.name, manifest, "internal"
+def _bundled_package(folder: Path) -> Path | None:
+	return folder if (folder / "__init__.py").is_file() else None
 
 
-def _package_dir(folder: Path) -> Path | None:
+def _workspace_package(folder: Path) -> Path | None:
 	"""The package in folder that has the folder's name, spelled as on disk; None when there is none.
 
 	Windows ignores case in file names, so a package unpacked into an older data folder "ve" is ve/VE.
 	Python's import does not, and needs the name of the inner folder.
 	"""
-	try:
-		for entry in folder.iterdir():
-			if entry.name.casefold() == folder.name.casefold() and (entry / "__init__.py").is_file():
-				return entry
-	except OSError:
-		# Not a folder, or one that cannot be read.
-		pass
+	if not folder.is_dir():
+		return None
+	for entry in folder.iterdir():
+		if entry.name.casefold() == folder.name.casefold() and (entry / "__init__.py").is_file():
+			return entry
 	return None
 
 
-def _workspace_engines(external_root: Path, logger: Any) -> list[tuple[str, Path]]:
-	"""The name and manifest path of each package in the workspace that counts as an engine."""
+def _iter_packages(
+	root: Path,
+	package_in: Callable[[Path], Path | None],
+	logger: Any,
+) -> Iterator[Path]:
+	"""Each package with a manifest that package_in finds in a folder of root, by the folders' names.
+
+	What cannot be read is reported and passed over: discovery runs when WorldVoice is imported, and an
+	error would leave it without any engine.
+	"""
+	try:
+		folders = sorted(root.iterdir(), key=lambda item: item.name) if root.is_dir() else []
+	except OSError as error:
+		logger.warning("Cannot look for engines in %s: %s", root, error)
+		return
+	for folder in folders:
+		try:
+			package = package_in(folder)
+			has_manifest = package is not None and (package / MANIFEST_FILENAME).is_file()
+		except OSError as error:
+			logger.warning("Skipping %s engine candidate: %s cannot be read (%s)", folder.name, folder, error)
+			continue
+		if has_manifest:
+			yield package
+		elif package is not None:
+			logger.debug("Skipping %s engine candidate: manifest missing", package.name)
+
+
+def _workspace_engines(external_root: Path, logger: Any) -> list[Path]:
+	"""The packages in the workspace that count as engines."""
 	own = {name.casefold() for name in OWN_ENGINES}
 	engines = []
-	folders = external_root.iterdir() if external_root.is_dir() else ()
-	for folder in sorted(folders, key=lambda item: item.name):
-		package_dir = _package_dir(folder)
-		if package_dir is None:
-			continue
-		name, manifest_path = package_dir.name, package_dir / MANIFEST_FILENAME
-		if not manifest_path.is_file():
-			logger.debug("Skipping %s engine candidate: manifest missing", name)
-		elif name.casefold() in own:
-			logger.warning("Ignoring %s: %s is one of WorldVoice's own engines", package_dir, name)
+	for package in _iter_packages(external_root, _workspace_package, logger):
+		if package.name.casefold() in own:
+			logger.warning("Ignoring %s: %s is one of WorldVoice's own engines", package, package.name)
 		else:
-			engines.append((name, manifest_path))
+			engines.append(package)
 	return engines
 
 
@@ -205,25 +219,23 @@ def discover_engine_specs(
 	"""
 	logger = logger or _LOG
 	specs: list[EngineSpec] = []
-	internal_root_path = Path(internal_root)
 	workspace_engines = _workspace_engines(Path(external_root), logger)
-	replacements = {name.casefold(): path.parent for name, path in workspace_engines}
+	replacements = {package.name.casefold(): package for package in workspace_engines}
 
-	for name, manifest_path, source in _iter_internal_candidates(internal_root_path):
-		if not manifest_path.is_file():
-			logger.debug("Skipping %s engine candidate: manifest missing", name)
-			continue
+	for package in _iter_packages(Path(internal_root), _bundled_package, logger):
+		name = package.name
 		replacement = replacements.get(name.casefold())
 		if replacement is not None:
 			logger.info("Using the %s engine in %s, not the one in the add-on", name, replacement)
 			continue
-		manifest = _load_manifest(manifest_path, logger=logger)
+		manifest = _load_manifest(package / MANIFEST_FILENAME, logger=logger)
 		if manifest is None:
 			continue
-		specs.append(_build_engine_spec(name, source, f"{internal_package}.{name}", None, manifest))
+		specs.append(_build_engine_spec(name, "internal", f"{internal_package}.{name}", None, manifest))
 
-	for name, manifest_path in workspace_engines:
-		manifest = _load_manifest(manifest_path, logger=logger)
+	for package in workspace_engines:
+		name = package.name
+		manifest = _load_manifest(package / MANIFEST_FILENAME, logger=logger)
 		if manifest is None:
 			continue
 		needed = missing_version(manifest, name, worldvoice_version, logger)
@@ -234,10 +246,20 @@ def discover_engine_specs(
 				needed,
 				worldvoice_version,
 			)
-		import_root = str(manifest_path.parent.parent)
-		specs.append(_build_engine_spec(name, "external", name, import_root, manifest, needed))
+		specs.append(
+			_build_engine_spec(name, "external", name, str(package.parent), manifest, needed),
+		)
 
 	return specs
+
+
+def _extracted_parts(member: str) -> list[str]:
+	"""The parts of the path that ZipFile.extract gives member on Windows, relative to the target.
+
+	It drops a drive or share, a root and dots, so /VE/VE/x and C:/VE/VE/x overwrite VE/VE/x as well.
+	"""
+	path = ntpath.splitdrive(member.replace("/", "\\"))[1]
+	return [part for part in (part.rstrip(" .") for part in path.split("\\")) if part]
 
 
 def archive_engines_too_new(
@@ -253,8 +275,8 @@ def archive_engines_too_new(
 	engines = []
 	with ZipFile(archive_path) as archive:
 		for member in archive.namelist():
-			path = PurePosixPath(member)
-			names = [part.casefold() for part in path.parts]
+			parts = _extracted_parts(member)
+			names = [part.casefold() for part in parts]
 			if len(names) != 3 or names[0] != names[1] or names[2] != MANIFEST_FILENAME:
 				continue
 			try:
@@ -263,7 +285,7 @@ def archive_engines_too_new(
 				continue
 			if not isinstance(manifest, dict):
 				continue
-			name = path.parent.name
+			name = parts[1]
 			needed = missing_version(manifest, name, worldvoice_version, logger)
 			if needed:
 				engines.append((str(manifest.get("label") or name), needed))
