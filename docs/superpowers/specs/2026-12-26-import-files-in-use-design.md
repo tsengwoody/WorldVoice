@@ -81,7 +81,8 @@ If anything fails (corrupt or encrypted archive, full disk, no write access), `_
 - **Members below `_import/`** are left out, as in a zip file of somebody's whole workspace.
 - **No second pass**: `testzip` (`G:coreArchive.py:17`) reads the whole archive once more, before extraction. It is not needed, because extraction checks each checksum and a failure harms nothing.
 - **Two imports before one restart** are put in place in their order, which gives the same result as today. When a new import covers every file of an older waiting one, the older one is dropped. A file counts as covered when the new archive contains it, or when it lies in a package that the new archive also contains. So importing the same archive twice, or a newer version, leaves one import. An import that has an `old` folder is never dropped.
-- **`installTasks.py`** uses the same unpacking for `core/*.zip`. NVDA asks for a restart after installing an add-on anyway.
+- **Leftovers**: a folder without `files.json` is never an import, and it is deleted at the next start; if Windows refuses, at a later one. Its number is not used again while it exists. When unpacking was interrupted, the log says so.
+- **`installTasks.py`** uses the same unpacking for `core/*.zip`. NVDA asks for a restart after installing an add-on anyway. The new version's code unpacks while the old WorldVoice still runs, so no version is compared at that moment. The comparison is made at the start that puts the files in place, with the version of the WorldVoice that starts then, which is the new one. An engine that is too new even for that one waits like any other: the installation goes on, each start logs a warning, and the panel names the engine.
 
 ### 4.3 At the start
 
@@ -97,7 +98,7 @@ For each import, in order of the numbers:
 
 Every move is one rename (`os.replace`) and is retried for up to about a second when it is refused. NVDA does the same for its own files, with longer waits (`N:installer.py:785`).
 
-- **A move fails**: all moves are undone in reverse, `old` disappears, and the old engine is complete again. The import waits.
+- **A move fails**: all moves are undone, also those of an earlier start that was interrupted: new files go back to `new`, whether they replaced something or not, and the old ones to their places. Then the folders that are empty now are removed, but never a link to another folder. `old` disappears, the old engine is complete again, and the import waits.
 - **Crash or power loss in between**: the next start finds `files.json` and `old` and goes on. A file no longer in `new` has been moved already.
 - **Undoing fails as well**: `old` stays, and the engines whose folders the import touches are **not loaded** in this session, neither the bundled nor the workspace copy. The next start goes on. eSpeak, OneCore and SAPI5 are never affected.
 - **A folder where a file belongs** is never moved or deleted; it counts as a failed move.
@@ -122,7 +123,7 @@ The old version is deleted once the new one is in place (D3). If the new engine 
 
 It is tried again at every start. Later imports that touch the same top folder wait too, so that an older file never overwrites a newer one; imports for other engines go on.
 
-The Speech Engine panel names each waiting archive in the place phase 5 made for notices (`G:panels/engine.py:39-48`): static text, read when the focus enters the panel, no new tab stop. For step 2 above, the panel shows phase 5's sentence about the needed version. The log names the file that failed and the error. Nothing else is told, because there is no dialog at the start.
+The Speech Engine panel names each waiting archive in the place phase 5 made for notices (`G:panels/engine.py:39-48`): static text, read when the focus enters the panel, no new tab stop. The sentence gives no reason, so it is also true for an import that only waits for an earlier one. For step 2 above, the panel shows phase 5's sentence about the needed version instead. The log gives the reason: the file that failed and the error, or that an earlier import comes first. Nothing else is told, because there is no dialog at the start.
 
 The way out for the user: restart Windows, which ends whatever holds the file, or import the archive again, or a newer one, which replaces the waiting import.
 
@@ -139,6 +140,8 @@ The way out for the user: restart Windows, which ends whatever holds the file, o
 - **Space**: the new files exist once and are moved, not copied. During an update the old and the new version of the replaced files exist together, until the next start is over.
 - **At the start**: only renames, whatever the size. Measured in this container: 400 files of 1 MB in 0.08 s, over existing files 0.16 s; 3 files of 200 MB over existing ones 0.10 s. Without a waiting import, one folder is looked up. When a file is locked, about a second is added for each import. Windows: unverified, §7.
 - **At the import**: today NVDA is frozen and silent while it unpacks. Flushing makes this longer: the same 400 files took 1.3 s before and 23.5 s now on this slow disk; 60 files took 0.1 s and 2.2 s. Flushing is needed, because the log of NTFS protects its own structures against a power loss, but not, as far as is known, the content of files that Windows has not written yet (unverified); without it an import could be put in place with files full of zeros. So unpacking moves to a background thread with `gui.IndeterminateProgressDialog` and `systemUtils.ExecAndPump`, as NVDA does when it copies its settings (`N:gui/settingsDialogs.py:1013-1023`; both exist in 2024.1). NVDA keeps speaking and beeps or says "Please wait". This is better than today, and phase 6 needs it for large voices.
+- **In the thread** only files are touched and the log is written; paths and the version are read beforehand, and translations and dialogs come afterwards. `ExecAndPump` raises an error of the thread again in the GUI thread. In 2024.1 it does not hand back a result (`funcRes` came later), so the function stores it itself. Choosing File Import again meanwhile only says "Please wait while the file is imported."
+- **NVDA is asked to exit meanwhile**: it closes its windows, and the process ends when the unpacking is done, because `ExecAndPump` waits for it. The import is then complete, and no question is asked (`N:gui/message.py:136-140`). On a **restart** the new NVDA is started before the old one has ended (`N:core.py:479-483`) and ends it by force after four seconds (`N:nvda.pyw:110-140`). An unpacking that needs longer is lost: nothing has changed, the remains are deleted, and only the log tells it.
 
 ### 4.8 In the code
 
@@ -166,7 +169,7 @@ The way out for the user: restart Windows, which ends whatever holds the file, o
 |---|---|
 | `Please wait while the file is imported.` | `正在匯入檔案，請稍候。` |
 | `The file has been imported. The new files will be used after NVDA restarts; until then, nothing changes. Do you want to restart NVDA now?` | `檔案已匯入，重新啟動 NVDA 後才會使用新的檔案，在此之前不會有任何改變。要立即重新啟動 NVDA 嗎？` |
-| `The imported file {file} is not in use yet, because its files could not be put in place. WorldVoice tries again each time NVDA starts. If you keep seeing this message, restart Windows or import the file again.` | `匯入的檔案 {file} 尚未生效，因為有些檔案無法更新。每次啟動 NVDA 時，WorldVoice 都會再試一次。如果一直看到這則訊息，請重新啟動 Windows，或重新匯入這個檔案。` |
+| `The imported file {file} is not in use yet. WorldVoice tries again each time NVDA starts. If you keep seeing this message, restart Windows or import the file again.` | `匯入的檔案 {file} 尚未生效。每次啟動 NVDA 時，WorldVoice 都會再試一次。如果一直看到這則訊息，請重新啟動 Windows，或重新匯入這個檔案。` |
 
 The second replaces "For the new file to import, NVDA must be restarted. Are you want to restart NVDA now ?", which is wrong now: the file has been imported. Each gets a `# Translators:` comment. The buttons and the titles stay.
 
