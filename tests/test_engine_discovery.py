@@ -124,6 +124,7 @@ def test_discovery_reads_internal_then_external_engines_and_their_manifests(disc
 	write_engine(internal / "NoManifest")
 	write_engine(internal / "ListManifest", "[]")
 	(internal / "NotPackage").mkdir()
+	(internal / "NotPackage/manifest.json").write_text("{}", encoding="utf-8")
 	(internal / "notes.txt").write_text("", encoding="utf-8")
 	external = tmp_path / "workspace"
 	write_engine(external / "Ext" / "Ext", "{}")
