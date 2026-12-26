@@ -253,6 +253,34 @@ def discover_engine_specs(
 	return specs
 
 
+def unpacked_engines_too_new(
+	root: Path,
+	files: list[Path],
+	worldvoice_version: str,
+	logger: Any,
+) -> list[tuple[str, str]]:
+	"""The label and the WorldVoice version of each engine among files below root that needs a newer one.
+
+	A broken manifest is passed over: discovery reports it once the files are in place.
+	"""
+	engines = []
+	for path in files:
+		names = [part.casefold() for part in path.parts]
+		if len(names) != 3 or names[0] != names[1] or names[2] != MANIFEST_FILENAME:
+			continue
+		try:
+			manifest = json.loads((root / path).read_text(encoding="utf-8"))
+		except ValueError:
+			continue
+		if not isinstance(manifest, dict):
+			continue
+		name = path.parts[1]
+		needed = missing_version(manifest, name, worldvoice_version, logger)
+		if needed:
+			engines.append((str(manifest.get("label") or name), needed))
+	return engines
+
+
 def _extracted_parts(member: str) -> list[str]:
 	"""The parts of the path that ZipFile.extract gives member on Windows, relative to the target.
 

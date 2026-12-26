@@ -6,18 +6,23 @@ synthDrivers.WorldVoice.driver must not scan the disk or initialize translations
 """
 
 import os
+from pathlib import Path
 
 import addonHandler
+import NVDAState
 from logHandler import log
 
 from ..workspace import workspace_path
+from .archive_import import place_imports, unpack
 from .discovery import (
+	OWN_ENGINES,
 	EngineSpec,
 	archive_engines_too_new,
 	discover_engine_specs,
 	get_engine_enabled as _get_engine_enabled,
 	load_enabled_engine_classes,
 	load_engine_class,
+	unpacked_engines_too_new,
 )
 
 addonHandler.initTranslation()
@@ -30,14 +35,30 @@ INTERNAL_DRIVER_PACKAGE = f"{__package__.rsplit('.', 1)[0]}.driver"
 
 WORLDVOICE_VERSION = addonHandler.getCodeAddon().manifest["version"]
 
+
+def _engines_too_new(root: Path, files: list[Path]) -> list[tuple[str, str]]:
+	return unpacked_engines_too_new(root, files, WORLDVOICE_VERSION, log)
+
+
+# Here, because no engine is loaded yet and its files are free. NVDA must not write on secure screens
+# or while it is only run from its installer.
+WAITING_IMPORTS, _HALF_IN_PLACE = place_imports(
+	WVW_PATH,
+	_engines_too_new,
+	log,
+	NVDAState.shouldWriteToDisk(),
+)
+
 ENGINE_SPECS = tuple(
-	discover_engine_specs(
+	spec
+	for spec in discover_engine_specs(
 		internal_root=INTERNAL_DRIVER_ROOT,
 		internal_package=INTERNAL_DRIVER_PACKAGE,
 		external_root=WVW_PATH,
 		logger=log,
 		worldvoice_version=WORLDVOICE_VERSION,
-	),
+	)
+	if spec.name in OWN_ENGINES or spec.name.casefold() not in _HALF_IN_PLACE
 )
 ENGINE_SPEC_INDEX = {spec.name: spec for spec in ENGINE_SPECS}
 
@@ -54,6 +75,15 @@ def available_engine_specs() -> tuple[EngineSpec, ...]:
 	engine whose files come back is listed at the next call without restarting NVDA.
 	"""
 	return tuple(spec for spec in ENGINE_SPECS if load_engine_class(spec, logger=log) is not None)
+
+
+def import_archive(archive_path: str) -> list[tuple[str, str]]:
+	"""Unpack a zip file for the next start of NVDA; nothing changes before.
+
+	When engines in it need a newer WorldVoice than this, nothing is imported, and their labels and
+	needed versions are returned. May run in a background thread.
+	"""
+	return unpack(archive_path, WVW_PATH, _engines_too_new)
 
 
 def engines_too_new(archive_path: str) -> list[tuple[str, str]]:

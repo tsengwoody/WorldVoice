@@ -9,6 +9,7 @@ from types import ModuleType
 
 import pytest
 from addon_loader import alias_package
+from archive_import_harness import Log, load_archive_import, make_zip, write
 from hypothesis import HealthCheck, given, settings, strategies as st
 from source_rules import ENGINES_KEPT_ELSEWHERE
 
@@ -25,14 +26,6 @@ def discovery(stub_modules, monkeypatch):
 	stub_modules.package(PACKAGE + ".engineRegistry", WORLDVOICE / "engineRegistry")
 	monkeypatch.setattr(sys, "path", list(sys.path))
 	return importlib.import_module(PACKAGE + ".engineRegistry.discovery")
-
-
-class Log:
-	def __init__(self):
-		self.lines = []
-
-	def __getattr__(self, level):
-		return lambda message, *args: self.lines.append((level, message % args))
 
 
 def engine_module(monkeypatch, name, voice):
@@ -724,6 +717,76 @@ def test_a_plain_file_in_the_workspace_is_passed_over_without_a_word(discovery, 
 	assert log.lines == []
 
 
+# The engines in an unpacked archive (2026-12-26-import-files-in-use-design.md, 4.2)
+
+
+TOO_NEW = json.dumps({"label": "VE engine", KEY: "7.3"})
+
+
+@pytest.mark.parametrize(
+	("members", "found"),
+	[
+		({"VE/VE/manifest.json": TOO_NEW}, [("VE engine", "7.3")]),
+		({"VE/VE/manifest.json": json.dumps({KEY: "7.3"})}, [("VE", "7.3")]),
+		({"ve/VE/Manifest.json": TOO_NEW}, [("VE engine", "7.3")]),
+		# Unpacking drops roots and dots from the path, so these replace VE/VE too.
+		*(
+			({f"{prefix}VE/VE/manifest.json": json.dumps({KEY: "7.3"})}, [("VE", "7.3")])
+			for prefix in ("./", "/", "../", "//", "/../../")
+		),
+		({"VE/./VE//manifest.json": TOO_NEW}, [("VE engine", "7.3")]),
+		(
+			{"IBM/IBM/manifest.json": "{}", "VE/VE/manifest.json": TOO_NEW, "X/X/manifest.json": TOO_NEW},
+			[("VE engine", "7.3"), ("VE engine", "7.3")],
+		),
+		({"VE/VE/manifest.json": json.dumps({KEY: "7.2"})}, []),
+		({"VE/VE/manifest.json": "{}"}, []),
+		# Voice data, and manifests that are not an engine's.
+		({"VE/common/voice.dat": "x", "VE/lib/": ""}, []),
+		({"manifest.json": TOO_NEW, "VE/manifest.json": TOO_NEW, "VE/other/manifest.json": TOO_NEW}, []),
+		({"VE/VE/driver/manifest.json": TOO_NEW}, []),
+		# Discovery reports these once they are in place, as for files copied by hand.
+		({"VE/VE/manifest.json": "{"}, []),
+		({"VE/VE/manifest.json": b"\xff"}, []),
+		({"VE/VE/manifest.json": "[]"}, []),
+	],
+)
+def test_an_unpacked_archive_names_the_engines_that_need_a_newer_worldvoice(
+	discovery,
+	monkeypatch,
+	tmp_path,
+	members,
+	found,
+):
+	def refusal(root, files):
+		return discovery.unpacked_engines_too_new(root, files, "7.2", Log())
+
+	archive = make_zip(tmp_path / "engine.zip", members)
+	assert load_archive_import(monkeypatch).unpack(archive, tmp_path / "workspace", refusal) == found
+
+
+def test_every_unpacked_manifest_is_read(discovery, tmp_path):
+	members = {
+		"readme.txt": "",
+		"A/A/manifest.json": "{",
+		"B/B/manifest.json": "[]",
+		"C/C/manifest.json": json.dumps({KEY: "v9"}),
+		"VE/VE/manifest.json": TOO_NEW,
+	}
+	write(tmp_path, members)
+	log = Log()
+	files = [Path(name) for name in members]
+	assert discovery.unpacked_engines_too_new(tmp_path, files, "7.2", log) == [("VE engine", "7.3")]
+	((_level, message),) = log.lines
+	assert message.startswith("C engine candidate: ignoring")
+
+
+def test_a_manifest_that_cannot_be_opened_is_an_error(discovery, tmp_path):
+	# Its needed version is unknown, so the import must not go on.
+	with pytest.raises(OSError):
+		discovery.unpacked_engines_too_new(tmp_path, [Path("VE/VE/manifest.json")], "7.2", Log())
+
+
 # Reading an archive before it is imported (2026-12-26-engine-interface-design.md, 3.4)
 
 
@@ -733,9 +796,6 @@ def archive_of(tmp_path, members):
 		for name, content in members.items():
 			archive.writestr(name, content)
 	return path
-
-
-TOO_NEW = json.dumps({"label": "VE engine", KEY: "7.3"})
 
 
 @pytest.mark.parametrize(
