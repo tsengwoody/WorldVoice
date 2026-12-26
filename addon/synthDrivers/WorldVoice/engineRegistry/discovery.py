@@ -15,6 +15,9 @@ from ..bringup import timed
 MANIFEST_FILENAME = "manifest.json"
 # The oldest WorldVoice a workspace engine works with, as "7.1"; optional.
 MINIMUM_VERSION_KEY = "minimumWorldVoiceVersion"
+# WorldVoice's own engines. Nothing in the workspace replaces them: they are not distributed as packages, and
+# they still speak when every other engine is broken.
+OWN_ENGINES = frozenset({"Espeak", "OneCore", "SAPI5"})
 _VERSION = re.compile(r"[0-9]{1,9}(?:\.[0-9]{1,9})*")
 
 
@@ -104,16 +107,39 @@ def _iter_internal_candidates(internal_root: Path):
 		yield child.name, manifest, "internal"
 
 
-def _iter_external_candidates(external_root: Path):
-	if not external_root.is_dir():
-		return
-	for child in sorted(external_root.iterdir(), key=lambda item: item.name):
-		package_dir = child / child.name
-		package_init = package_dir / "__init__.py"
-		manifest = package_dir / MANIFEST_FILENAME
-		if not child.is_dir() or not package_init.is_file():
+def _package_dir(folder: Path) -> Path | None:
+	"""The package in folder that has the folder's name, spelled as on disk; None when there is none.
+
+	Windows ignores case in file names, so a package unpacked into an older data folder "ve" is ve/VE.
+	Python's import does not, and needs the name of the inner folder.
+	"""
+	try:
+		for entry in folder.iterdir():
+			if entry.name.casefold() == folder.name.casefold() and (entry / "__init__.py").is_file():
+				return entry
+	except OSError:
+		# Not a folder, or one that cannot be read.
+		pass
+	return None
+
+
+def _workspace_engines(external_root: Path, logger: Any) -> list[tuple[str, Path]]:
+	"""The name and manifest path of each package in the workspace that counts as an engine."""
+	own = {name.casefold() for name in OWN_ENGINES}
+	engines = []
+	folders = external_root.iterdir() if external_root.is_dir() else ()
+	for folder in sorted(folders, key=lambda item: item.name):
+		package_dir = _package_dir(folder)
+		if package_dir is None:
 			continue
-		yield child.name, manifest, "external"
+		name, manifest_path = package_dir.name, package_dir / MANIFEST_FILENAME
+		if not manifest_path.is_file():
+			logger.debug("Skipping %s engine candidate: manifest missing", name)
+		elif name.casefold() in own:
+			logger.warning("Ignoring %s: %s is one of WorldVoice's own engines", package_dir, name)
+		else:
+			engines.append((name, manifest_path))
+	return engines
 
 
 def _load_manifest(path: Path, logger: Any = None) -> dict[str, Any] | None:
@@ -172,24 +198,30 @@ def discover_engine_specs(
 	logger: Any = None,
 	worldvoice_version: str = "",
 ) -> list[EngineSpec]:
+	"""One spec for each engine name; an engine in the workspace takes the place of the bundled one.
+
+	It does so whatever its state: a quiet return to the bundled engine would hide that the user's is broken.
+	"""
 	logger = logger or _LOG
 	specs: list[EngineSpec] = []
 	internal_root_path = Path(internal_root)
-	external_root_path = Path(external_root)
+	workspace_engines = _workspace_engines(Path(external_root), logger)
+	replacements = {name.casefold(): path.parent for name, path in workspace_engines}
 
 	for name, manifest_path, source in _iter_internal_candidates(internal_root_path):
 		if not manifest_path.is_file():
 			logger.debug("Skipping %s engine candidate: manifest missing", name)
+			continue
+		replacement = replacements.get(name.casefold())
+		if replacement is not None:
+			logger.info("Using the %s engine in %s, not the one in the add-on", name, replacement)
 			continue
 		manifest = _load_manifest(manifest_path, logger=logger)
 		if manifest is None:
 			continue
 		specs.append(_build_engine_spec(name, source, f"{internal_package}.{name}", None, manifest))
 
-	for name, manifest_path, source in _iter_external_candidates(external_root_path):
-		if not manifest_path.is_file():
-			logger.debug("Skipping %s engine candidate: manifest missing", name)
-			continue
+	for name, manifest_path in workspace_engines:
 		manifest = _load_manifest(manifest_path, logger=logger)
 		if manifest is None:
 			continue
@@ -202,7 +234,7 @@ def discover_engine_specs(
 				worldvoice_version,
 			)
 		import_root = str(manifest_path.parent.parent)
-		specs.append(_build_engine_spec(name, source, name, import_root, manifest, needed))
+		specs.append(_build_engine_spec(name, "external", name, import_root, manifest, needed))
 
 	return specs
 

@@ -9,6 +9,7 @@ from types import ModuleType
 import pytest
 from addon_loader import alias_package
 from hypothesis import HealthCheck, given, settings, strategies as st
+from source_rules import ENGINES_KEPT_ELSEWHERE
 
 WORLDVOICE = Path(__file__).resolve().parents[1] / "addon" / "synthDrivers" / "WorldVoice"
 PACKAGE = "discovery_test_worldvoice"
@@ -494,3 +495,126 @@ def test_the_version_a_bundled_engine_asks_for_is_not_compared(discovery, tmp_pa
 def test_a_workspace_engine_that_needs_this_version_loads(discovery, tmp_path):
 	write_engine(tmp_path / "workspace/VE/VE", json.dumps({KEY: "7.2"}))
 	assert [engine.needs_worldvoice for engine in discover(discovery, tmp_path)] == [None]
+
+
+# One listing for each engine name (2026-12-26-engine-interface-design.md, 3.5)
+
+READY = """
+class Voice:
+	@classmethod
+	def ready(cls):
+		return {ready}
+"""
+
+
+@pytest.fixture
+def bundled(monkeypatch, tmp_path):
+	"""A bundled VE that must not be imported, in the package discover() names."""
+	package = tmp_path / "driver/VE"
+	write_engine(package, '{"label": "Bundled"}')
+	(package / "__init__.py").write_text("raise AssertionError('imported')", encoding="utf-8")
+	alias_package(monkeypatch, "no_such_package")
+	alias_package(monkeypatch, "no_such_package.driver", tmp_path / "driver")
+
+
+def in_use(tmp_path, folder="VE/VE"):
+	return ("info", f"Using the VE engine in {tmp_path / 'workspace' / folder}, not the one in the add-on")
+
+
+@pytest.mark.parametrize("ready", [True, False])
+def test_a_workspace_engine_replaces_the_bundled_one(discovery, bundled, imported, tmp_path, ready):
+	# Also when it is not ready: a quiet return to the bundled engine would hide that the user's is broken.
+	imported.append("VE")
+	package = tmp_path / "workspace/VE/VE"
+	write_engine(package, '{"label": "Mine", "defaultEnabled": true}')
+	(package / "__init__.py").write_text(READY.format(ready=ready), encoding="utf-8")
+	log = Log()
+
+	specs = discover(discovery, tmp_path, log=log)
+
+	assert [(engine.name, engine.label, engine.source) for engine in specs] == [("VE", "Mine", "external")]
+	assert log.lines == [in_use(tmp_path)]
+	loaded = discovery.load_enabled_engine_classes(specs, {}, logger=log)
+	assert [voice.__module__ for voice in loaded.values()] == (["VE"] if ready else [])
+	assert [line for line in log.lines if line[0] == "error"] == []
+
+
+def test_a_workspace_engine_that_needs_a_newer_worldvoice_still_replaces(discovery, bundled, tmp_path):
+	write_engine(tmp_path / "workspace/VE/VE", json.dumps({KEY: "7.3"}))
+	log = Log()
+	(engine,) = discover(discovery, tmp_path, log=log)
+	assert engine.needs_worldvoice == "7.3"
+	assert log.lines == [
+		in_use(tmp_path),
+		("warning", "Skipping VE engine candidate: it needs WorldVoice 7.3 or later, and this is 7.2"),
+	]
+
+
+def test_a_workspace_engine_with_a_broken_manifest_still_replaces(discovery, bundled, tmp_path):
+	write_engine(tmp_path / "workspace/VE/VE", "{")
+	log = Log()
+	assert discover(discovery, tmp_path, log=log) == []
+	assert log.lines[0] == in_use(tmp_path)
+	assert log.lines[1][1].startswith("Skipping VE engine candidate: invalid manifest")
+
+
+def test_the_data_of_a_bundled_engine_does_not_replace_it(discovery, bundled, tmp_path):
+	# Every VE user has common and lib here. A package without a manifest is no engine either.
+	workspace = tmp_path / "workspace"
+	(workspace / "VE/common").mkdir(parents=True)
+	(workspace / "VE/lib").mkdir()
+	assert [engine.source for engine in discover(discovery, tmp_path)] == ["internal"]
+	(workspace / "VE/VE").mkdir()
+	assert [engine.source for engine in discover(discovery, tmp_path)] == ["internal"]
+	(workspace / "VE/VE/__init__.py").write_text("", encoding="utf-8")
+	log = Log()
+	assert [engine.source for engine in discover(discovery, tmp_path, log=log)] == ["internal"]
+	assert log.lines == [("debug", "Skipping VE engine candidate: manifest missing")]
+
+
+def test_a_folder_that_differs_in_case_has_the_name_of_the_package(discovery, bundled, tmp_path):
+	# Windows unpacks VE/VE/ into an older data folder ve, and Python imports VE only as VE.
+	write_engine(tmp_path / "workspace/ve/VE", "{}")
+	log = Log()
+	(engine,) = discover(discovery, tmp_path, log=log)
+	assert (engine.name, engine.module_name, engine.source) == ("VE", "VE", "external")
+	assert engine.import_root == str(tmp_path / "workspace/ve")
+	assert log.lines == [in_use(tmp_path, "ve/VE")]
+
+
+def test_a_package_whose_own_name_differs_in_case_replaces_too(discovery, bundled, tmp_path):
+	# Two engines that Windows cannot tell apart would share one import; the name check then reports it.
+	write_engine(tmp_path / "workspace/VE/ve", "{}")
+	assert [(engine.name, engine.source) for engine in discover(discovery, tmp_path)] == [("ve", "external")]
+
+
+@pytest.mark.parametrize("name", ["Espeak", "espeak", "OneCore", "SAPI5"])
+def test_no_workspace_folder_replaces_an_engine_of_worldvoices_own(discovery, tmp_path, name):
+	write_engine(tmp_path / "driver/Espeak", "{}")
+	package = tmp_path / "workspace" / name / name
+	write_engine(package, "{}")
+	log = Log()
+	specs = discover(discovery, tmp_path, log=log)
+	assert [(engine.name, engine.source) for engine in specs] == [("Espeak", "internal")]
+	assert log.lines == [
+		("warning", f"Ignoring {package}: {name} is one of WorldVoice's own engines"),
+	]
+
+
+def test_own_engines_are_those_that_are_not_kept_elsewhere(discovery):
+	bundled = {path.parent.name for path in (WORLDVOICE / "driver").glob("*/manifest.json")}
+	assert bundled - ENGINES_KEPT_ELSEWHERE == discovery.OWN_ENGINES
+
+
+def test_a_workspace_folder_that_cannot_be_listed_is_no_engine(discovery, bundled, monkeypatch, tmp_path):
+	locked = tmp_path / "workspace/VE"
+	write_engine(locked / "VE", "{}")
+	iterdir = Path.iterdir
+
+	def deny(path):
+		if path == locked:
+			raise PermissionError(path)
+		return iterdir(path)
+
+	monkeypatch.setattr(Path, "iterdir", deny)
+	assert [engine.source for engine in discover(discovery, tmp_path)] == ["internal"]
