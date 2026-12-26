@@ -7,8 +7,9 @@ import os
 import re
 import sys
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
+from zipfile import ZipFile
 
 from ..bringup import timed
 
@@ -237,6 +238,36 @@ def discover_engine_specs(
 		specs.append(_build_engine_spec(name, "external", name, import_root, manifest, needed))
 
 	return specs
+
+
+def archive_engines_too_new(
+	archive_path: str | os.PathLike[str],
+	worldvoice_version: str,
+	logger: Any,
+) -> list[tuple[str, str]]:
+	"""The label and the WorldVoice version of each engine in a zip file that needs a newer WorldVoice.
+
+	A broken manifest is passed over: discovery reports it once the file is imported. Raises BadZipFile when
+	the file is no archive.
+	"""
+	engines = []
+	with ZipFile(archive_path) as archive:
+		for member in archive.namelist():
+			path = PurePosixPath(member)
+			names = [part.casefold() for part in path.parts]
+			if len(names) != 3 or names[0] != names[1] or names[2] != MANIFEST_FILENAME:
+				continue
+			try:
+				manifest = json.loads(archive.read(member).decode("utf-8"))
+			except ValueError:
+				continue
+			if not isinstance(manifest, dict):
+				continue
+			name = path.parent.name
+			needed = missing_version(manifest, name, worldvoice_version, logger)
+			if needed:
+				engines.append((str(manifest.get("label") or name), needed))
+	return engines
 
 
 def _pre_rename_contract_names(voice: Any) -> list[str]:

@@ -3,6 +3,7 @@
 import importlib
 import json
 import sys
+import zipfile
 from pathlib import Path
 from types import ModuleType
 
@@ -618,3 +619,51 @@ def test_a_workspace_folder_that_cannot_be_listed_is_no_engine(discovery, bundle
 
 	monkeypatch.setattr(Path, "iterdir", deny)
 	assert [engine.source for engine in discover(discovery, tmp_path)] == ["internal"]
+
+
+# Reading an archive before it is imported (2026-12-26-engine-interface-design.md, 3.4)
+
+
+def archive_of(tmp_path, members):
+	path = tmp_path / "engine.zip"
+	with zipfile.ZipFile(path, "w") as archive:
+		for name, content in members.items():
+			archive.writestr(name, content)
+	return path
+
+
+TOO_NEW = json.dumps({"label": "VE engine", KEY: "7.3"})
+
+
+@pytest.mark.parametrize(
+	("members", "found"),
+	[
+		({"VE/VE/manifest.json": TOO_NEW}, [("VE engine", "7.3")]),
+		({"VE/VE/manifest.json": json.dumps({KEY: "7.3"})}, [("VE", "7.3")]),
+		({"ve/VE/Manifest.json": TOO_NEW}, [("VE engine", "7.3")]),
+		({"./VE/VE/manifest.json": TOO_NEW}, [("VE engine", "7.3")]),
+		(
+			{"IBM/IBM/manifest.json": "{}", "VE/VE/manifest.json": TOO_NEW, "X/X/manifest.json": TOO_NEW},
+			[("VE engine", "7.3"), ("VE engine", "7.3")],
+		),
+		({"VE/VE/manifest.json": json.dumps({KEY: "7.2"})}, []),
+		({"VE/VE/manifest.json": "{}"}, []),
+		# Voice data, and manifests that are not an engine's.
+		({"VE/common/voice.dat": "x", "VE/lib/": ""}, []),
+		({"manifest.json": TOO_NEW, "VE/manifest.json": TOO_NEW, "VE/other/manifest.json": TOO_NEW}, []),
+		({"VE/VE/driver/manifest.json": TOO_NEW}, []),
+		# Discovery reports these after the import, as for files copied by hand.
+		({"VE/VE/manifest.json": "{"}, []),
+		({"VE/VE/manifest.json": b"\xff"}, []),
+		({"VE/VE/manifest.json": "[]"}, []),
+	],
+)
+def test_an_archive_names_the_engines_that_need_a_newer_worldvoice(discovery, tmp_path, members, found):
+	archive = archive_of(tmp_path, members)
+	assert discovery.archive_engines_too_new(archive, "7.2", Log()) == found
+
+
+def test_an_archive_that_is_none_raises_as_its_import_does(discovery, tmp_path):
+	(tmp_path / "broken.zip").write_text("no archive", encoding="utf-8")
+	with pytest.raises(zipfile.BadZipFile):
+		discovery.archive_engines_too_new(tmp_path / "broken.zip", "7.2", Log())

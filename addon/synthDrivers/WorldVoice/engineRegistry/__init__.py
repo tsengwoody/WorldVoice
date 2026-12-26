@@ -13,6 +13,7 @@ from logHandler import log
 from ..workspace import workspace_path
 from .discovery import (
 	EngineSpec,
+	archive_engines_too_new,
 	discover_engine_specs,
 	get_engine_enabled as _get_engine_enabled,
 	load_enabled_engine_classes,
@@ -27,12 +28,15 @@ WVW_PATH = workspace_path()
 INTERNAL_DRIVER_ROOT = os.path.join(PACKAGE_ROOT, "driver")
 INTERNAL_DRIVER_PACKAGE = f"{__package__.rsplit('.', 1)[0]}.driver"
 
+WORLDVOICE_VERSION = addonHandler.getCodeAddon().manifest["version"]
+
 ENGINE_SPECS = tuple(
 	discover_engine_specs(
 		internal_root=INTERNAL_DRIVER_ROOT,
 		internal_package=INTERNAL_DRIVER_PACKAGE,
 		external_root=WVW_PATH,
 		logger=log,
+		worldvoice_version=WORLDVOICE_VERSION,
 	),
 )
 ENGINE_SPEC_INDEX = {spec.name: spec for spec in ENGINE_SPECS}
@@ -50,6 +54,11 @@ def available_engine_specs() -> tuple[EngineSpec, ...]:
 	engine whose files come back is listed at the next call without restarting NVDA.
 	"""
 	return tuple(spec for spec in ENGINE_SPECS if load_engine_class(spec, logger=log) is not None)
+
+
+def engines_too_new(archive_path: str) -> list[tuple[str, str]]:
+	"""The label and needed version of each engine in a zip file that needs a newer WorldVoice than this."""
+	return archive_engines_too_new(archive_path, WORLDVOICE_VERSION, log)
 
 
 def get_engine_enabled(engine_name: str, engine_config) -> bool:

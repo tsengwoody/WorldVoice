@@ -7,7 +7,9 @@ internal driver is imported.
 """
 
 import importlib
+import json
 import sys
+import zipfile
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -16,6 +18,7 @@ from addon_loader import WORLDVOICE, alias_package
 
 PACKAGE = "engine_registry_test_worldvoice"
 EXTERNAL = "wv_registry_external_engine"
+TOO_NEW = {"minimumWorldVoiceVersion": "7.3", "defaultEnabled": True}
 VOICE_SOURCE = """
 class Voice:
 	engine = "{name}"
@@ -35,8 +38,16 @@ def engines(stub_modules, monkeypatch, tmp_path):
 	package.mkdir(parents=True)
 	(package / "__init__.py").write_text(VOICE_SOURCE.format(name=EXTERNAL), encoding="utf-8")
 	(package / "manifest.json").write_text('{"label": "External", "defaultEnabled": true}', encoding="utf-8")
+	too_new = package.parents[1] / "wv_too_new/wv_too_new"
+	too_new.mkdir(parents=True)
+	(too_new / "__init__.py").write_text("raise AssertionError('imported')", encoding="utf-8")
+	(too_new / "manifest.json").write_text(json.dumps(TOO_NEW), encoding="utf-8")
 	logged = []
-	stub_modules.module("addonHandler", initTranslation=lambda: None)
+	stub_modules.module(
+		"addonHandler",
+		initTranslation=lambda: None,
+		getCodeAddon=lambda: SimpleNamespace(manifest={"version": "7.2-test-1"}),
+	)
 	stub_modules.module(
 		"logHandler",
 		log=SimpleNamespace(
@@ -61,8 +72,8 @@ def test_import_discovers_the_bundled_drivers_then_the_workspace_engines(engines
 	}
 	assert own == {"Espeak": True, "OneCore": True, "SAPI5": True}
 	assert all(spec.module_name == f"{PACKAGE}.driver.{spec.name}" for spec in internal)
-	assert specs[-1].name == EXTERNAL and specs[-1].source == "external"
-	assert engines.module.ENGINE_SPEC_INDEX[EXTERNAL] is specs[-1]
+	assert [spec.name for spec in specs if spec.source == "external"] == [EXTERNAL, "wv_too_new"]
+	assert engines.module.ENGINE_SPEC_INDEX[EXTERNAL] is specs[-2]
 
 
 def test_ready_engine_classes_loads_only_the_enabled_ready_engines(engines):
@@ -72,7 +83,7 @@ def test_ready_engine_classes_loads_only_the_enabled_ready_engines(engines):
 	ready = module.ready_engine_classes(config)
 	assert list(ready) == [EXTERNAL]
 	assert ready[EXTERNAL].__module__ == EXTERNAL
-	assert engines.logged == []
+	assert [level for level, *_message in engines.logged] == ["warning"]  # the engine that is too new
 	assert module.ready_engine_classes({**config, EXTERNAL: "False"}) == {}
 
 
@@ -112,6 +123,20 @@ def test_available_engine_specs_keeps_ready_engines_in_order_enabled_or_not(engi
 		(specs["Off"], specs["Unready"], specs["Broken"], external),
 	)
 
+	engines.logged.clear()
+
 	# Not cached: each call asks again, and the enabled flag plays no part.
 	assert module.available_engine_specs() == (specs["Off"], external)
 	assert engines.logged == [("error", "Failed to load ready state for %s: %s", "Broken", error)]
+
+
+def test_engines_are_compared_with_the_version_in_the_add_ons_manifest(engines, tmp_path):
+	module = engines.module
+	assert module.WORLDVOICE_VERSION == "7.2-test-1"
+	assert {spec.name: spec.needs_worldvoice for spec in module.ENGINE_SPECS if spec.needs_worldvoice} == {
+		"wv_too_new": "7.3",
+	}
+	assert "wv_too_new" not in [spec.name for spec in module.available_engine_specs()]
+	with zipfile.ZipFile(tmp_path / "engine.zip", "w") as archive:
+		archive.writestr("New/New/manifest.json", json.dumps(TOO_NEW))
+	assert module.engines_too_new(str(tmp_path / "engine.zip")) == [("New", "7.3")]
