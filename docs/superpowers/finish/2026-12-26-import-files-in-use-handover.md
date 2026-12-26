@@ -8,6 +8,8 @@ Branch `fix/import-files-in-use`, base `master` `0671baa`, ready for the final r
 - **File Import** unpacks the archive into `WorldVoice-workspace/_import/<number>` in the background, with NVDA's "please wait" dialog. No engine changes until NVDA starts the next time, also after Cancel.
 - **At the start**, before any engine is looked for, `engineRegistry/archive_import.py` puts it in place by renames. If one fails, all are undone and the import waits for the next start. If NVDA or Windows stops in between, the next start goes on. An engine that is half in place is not loaded in that session; eSpeak, OneCore and SAPI5 always are.
 - **Kept**: every file the archive does not contain. The one exception: `.py`, `.pyc` and `.pyd` files of the package that the new package lacks.
+- **Not flushed** (user, 2026-12-26): only the list of an import is flushed to the disk, not each file. After a power loss or a crash of Windows shortly after an import, the engine may have damaged files; importing the archive again repairs it, as with the version before this fix. Restarting NVDA or Windows, and NVDA crashing at any moment, are not affected.
+- **A damaged import** (list or unpacked file broken) waits and is named in the panel. Importing the file again, or a newer one with the same engines, replaces it. If it was half in place, the next start first puts the old files back. Spec §4.5.
 - **Told**: the Speech Engine panel names imports that are not in use yet; the log gives the reason. No dialog at the start.
 - **Archives in the add-on's `core` folder** go the same way. `coreArchive.py` is gone.
 
@@ -15,13 +17,14 @@ Branch `fix/import-files-in-use`, base `master` `0671baa`, ready for the final r
 
 | Check | Result |
 |---|---|
-| WorldVoice suite | 2835 passed, 0 skipped (baseline 2760). +74 for the new module, +6 registry, +2 panel, +1 menu; −3 install tasks, −5 reading a zip file |
+| WorldVoice suite | 2849 passed, 0 skipped (baseline 2760). +88 for the new module, +6 registry, +2 panel, +1 menu; −3 install tasks, −5 reading a zip file |
 | Engine suite against this branch | 646 passed, 0 skipped |
 | `export --check` of RHVoice, VE, Cerence | matches |
 | `prek run --all-files`, `git diff --check`, `msgfmt --check` | clean |
-| mutmut on `archive_import.py` | 466 mutants, 10 left, all without an effect (`"UTF-8"`, `None` for `False`, a comparison of equal parts) |
-| Every interruption, full search | 71 states of the disk, 6596 interrupted starts, 66 s; in the suite a smaller search of about 3 s |
-| Tests of the module, the registry and the install tasks on Python 3.11.18 and 3.13.18 | 95 passed on each |
+| mutmut on `archive_import.py` | 557 mutants, 13 left: 10 without an effect (`"UTF-8"`, `None` for `False`, equal parts), 3 change the inner text of one log line |
+| Every interruption, full search | 71 states of the disk, 6596 interrupted starts, and in each state every list damaged and removed; 69 s. In the suite a smaller search of about 3 s |
+| Time of an import (3 runs each: before the fix; with a flush of each file; now) | 60 × 0.4 MB: 0.04–0.07 s; 1.8–3.0 s; 0.07–0.09 s. 400 × 1 MB: 1.0 s; 18–24 s; 0.5 s. 3 × 200 MB: 0.9 s; 4–5 s; 1.4 s |
+| Tests of the module, the registry and the install tasks on Python 3.11.18 and 3.13.18 | 109 passed on each |
 | End to end with real packages of IBM and VE, first and current version, stand-ins for the DLLs, one process for each start | import, Cancel: nothing changed; start with a locked DLL: old engine complete, import waits; next start: new engine complete, the user's dictionary and voice kept, `_import` gone |
 
 Everything ran on Linux. Refused operations are patched `os` functions.
@@ -31,6 +34,10 @@ Everything ran on Linux. Refused operations are patched `os` functions.
 - Ruling: names with drives, backslashes and dots at the end of a folder's name are no longer tested, because `ZipFile.extract` treats them only on Windows. The check now reads the paths that were really written, so it needs no imitation of these rules. Cost if wrong: an engine that is too new is imported, and discovery refuses it after the restart.
 - Ruling: the suite's search uses two of the four kinds of trouble (power loss, files in use), to stay at about 3 s. `ARCHIVE_IMPORT_SEARCH=full` runs all. Cost if wrong: a mistake after a single other error is found only by the full run.
 - Ruling: an engine that is too new in a `core` archive is tested in two halves, installation and next start. Cost if wrong: none seen; both use the same files on the disk.
+
+## Known limits
+
+Spec §8 lists the states in which importing the file again does not help, and what does: something else lies where a file belongs, a file is refused at every start, a link to another drive, imports that wait behind such a one or behind one that needs a newer WorldVoice, and damaged data without a package. The old engine works in all of them, unless files are half in place.
 
 ## To check on Windows
 

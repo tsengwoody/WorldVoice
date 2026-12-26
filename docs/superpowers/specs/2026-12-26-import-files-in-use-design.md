@@ -21,9 +21,10 @@ Phase 5 lists it as an open risk (`2026-12-26-engine-interface-design.md`, §9).
 | D3: the replaced files are kept until every new file is in place, then deleted. No older version is kept (§4.3) | as D1 |
 | D4: an import that cannot be put in place waits and is tried again at each start (§4.5) | as D1 |
 | D5: unpacking runs in the background with NVDA's "please wait" dialog (§4.7) | as D1 |
+| D6: the unpacked files are not flushed to the disk; only `files.json` is. A power loss is too unlikely to make every import slower (§4.7, §8) | Decided by the user (2026-12-26) |
 | No dialog at NVDA's start; failures are told in the Speech Engine panel and the log | Decided by the user for phase 5 (2026-12-26) |
 
-Goals: after every start each engine is completely old or completely new, or is not loaded in that session; nothing the user has is lost; the user is told in words when an import is waiting.
+Goals: after every start each engine is completely old or completely new, or is not loaded in that session (the two exceptions are in §4.5 and §8); nothing the user has is lost; the user is told in words when an import is waiting.
 
 Non-goals: new packages or downloads (phase 6); a way to go back to the previous version; a check that a new engine works; files copied by hand; archives with a wrong folder layout.
 
@@ -68,9 +69,9 @@ WorldVoice-workspace/_import/
   2/...              the next import
 ```
 
-1. Unpack every member into `_import/<n>/new`, where `n` is one more than the highest number there, and flush each file to the disk.
+1. Unpack every member into `_import/<n>/new`, where `n` is one more than the highest number there.
 2. Read the engine manifests **in the unpacked files** and refuse the import if one needs a newer WorldVoice, with today's message. `_import/<n>` is deleted; the workspace is unchanged.
-3. Write `files.json` under another name, flush it, rename it. Only now does the import exist.
+3. Write `files.json` under another name, flush it to the disk, rename it. Only now does the import exist. The flush makes sure that the list, which everything later relies on, is complete when it has its name.
 4. Ask about the restart.
 
 If anything fails (corrupt or encrypted archive, full disk, no write access), `_import/<n>` is deleted and the user hears "Import fail" as today. That now means that nothing has changed.
@@ -78,7 +79,7 @@ If anything fails (corrupt or encrypted archive, full disk, no write access), `_
 - **Inside the workspace**, so that every later move is a rename on one volume, also when the whole workspace is a link to another drive. Discovery finds no engine in `_import` (`engineRegistry/discovery.py:106-117`), and older versions of WorldVoice ignore it.
 - **Why unpack and not keep the zip file**: unpacking takes the time and can fail for lack of space or because of a bad archive. Both belong to the moment when the user is there.
 - **Member names**: `ZipFile.extract` drops drives, roots and `..`, and replaces characters Windows forbids, so nothing leaves `new`. The list holds the paths that were really written. It also makes the check in step 2 exact: `_extracted_parts` and the reading of the zip file (`discovery.py:256-292`), which only imitate extraction and miss the replaced characters, are removed.
-- **Members below `_import/`** are left out, as in a zip file of somebody's whole workspace.
+- **Members below `_import/`** are left out and deleted at once, as in a zip file of somebody's whole workspace. Only files that will be put in place may be in `new`: §4.5 relies on it.
 - **No second pass**: `testzip` (`G:coreArchive.py:17`) reads the whole archive once more, before extraction. It is not needed, because extraction checks each checksum and a failure harms nothing.
 - **Two imports before one restart** are put in place in their order, which gives the same result as today. When a new import covers every file of an older waiting one, the older one is dropped. A file counts as covered when the new archive contains it, or when it lies in a package that the new archive also contains. So importing the same archive twice, or a newer version, leaves one import. An import that has an `old` folder is never dropped.
 - **Leftovers**: a folder without `files.json` is never an import, and it is deleted at the next start; if Windows refuses, at a later one. Its number is not used again while it exists. When unpacking was interrupted, the log says so.
@@ -90,7 +91,7 @@ If anything fails (corrupt or encrypted archive, full disk, no write access), `_
 
 For each import, in order of the numbers:
 
-1. No `files.json`: an unfinished unpacking, or remains of a finished import. Delete the folder.
+1. No `files.json`: an unfinished unpacking, or remains of a finished import. Delete the folder. The exception is a folder with files in both `new` and `old`; see "A damaged import" in §4.5.
 2. A manifest in it needs a newer WorldVoice than this one: leave it waiting. This happens when WorldVoice was downgraded after the import, or with an archive from the `core` folder. An import that has `old` was begun already and is finished; discovery then refuses the engine and says why, as in phase 5.
 3. Check that all listed files are there, then create `old`.
 4. Move aside into `old` the Python files that go (§4.4). Then, for each listed file: move the present file to `old`, move the new one to its place.
@@ -99,7 +100,7 @@ For each import, in order of the numbers:
 Every move is one rename (`os.replace`) and is retried for up to about a second when it is refused. NVDA does the same for its own files, with longer waits (`N:installer.py:785`).
 
 - **A move fails**: all moves are undone, also those of an earlier start that was interrupted: new files go back to `new`, whether they replaced something or not, and the old ones to their places. Then the folders that are empty now are removed, but never a link to another folder. `old` disappears, the old engine is complete again, and the import waits.
-- **Crash or power loss in between**: the next start finds `files.json` and `old` and goes on. A file no longer in `new` has been moved already.
+- **NVDA or Windows ends in between**: the next start finds `files.json` and `old` and goes on. A file no longer in `new` has been moved already.
 - **Undoing fails as well**: `old` stays, and the engines whose folders the import touches are **not loaded** in this session, neither the bundled nor the workspace copy. The next start goes on. eSpeak, OneCore and SAPI5 are never affected.
 - **A folder where a file belongs** is never moved or deleted; it counts as a failed move.
 - **Nothing raises**: every import has its own `except Exception`, which logs the error and leaves the import waiting.
@@ -127,6 +128,13 @@ The Speech Engine panel names each waiting archive in the place phase 5 made for
 
 The way out for the user: restart Windows, which ends whatever holds the file, or import the archive again, or a newer one, which replaces the waiting import.
 
+**A damaged import** can never be put in place. Either its list cannot be parsed (empty, zeros, cut off, wrong types), or an unpacked file is gone. This is different from a list that Windows does not let us read now: that one is only tried again later. A damaged import waits like any other, the log says that it has to be imported again, and the panel names it. When its list is damaged, the archive's name is lost with it, and the panel shows the names of its folders, such as "VE".
+
+- **Importing again** deletes it, but only when it has no `old`, so nothing in the workspace has been touched. The new import must contain all its files as above, or, because it could never be finished, the packages of all engines in it. So a newer archive works too, even without some of the data.
+- **What already waited behind it goes on waiting.** A search over all states of the disk showed why: without the damaged package, the data that was imported after it would go in over the old package, which is the mixture again.
+- **With `old`**, its list damaged or missing: the start first moves every file in `old` back to its place and the new ones that took their places to `new`. All files of the user and of the old engine are there again, and the engine is loaded. If a move fails, `old` stays, the engine is not loaded, and the next start tries again. After that the import has no `old`, and importing the file again replaces it. An import made while `old` was still there does not; the file has to be imported once more.
+- **What this cannot do**: new files that had already been put in place and replaced nothing stay there, because only the list named them. Mostly they do no harm. A new folder with an `__init__.py` could take the place of an old module of the same name; then the old engine may fail until the file is imported again, which removes everything outdated. The list is written once, flushed and never changed, so this needs a fault of the disk or a hand in the folder, exactly between two starts.
+
 ### 4.6 Special starts
 
 - **Secure screens** use a copy of the configuration (`N:nvda.pyw:264-269`), made when the user copies the settings; it includes `_import` (`N:config/__init__.py:346-383`). **The NVDA launcher** works on the user's configuration before the user has decided to install. NVDA's rule for both is not to write (`N:NVDAState.py:336-343`, the same in 2024.1), and WorldVoice follows it: when `shouldWriteToDisk()` is false it changes nothing, uses the old files, and still leaves out an engine that is half in place.
@@ -139,7 +147,8 @@ The way out for the user: restart Windows, which ends whatever holds the file, o
 
 - **Space**: the new files exist once and are moved, not copied. During an update the old and the new version of the replaced files exist together, until the next start is over.
 - **At the start**: only renames, whatever the size. Measured in this container: 400 files of 1 MB in 0.08 s, over existing files 0.16 s; 3 files of 200 MB over existing ones 0.10 s. Without a waiting import, one folder is looked up. When a file is locked, about a second is added for each import. Windows: unverified, §7.
-- **At the import**: today NVDA is frozen and silent while it unpacks. Flushing makes this longer: the same 400 files took 1.3 s before and 23.5 s now on this slow disk; 60 files took 0.1 s and 2.2 s. Flushing is needed, because the log of NTFS protects its own structures against a power loss, but not, as far as is known, the content of files that Windows has not written yet (unverified); without it an import could be put in place with files full of zeros. So unpacking moves to a background thread with `gui.IndeterminateProgressDialog` and `systemUtils.ExecAndPump`, as NVDA does when it copies its settings (`N:gui/settingsDialogs.py:1013-1023`; both exist in 2024.1). NVDA keeps speaking and beeps or says "Please wait". This is better than today, and phase 6 needs it for large voices.
+- **At the import**: about as long as before the fix. Three runs each in this container: 60 files of 0.4 MB 0.04–0.07 s before, 0.07–0.09 s now; 400 files of 1 MB 1.0 s before, 0.5 s now; 3 files of 200 MB 0.9 s before, 1.4 s now. Flushing every file to the disk as well took 2–3 s, 18–24 s and 4–5 s; the user decided against it (D6).
+- **In the background**: today NVDA is frozen and silent while it unpacks, which is long for large voices. So unpacking moves to a background thread with `gui.IndeterminateProgressDialog` and `systemUtils.ExecAndPump`, as NVDA does when it copies its settings (`N:gui/settingsDialogs.py:1013-1023`; both exist in 2024.1). NVDA keeps speaking and beeps or says "Please wait". Phase 6 needs it for large voices, too.
 - **In the thread** only files are touched and the log is written; paths and the version are read beforehand, and translations and dialogs come afterwards. `ExecAndPump` raises an error of the thread again in the GUI thread. In 2024.1 it does not hand back a result (`funcRes` came later), so the function stores it itself. Choosing File Import again meanwhile only says "Please wait while the file is imported."
 - **NVDA is asked to exit meanwhile**: it closes its windows, and the process ends when the unpacking is done, because `ExecAndPump` waits for it. The import is then complete, and no question is asked (`N:gui/message.py:136-140`). On a **restart** the new NVDA is started before the old one has ended (`N:core.py:479-483`) and ends it by force after four seconds (`N:nvda.pyw:110-140`). An unpacking that needs longer is lost: nothing has changed, the remains are deleted, and only the log tells it.
 
@@ -190,6 +199,7 @@ zh_TW readme, "下一版更新", proposed:
 
 - **A locked file on Linux**: `os.replace` is patched to raise `PermissionError` for chosen source paths (Python maps both access denied and sharing violation to it), and the waiting time is set to zero. A loaded DLL, which can be renamed but not deleted, is a patched `shutil.rmtree`. File permissions are no use, because the tests may run as root.
 - **Every interruption**: the search of §4.3 is a test. The suite runs it with a small package, power losses and lasting refusals, in about three seconds; with `ARCHIVE_IMPORT_SEARCH=full` it runs completely, in about a minute.
+- **Damaged imports**: in every state of the disk that the search reaches, each list is damaged and removed. No user file may be lost, all files of one version must be there, and importing again must give the complete new engine.
 - **Import**: corrupt, encrypted and full disk leave no trace and keep an earlier waiting import; names with `..`, drives, roots and `_import/`; the phase 5 cases of engines that are too new, now on unpacked files; the same archive twice; a newer package; package and data in two archives, in both orders.
 - **Start**: package, data only, both; removed Python files; IBM dictionaries and `etidev.dll` kept; a folder in place of a file; a missing unpacked file; too new after a downgrade; a waiting import holds back the same folder only; read-only start; an engine that is half in place is not loaded, the own engines are.
 - **Registry**: imports are put in place before discovery; no error leaves the module. **Panel, menu, installTasks**: notices, the background call, the archive in `core`.
@@ -209,6 +219,7 @@ zh_TW readme, "下一版更新", proposed:
 
 | Risk | Answer |
 |---|---|
+| A power loss or a crash of Windows shortly after an import, before Windows has written the unpacked files to the disk | They may be there with their size, but with zeros in them, and nothing notices it. The next start puts them in place, and the engine may fail. **Importing the archive again repairs it**, as with the version before this fix. An ordinary restart or shutdown of NVDA or Windows is not affected, nor is NVDA ending or crashing at any moment, also while files are put in place: Windows still writes them. Accepted by the user (D6) |
 | Power loss on FAT or exFAT, as on many USB sticks with portable copies | These have no journal; nothing can be promised. NTFS records its changes in a log ([NTFS overview](https://learn.microsoft.com/en-us/windows-server/storage/file-server/ntfs-overview)); that renames survive in their order is expected but unverified |
 | Two archives that belong together, and only one is put in place | Each import is complete in itself. The same top folder keeps the order, so a later part never arrives without the earlier one |
 | One engine folder, not the whole workspace, is a link to another drive | The rename fails, the import waits, the old engine stays. Copying between drives would need steps of its own for a crash; left out because it is rare |
@@ -216,12 +227,26 @@ zh_TW readme, "下一版更新", proposed:
 | An import waits because its engine needs a newer WorldVoice, which only happens after a downgrade or with an archive from the `core` folder, and the user then imports an older version of that engine | It replaces the waiting one, unless that one also has data the older archive lacks; then both wait until WorldVoice is updated. The panel names both |
 | WorldVoice is downgraded to 7.1 or older while an import waits | It is ignored, and put in place after the next upgrade |
 | A read-only file among the replaced ones cannot be deleted | It stays in `_import` and does no harm; each start tries again |
-| Files that vanish from `_import` between two starts, for instance through antivirus software | Before the first move all files are checked; if one is missing, nothing is touched and the import waits. Only a loss in the middle of an interrupted import is not noticed |
+| Files that vanish from `_import` between two starts, for instance through antivirus software | Before the first move all files are checked; if one is missing, nothing is touched, and the import counts as damaged (§4.5). Only a loss in the middle of an interrupted import is not noticed |
+
+**When importing the file again does not help**, although the panel suggests it. In each case the old engine stays complete, or is not loaded while files are half in place, and the log names the cause:
+
+| State | What helps |
+|---|---|
+| A folder is where a file belongs, or a file where a folder belongs | remove it by hand |
+| A file is refused at every start: missing rights, or a program that starts with Windows and holds it | close the program or correct the rights |
+| The engine's folder is a link to another drive | none; copy the files by hand |
+| An import waits for one of these, and does not contain all its files | what helps the first one |
+| An import waits for one with an engine that needs a newer WorldVoice, and does not contain all its files | update WorldVoice; the panel says so in the other line |
+| Damaged data without a package: a different archive does not replace it, since nobody knows what belongs together | import the same archive again |
+| The import was made while a half placed one with a damaged list still had `old` | import once more after the next start |
+
+Removing the import's folder in `WorldVoice-workspace\_import` by hand ends each of them, as long as it has no `old` folder.
 
 Left out: keeping the previous version, a message after success, progress in percent, a button to cancel a waiting import, copying between drives, a lock between two Windows sessions.
 
 ## 9. Size
 
-`archive_import.py` has 276 lines without the blank ones, more than the 190 expected from the prototype: folders that become empty, links, errors that must not be hidden, and the log came on top. `coreArchive.py` (35 lines) and the reading of the zip file in `discovery.py` are gone.
+`archive_import.py` has 315 lines without the blank ones, more than the 190 expected from the prototype: folders that become empty, links, errors that must not be hidden, damaged imports, and the log came on top. `coreArchive.py` (35 lines) and the reading of the zip file in `discovery.py` are gone.
 
 There are no open questions for the user.
