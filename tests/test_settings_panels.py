@@ -350,9 +350,16 @@ def test_pipeline_panel_saved_unchanged_keeps_the_stored_settings(monkeypatch):
 ENGINES = (("OneCore", "OneCore voices", True), ("SAPI5", "SAPI5 voices", False), ("VE", "Vocalizer", False))
 
 
-def engine_env(monkeypatch, stored, answers=None, unavailable=(), too_new=None):
+def engine_env(monkeypatch, stored, answers=None, unavailable=(), too_new=None, waiting=()):
 	conf = {**worldvoice_conf(engine=stored), "speech": {"WorldVoice": {}}}
-	env = load_settings_dialog(monkeypatch, conf=conf, engines=ENGINES, too_new=too_new, answers=answers)
+	env = load_settings_dialog(
+		monkeypatch,
+		conf=conf,
+		engines=ENGINES,
+		too_new=too_new,
+		waiting=waiting,
+		answers=answers,
+	)
 	env.unavailable_engines = {*unavailable, *(too_new or ())}
 	return env
 
@@ -483,6 +490,35 @@ def test_engine_panel_says_which_engines_need_a_newer_worldvoice(monkeypatch):
 	assert type(text) is StaticText and text.label == notice
 	assert text.wrapped_at == panel.scaleSize(544)
 	assert [box.label for box in group.controls()] == ["OneCore voices"]
+
+
+def test_engine_panel_names_the_imports_that_are_not_in_use_yet(monkeypatch):
+	# Spec 2026-12-26-import-files-in-use: also true for one that only waits for an earlier import.
+	waiting = [("VE.zip", []), ("a.zip", [("New", "7.5")]), ("voice.zip", [])]
+	env = engine_env(monkeypatch, {}, too_new={"VE": "7.3"}, waiting=waiting)
+	panel, sizer = build(env, "SpeechEngineSettingsPanel")
+	too_new = (
+		"The {} speech engine needs WorldVoice {} or later, but this is version 7.2. "
+		"Update WorldVoice to use this engine."
+	)
+	not_in_use = (
+		"The imported file {} is not in use yet. WorldVoice tries again each time NVDA starts. "
+		"If you keep seeing this message, restart Windows or import the file again."
+	)
+	assert panel.panelDescription.splitlines() == [
+		too_new.format("Vocalizer", "7.3"),
+		not_in_use.format("VE.zip"),
+		too_new.format("New", "7.5"),
+		not_in_use.format("voice.zip"),
+	]
+	assert sizer.items[1].item.label == panel.panelDescription
+
+
+def test_engine_panel_shows_a_waiting_import_by_itself(monkeypatch):
+	env = engine_env(monkeypatch, {}, waiting=[("VE.zip", [])])
+	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
+	assert panel.panelDescription.startswith("The imported file VE.zip")
+	assert "\n" not in panel.panelDescription
 
 
 def test_engine_panel_without_such_an_engine_has_no_notice(monkeypatch):

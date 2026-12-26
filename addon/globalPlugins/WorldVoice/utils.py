@@ -37,6 +37,19 @@ def engineNotice(engines: Iterable[tuple[str, str]], installed: str) -> str:
 	)
 
 
+def waitingNotice(imports: Iterable, installed: str) -> str:
+	"""One line for each of engineRegistry's WAITING_IMPORTS, or more when engines in it are too new."""
+	return "\n".join(
+		engineNotice(waiting.too_new, installed)
+		# Translators: Shown in the Speech Engine panel when the files of an imported zip file could not be
+		# used at the last start of NVDA, or wait for an earlier import. {file} is its name, such as VE.zip.
+		or _(
+			"The imported file {file} is not in use yet. WorldVoice tries again each time NVDA starts. If you keep seeing this message, restart Windows or import the file again.",
+		).format(file=waiting.archive)
+		for waiting in imports
+	)
+
+
 def guardErrors(callback=None):
 	"""
 	Decorator that traps any unhandled exception inside an event handler.

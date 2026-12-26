@@ -9,7 +9,6 @@ internal driver is imported.
 import importlib
 import json
 import sys
-import zipfile
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -150,9 +149,6 @@ def test_engines_are_compared_with_the_version_in_the_add_ons_manifest(engines, 
 		"wv_too_new": "7.3",
 	}
 	assert "wv_too_new" not in [spec.name for spec in module.available_engine_specs()]
-	with zipfile.ZipFile(tmp_path / "engine.zip", "w") as archive:
-		archive.writestr("New/New/manifest.json", json.dumps(TOO_NEW))
-	assert module.engines_too_new(str(tmp_path / "engine.zip")) == [("New", "7.3")]
 
 
 # Imported files (2026-12-26-import-files-in-use-design.md)

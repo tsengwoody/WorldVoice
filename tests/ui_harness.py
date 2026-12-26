@@ -10,6 +10,7 @@ panel's handlers after the control's own). A parent keeps its windows in creatio
 modules against these fakes, so module-level code and the real ``guardErrors`` take part.
 """
 
+import threading
 import weakref
 from types import SimpleNamespace
 
@@ -771,14 +772,24 @@ class PipelineLog:
 		self.calls.append("export")
 
 
-def load_settings_dialog(monkeypatch, *, conf=None, synth=None, engines=(), too_new=None, answers=None):
+def load_settings_dialog(
+	monkeypatch,
+	*,
+	conf=None,
+	synth=None,
+	engines=(),
+	too_new=None,
+	waiting=(),
+	answers=None,
+):
 	"""The real dialog.py and panels/, their real utils, pipeline settings and pipeline context.
 
 	``env.module`` is the dialog module, which imports every panel class it offers;
 	``env.panels.<name>`` is each panel module of PANEL_MODULES, where a test replaces a name the
 	panel looks up. conf defaults to a fresh WorldVoice profile plus an empty speech section;
 	synth is what getSynth returns (``env.current[0]`` changes it later). engines are (name,
-	label, default) for ENGINE_SPECS, and those in too_new, {name: version}, need that newer WorldVoice; available_engine_specs leaves out the names in
+	label, default) for ENGINE_SPECS, and those in too_new, {name: version}, need that newer
+	WorldVoice; waiting is WAITING_IMPORTS. available_engine_specs leaves out the names in
 	``env.unavailable_engines``, and get_engine_enabled reads the stored flag. The pipeline log
 	service and its prompts are recorded in ``env.log_calls``; tests replace RolePanelPresenter on
 	``env.panels.role``.
@@ -840,6 +851,7 @@ def load_settings_dialog(monkeypatch, *, conf=None, synth=None, engines=(), too_
 	stubs.module(
 		"synthDrivers.WorldVoice.engineRegistry",
 		ENGINE_SPECS=env.engine_specs,
+		WAITING_IMPORTS=[SimpleNamespace(archive=archive, too_new=refused) for archive, refused in waiting],
 		WORLDVOICE_VERSION="7.2",
 		available_engine_specs=lambda: tuple(
 			spec for spec in env.engine_specs if spec.name not in env.unavailable_engines
@@ -953,8 +965,40 @@ def load_global_plugin(monkeypatch, *, secure=False, log_enabled=False):
 		pipeline_scope=SimpleNamespace(attach_global=record("attach"), detach_global=record("detach")),
 	)
 	stubs.module("synthDrivers.WorldVoice.pipeline.sayAll", patch=record("patch"), unpatch=record("unpatch"))
-	env.workspace = ["workspace"]
-	stubs.module("synthDrivers.WorldVoice.workspace", workspace_path=lambda: env.workspace[0])
+
+	class IndeterminateProgressDialog:
+		def __init__(self, parent, title, message):
+			calls.append(("progress", title, message))
+
+		def done(self):
+			calls.append(("progress done",))
+			if env.exiting:
+				raise RuntimeError(
+					"wrapped C/C++ object of type IndeterminateProgressDialog has been deleted",
+				)
+
+	# Set by a test in which NVDA destroys its windows during the import.
+	env.exiting = False
+	env.gui.IndeterminateProgressDialog = IndeterminateProgressDialog
+
+	class ExecAndPump(threading.Thread):
+		"""NVDA 2024.1's: errors are raised again here, but the function's result is lost."""
+
+		def __init__(self, func, *args, **kwargs):
+			super().__init__()
+			self.task, self.error = lambda: func(*args, **kwargs), None
+			self.start()
+			self.join()
+			if self.error:
+				raise self.error
+
+		def run(self):
+			try:
+				self.task()
+			except Exception as error:  # noqa: BLE001 - handed to the caller, as NVDA does
+				self.error = error
+
+	stubs.module("systemUtils", ExecAndPump=ExecAndPump)
 	package = "worldvoice_plugin_test"
 	env.pipeline_log = PipelineLog(enabled=log_enabled, calls=calls)
 	env.answers_for = {"confirm": env.wx.YES, "export": True, "disable on start": True}
@@ -975,13 +1019,19 @@ def load_global_plugin(monkeypatch, *, secure=False, log_enabled=False):
 	)
 	env.settings_dialog = type("WorldVoiceSettingsDialog", (), {})
 	stubs.module(package + ".dialog", WorldVoiceSettingsDialog=env.settings_dialog)
-	stubs.module(package + ".coreArchive", extractCoreArchive=record("extract"))
 	# The (label, version) of the engines in the archive that need a newer WorldVoice.
 	env.too_new = []
+	# Tests replace it to fail, or to look around during the import.
+	env.import_archive = lambda path: list(env.too_new)
+
+	def import_archive(path):
+		calls.append(("import", path, threading.current_thread() is not threading.main_thread()))
+		return env.import_archive(path)
+
 	stubs.module(
 		"synthDrivers.WorldVoice.engineRegistry",
 		WORLDVOICE_VERSION="7.2",
-		engines_too_new=lambda path: env.calls.append(("check", path)) or env.too_new,
+		import_archive=import_archive,
 	)
 	load_source(monkeypatch, package + ".utils", PLUGIN_DIR / "utils.py")
 	env.module = load_source(monkeypatch, package, PLUGIN_DIR / "__init__.py")

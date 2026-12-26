@@ -3,7 +3,6 @@ from __future__ import annotations
 import importlib
 import json
 import logging
-import ntpath
 import os
 import re
 import sys
@@ -11,7 +10,6 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from zipfile import ZipFile
 
 from ..bringup import timed
 
@@ -278,45 +276,6 @@ def unpacked_engines_too_new(
 		needed = missing_version(manifest, name, worldvoice_version, logger)
 		if needed:
 			engines.append((str(manifest.get("label") or name), needed))
-	return engines
-
-
-def _extracted_parts(member: str) -> list[str]:
-	"""The parts of the path that ZipFile.extract gives member on Windows, relative to the target.
-
-	It drops a drive or share, a root and dots, so /VE/VE/x and C:/VE/VE/x overwrite VE/VE/x as well.
-	"""
-	path = ntpath.splitdrive(member.replace("/", "\\"))[1]
-	return [part for part in (part.rstrip(" .") for part in path.split("\\")) if part]
-
-
-def archive_engines_too_new(
-	archive_path: str | os.PathLike[str],
-	worldvoice_version: str,
-	logger: Any,
-) -> list[tuple[str, str]]:
-	"""The label and the WorldVoice version of each engine in a zip file that needs a newer WorldVoice.
-
-	A broken manifest is passed over: discovery reports it once the file is imported. Raises BadZipFile when
-	the file is no archive.
-	"""
-	engines = []
-	with ZipFile(archive_path) as archive:
-		for member in archive.namelist():
-			parts = _extracted_parts(member)
-			names = [part.casefold() for part in parts]
-			if len(names) != 3 or names[0] != names[1] or names[2] != MANIFEST_FILENAME:
-				continue
-			try:
-				manifest = json.loads(archive.read(member).decode("utf-8"))
-			except ValueError:
-				continue
-			if not isinstance(manifest, dict):
-				continue
-			name = parts[1]
-			needed = missing_version(manifest, name, worldvoice_version, logger)
-			if needed:
-				engines.append((str(manifest.get("label") or name), needed))
 	return engines
 
 

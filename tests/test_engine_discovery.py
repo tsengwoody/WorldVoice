@@ -3,7 +3,6 @@
 import importlib
 import json
 import sys
-import zipfile
 from pathlib import Path
 from types import ModuleType
 
@@ -785,72 +784,3 @@ def test_a_manifest_that_cannot_be_opened_is_an_error(discovery, tmp_path):
 	# Its needed version is unknown, so the import must not go on.
 	with pytest.raises(OSError):
 		discovery.unpacked_engines_too_new(tmp_path, [Path("VE/VE/manifest.json")], "7.2", Log())
-
-
-# Reading an archive before it is imported (2026-12-26-engine-interface-design.md, 3.4)
-
-
-def archive_of(tmp_path, members):
-	path = tmp_path / "engine.zip"
-	with zipfile.ZipFile(path, "w") as archive:
-		for name, content in members.items():
-			archive.writestr(name, content)
-	return path
-
-
-@pytest.mark.parametrize(
-	("members", "found"),
-	[
-		({"VE/VE/manifest.json": TOO_NEW}, [("VE engine", "7.3")]),
-		({"VE/VE/manifest.json": json.dumps({KEY: "7.3"})}, [("VE", "7.3")]),
-		({"ve/VE/Manifest.json": TOO_NEW}, [("VE engine", "7.3")]),
-		# The import drops drives, shares, roots and dots from the path, so these replace VE/VE too.
-		*(
-			({f"{prefix}VE/VE/manifest.json": json.dumps({KEY: "7.3"})}, [("VE", "7.3")])
-			for prefix in ("./", "/", "../", "C:/", "C:", "//server/share/", "\\", "/../../")
-		),
-		({"VE\\VE\\manifest.json": TOO_NEW}, [("VE engine", "7.3")]),
-		({"VE/./VE//manifest.json": TOO_NEW}, [("VE engine", "7.3")]),
-		({"VE /VE./manifest.json": json.dumps({KEY: "7.3"})}, [("VE", "7.3")]),
-		(
-			{"IBM/IBM/manifest.json": "{}", "VE/VE/manifest.json": TOO_NEW, "X/X/manifest.json": TOO_NEW},
-			[("VE engine", "7.3"), ("VE engine", "7.3")],
-		),
-		({"VE/VE/manifest.json": json.dumps({KEY: "7.2"})}, []),
-		({"VE/VE/manifest.json": "{}"}, []),
-		# Voice data, and manifests that are not an engine's.
-		({"VE/common/voice.dat": "x", "VE/lib/": ""}, []),
-		({"manifest.json": TOO_NEW, "VE/manifest.json": TOO_NEW, "VE/other/manifest.json": TOO_NEW}, []),
-		({"VE/VE/driver/manifest.json": TOO_NEW}, []),
-		# Discovery reports these after the import, as for files copied by hand.
-		({"VE/VE/manifest.json": "{"}, []),
-		({"VE/VE/manifest.json": b"\xff"}, []),
-		({"VE/VE/manifest.json": "[]"}, []),
-	],
-)
-def test_an_archive_names_the_engines_that_need_a_newer_worldvoice(discovery, tmp_path, members, found):
-	archive = archive_of(tmp_path, members)
-	assert discovery.archive_engines_too_new(archive, "7.2", Log()) == found
-
-
-def test_an_archive_is_read_to_its_end(discovery, tmp_path):
-	archive = archive_of(
-		tmp_path,
-		{
-			"readme.txt": "",
-			"A/A/manifest.json": "{",
-			"B/B/manifest.json": "[]",
-			"C/C/manifest.json": json.dumps({KEY: "v9"}),
-			"VE/VE/manifest.json": TOO_NEW,
-		},
-	)
-	log = Log()
-	assert discovery.archive_engines_too_new(archive, "7.2", log) == [("VE engine", "7.3")]
-	((_level, message),) = log.lines
-	assert message.startswith("C engine candidate: ignoring")
-
-
-def test_an_archive_that_is_none_raises_as_its_import_does(discovery, tmp_path):
-	(tmp_path / "broken.zip").write_text("no archive", encoding="utf-8")
-	with pytest.raises(zipfile.BadZipFile):
-		discovery.archive_engines_too_new(tmp_path / "broken.zip", "7.2", Log())

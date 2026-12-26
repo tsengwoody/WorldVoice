@@ -17,7 +17,6 @@ from .archive_import import place_imports, unpack
 from .discovery import (
 	OWN_ENGINES,
 	EngineSpec,
-	archive_engines_too_new,
 	discover_engine_specs,
 	get_engine_enabled as _get_engine_enabled,
 	load_enabled_engine_classes,
@@ -84,11 +83,6 @@ def import_archive(archive_path: str) -> list[tuple[str, str]]:
 	needed versions are returned. May run in a background thread.
 	"""
 	return unpack(archive_path, WVW_PATH, _engines_too_new)
-
-
-def engines_too_new(archive_path: str) -> list[tuple[str, str]]:
-	"""The label and needed version of each engine in a zip file that needs a newer WorldVoice than this."""
-	return archive_engines_too_new(archive_path, WORLDVOICE_VERSION, log)
 
 
 def get_engine_enabled(engine_name: str, engine_config) -> bool:

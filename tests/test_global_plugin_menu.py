@@ -1,4 +1,4 @@
-"""The WorldVoice global plugin: its NVDA menu, its scripts and the core file import.
+"""The WorldVoice global plugin: its NVDA menu, its scripts and File Import.
 
 The real globalPlugins/WorldVoice/__init__.py runs against ui_harness's GUI stubs; its add-on
 collaborators record their calls in env.calls.
@@ -187,41 +187,45 @@ def test_cancelled_import_extracts_nothing(monkeypatch):
 	assert env.shown == []
 
 
-@pytest.mark.parametrize("restart", [True, False])
-def test_imported_core_is_extracted_into_the_workspace_and_offers_a_restart(monkeypatch, tmp_path, restart):
+PROGRESS = ("progress", "Import File", "Please wait while the file is imported.")
+RESTART = (
+	"The file has been imported. The new files will be used after NVDA restarts; until then, nothing "
+	"changes. Do you want to restart NVDA now?"
+)
+
+
+@pytest.fixture
+def importing(monkeypatch):
+	"""The plugin, with C:/cores/VE.zip chosen in the file dialog."""
 	env = plugin(monkeypatch)
 	env.calls.clear()
-	workspace = tmp_path / "missing" / "workspace"
-	env.workspace[0] = str(workspace)
 	env.wx.FileDialog = FileDialog(env.wx.ID_OK, "C:/cores/VE.zip")
+	return env
+
+
+@pytest.mark.parametrize("restart", [True, False])
+def test_a_file_is_imported_in_the_background_and_a_restart_offered(importing, restart):
+	env = importing
 	env.answers.append(env.wx.OK if restart else env.wx.CANCEL)
 
 	env.plugin.onFileImport(None)
 
-	assert workspace.is_dir()  # created before extracting
-	# The check comes first: an engine that needs a newer WorldVoice must not replace one that works.
-	assert env.calls[:2] == [
-		("check", "C:/cores/VE.zip"),
-		("extract", "C:/cores/VE.zip", str(workspace)),
+	assert env.calls == [
+		PROGRESS,
+		("import", "C:/cores/VE.zip", True),
+		("progress done",),
+		*([("queue", "event queue", env.restart)] if restart else []),
 	]
-	((message, caption, style),) = env.shown
-	assert caption == "Import File" and "must be restarted" in message
-	assert style == env.wx.OK | env.wx.CANCEL | env.wx.ICON_WARNING
-	assert env.calls[2:] == ([("queue", "event queue", env.restart)] if restart else [])
+	assert env.shown == [(RESTART, "Import File", env.wx.OK | env.wx.CANCEL | env.wx.ICON_WARNING)]
 
 
-def test_an_engine_that_needs_a_newer_worldvoice_is_not_imported(monkeypatch, tmp_path):
-	env = plugin(monkeypatch)
-	env.calls.clear()
-	workspace = tmp_path / "workspace"
-	env.workspace[0] = str(workspace)
-	env.wx.FileDialog = FileDialog(env.wx.ID_OK, "C:/cores/VE.zip")
+def test_an_engine_that_needs_a_newer_worldvoice_is_not_imported(importing):
+	env = importing
 	env.too_new.append(("VE", "7.3"))
 
 	env.plugin.onFileImport(None)
 
-	assert env.calls == [("check", "C:/cores/VE.zip")]
-	assert not workspace.exists()
+	assert env.calls == [PROGRESS, ("import", "C:/cores/VE.zip", True), ("progress done",)]
 	((message, caption, style),) = env.shown
 	assert message.splitlines() == [
 		"The VE speech engine needs WorldVoice 7.3 or later, but this is version 7.2. Update WorldVoice to use this engine.",
@@ -230,31 +234,50 @@ def test_an_engine_that_needs_a_newer_worldvoice_is_not_imported(monkeypatch, tm
 	assert (caption, style) == ("Import File", env.wx.OK | env.wx.ICON_WARNING)
 
 
-def test_a_file_that_is_no_archive_reports_a_failed_import(monkeypatch, tmp_path):
-	env = plugin(monkeypatch)
-	env.workspace[0] = str(tmp_path)
-	env.wx.FileDialog = FileDialog(env.wx.ID_OK, "C:/cores/broken.zip")
+def test_a_failed_import_is_told_and_logged_and_can_be_repeated(importing):
+	env = importing
 
 	def fail(path):
 		raise zipfile.BadZipFile("bad archive")
 
-	monkeypatch.setattr(env.module, "engines_too_new", fail)
+	env.import_archive = fail
+	for _attempt in range(2):
+		env.shown.clear()
+		env.logged.clear()
+		env.calls.clear()
+		env.plugin.onFileImport(None)
+		assert env.shown == [("Import fail", "Import File", env.wx.OK)]
+		assert env.logged == [("exception", "An unexpected error occurred while processing 'VE.zip'")]
+		assert env.calls[-1] == ("progress done",)
+
+
+def test_file_import_chosen_again_during_an_import_only_says_to_wait(importing):
+	# NVDA goes on while the file is unpacked, so its menu can be opened again.
+	env = importing
+
+	def choose_again(path):
+		env.plugin.onFileImport(None)
+		return []
+
+	env.import_archive = choose_again
+	env.answers.append(env.wx.CANCEL)
 	env.plugin.onFileImport(None)
 
-	assert env.shown == [("Import fail", "Import File", env.wx.OK)]
+	assert env.wx.FileDialog.opened == [{"message": "Import file...", "wildcard": "zip files (*.zip)|*.zip"}]
+	assert env.calls == [
+		PROGRESS,
+		("import", "C:/cores/VE.zip", True),
+		("message", "Please wait while the file is imported."),
+		("progress done",),
+	]
+	assert [message for message, _caption, _style in env.shown] == [RESTART]
 
 
-def test_failed_extraction_reports_and_logs_the_archive_name(monkeypatch, tmp_path):
-	env = plugin(monkeypatch)
-	env.workspace[0] = str(tmp_path)
-	env.wx.FileDialog = FileDialog(env.wx.ID_OK, "C:/cores/broken.zip")
-
-	def fail(*args):
-		# A corrupt archive: the real extractCoreArchive raises BadZipFile for one (test_core_install.py).
-		raise zipfile.BadZipFile("bad archive")
-
-	monkeypatch.setattr(env.module, "extractCoreArchive", fail)
+def test_nvda_may_exit_during_an_import(importing):
+	# NVDA has destroyed its windows by the time the import is done; gui.messageBox answers Cancel then.
+	env = importing
+	env.exiting = True
+	env.answers.append(env.wx.CANCEL)
 	env.plugin.onFileImport(None)
-
-	assert env.shown == [("Import fail", "Import File", env.wx.OK)]
-	assert ("exception", "An unexpected error occurred while processing 'broken.zip'") in env.logged
+	assert env.logged == []
+	assert env.calls[-1] == ("progress done",)

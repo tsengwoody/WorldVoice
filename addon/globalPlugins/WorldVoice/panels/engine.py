@@ -11,12 +11,13 @@ import wx
 from gui.settingsDialogs import PANEL_DESCRIPTION_WIDTH
 from synthDrivers.WorldVoice.engineRegistry import (
 	ENGINE_SPECS,
+	WAITING_IMPORTS,
 	WORLDVOICE_VERSION,
 	available_engine_specs,
 	get_engine_enabled,
 )
 
-from ..utils import engineNotice
+from ..utils import engineNotice, waitingNotice
 from .base import BaseSettingsPanel
 
 addonHandler.initTranslation()
@@ -36,10 +37,12 @@ class SpeechEngineSettingsPanel(BaseSettingsPanel):
 		infoCtrl.SetBackgroundColour(self.GetBackgroundColour())
 		sizer.Add(infoCtrl, proportion=1, flag=wx.EXPAND)
 
-		notice = engineNotice(
-			((eng.label, eng.needs_worldvoice) for eng in ENGINE_SPECS if eng.needs_worldvoice),
-			WORLDVOICE_VERSION,
-		)
+		tooNew = [(eng.label, eng.needs_worldvoice) for eng in ENGINE_SPECS if eng.needs_worldvoice]
+		notices = [
+			engineNotice(tooNew, WORLDVOICE_VERSION),
+			waitingNotice(WAITING_IMPORTS, WORLDVOICE_VERSION),
+		]
+		notice = "\n".join(filter(None, notices))
 		if notice:
 			# As in NVDA's own panels: it reads the description when the focus enters the panel.
 			self.panelDescription = notice
