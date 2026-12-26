@@ -112,7 +112,7 @@ def test_only_the_list_is_flushed_and_it_appears_complete(imported, workspace, m
 
 def test_member_names_cannot_leave_the_import(imported, workspace, tmp_path):
 	before = {path for path in tmp_path.rglob("*") if workspace not in path.parents}
-	imported({"../../up.txt": "1", "/root/abs.txt": "2", "VE/../VE/VE/dots.py": "3", "VE/empty/": ""})
+	imported({"VE/empty/": "", "../../up.txt": "1", "/root/abs.txt": "2", "VE/../VE/VE/dots.py": "3"})
 	assert contents(workspace / "_import/1/new") == {
 		"up.txt": "1",
 		"root/abs.txt": "2",
@@ -744,7 +744,7 @@ def test_an_import_with_a_damaged_list_waits_until_the_file_is_imported_again(
 		assert engine_files(workspace) == INSTALLED
 		((level, message),) = log.lines
 		assert level == "warning"
-		assert message.startswith("VE has to be imported again: ")
+		assert message.startswith("VE has to be imported again: files.json is missing or damaged: ")
 
 	imported(PACKAGE)
 	assert start() == ([], set())
@@ -816,11 +816,12 @@ def test_damaged_data_is_only_replaced_by_the_same_data(imported, start, workspa
 	assert numbers(workspace) == ["2", "3"]
 
 
-def test_a_package_replaces_no_damaged_import_with_another_engine_in_it(imported, workspace):
+def test_a_package_replaces_no_damaged_import_with_another_engine_in_it(imported, start, workspace):
 	imported({**PACKAGE, "IBM/IBM/__init__.py": "new"})
 	(workspace / "_import/1/files.json").write_text("", encoding="utf-8")
 	imported(PACKAGE)
 	assert numbers(workspace) == ["1", "2"]
+	assert start() == ([("IBM, VE", []), ("VE.zip", [])], set())
 
 
 @pytest.mark.usefixtures("half_in_place")
@@ -843,6 +844,17 @@ def test_old_files_that_cannot_be_listed_hold_back_a_later_import(imported, star
 	imported(PACKAGE)
 	assert start() == ([], set())
 	assert contents(workspace) == UPDATED
+
+
+@pytest.mark.usefixtures("half_in_place")
+def test_the_old_engine_comes_back_without_the_folder_of_the_new_one(start, workspace, monkeypatch):
+	(workspace / "_import/1/files.json").write_text("", encoding="utf-8")
+	shutil.rmtree(workspace / "_import/1/new")
+	with monkeypatch.context() as locked:
+		refuse(locked, workspace / "_import/1/old/VE/lib/ve.dll")
+		assert start() == ([("VE", [])], {"ve"})
+	assert start() == ([("VE", [])], set())
+	assert engine_files(workspace) == {**INSTALLED, "VE/VE/lang.py": "new"}
 
 
 def test_an_import_without_any_files_is_a_leftover(imported, start, workspace):
@@ -893,6 +905,9 @@ def test_the_old_engine_comes_back_when_the_list_of_a_half_placed_import_is_dama
 	# lang.py replaced nothing, so nothing tells that it is new. The old folder lang goes before it.
 	assert engine_files(workspace) == {**INSTALLED, "VE/VE/lang.py": "new"}
 	assert not (workspace / "_import/1/old").exists()
+	assert contents(workspace / "_import/1/new") == {
+		name: text for name, text in PACKAGE.items() if name != "VE/VE/lang.py"
+	}
 
 	imported(PACKAGE)
 	assert start() == ([], set())
