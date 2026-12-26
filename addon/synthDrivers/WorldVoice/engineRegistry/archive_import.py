@@ -156,24 +156,18 @@ def _extract(archive_path: str | os.PathLike[str], new: Path) -> list[Path]:
 			name = path.relative_to(new)
 			if member.is_dir() or name.parts[0].casefold() == FOLDER:
 				continue
-			_flush(path)
 			files[os.path.normcase(name)] = name
 	return list(files.values())
 
 
-def _flush(path: Path) -> None:
-	# Otherwise a power loss could leave a file that has its name and size but not its content.
-	with path.open("rb+") as file:
-		os.fsync(file.fileno())
-
-
 def _write_list(here: Path, archive: str, files: list[Path]) -> None:
 	part = here / "files.part"
-	part.write_text(
-		json.dumps({"archive": archive, "files": [path.as_posix() for path in files]}),
-		encoding="utf-8",
-	)
-	_flush(part)
+	with part.open("w", encoding="utf-8") as file:
+		json.dump({"archive": archive, "files": [path.as_posix() for path in files]}, file)
+		file.flush()
+		# The unpacked files are not flushed: that takes far longer than unpacking them. If the power
+		# fails before Windows has written them, importing the archive again replaces them.
+		os.fsync(file.fileno())
 	os.replace(part, here / LIST)
 
 

@@ -5,7 +5,9 @@ functions, because Linux has no such locks. The search over every possible inter
 test_archive_import_interruptions.py.
 """
 
+import builtins
 import errno
+import io
 import json
 import os
 import zipfile
@@ -88,29 +90,23 @@ def test_a_missing_workspace_is_made(module, tmp_path):
 	assert contents(tmp_path / "config/workspace/_import/1/new") == PACKAGE
 
 
-def test_every_file_is_on_the_disk_before_the_list_names_it(imported, workspace, monkeypatch):
-	flushed = []
-	fsync, replace = os.fsync, os.replace
-
-	def record_fsync(handle):
-		flushed.append(Path(os.readlink(f"/proc/self/fd/{handle}")).name)
-		fsync(handle)
+def test_only_the_list_is_flushed_and_it_appears_complete(imported, workspace, monkeypatch):
+	# Flushing every file would make each import many times slower (decided by the user, 2026-12-26).
+	done = []
+	replace = os.replace
 
 	def record_replace(source, target):
-		flushed.append(("renamed to", Path(target).name))
+		done.append(("renamed to", Path(target).name))
 		replace(source, target)
 
-	monkeypatch.setattr(os, "fsync", record_fsync)
+	monkeypatch.setattr(
+		os,
+		"fsync",
+		lambda handle: done.append(Path(os.readlink(f"/proc/self/fd/{handle}")).name),
+	)
 	monkeypatch.setattr(os, "replace", record_replace)
 	imported(PACKAGE)
-	assert flushed == [
-		"__init__.py",
-		"lang.py",
-		"ve.dll",
-		"new.dat",
-		"files.part",
-		("renamed to", "files.json"),
-	]
+	assert done == ["files.part", ("renamed to", "files.json")]
 
 
 def test_member_names_cannot_leave_the_import(imported, workspace, tmp_path):
@@ -175,14 +171,16 @@ def test_an_archive_that_cannot_be_read_leaves_nothing(module, imported, workspa
 
 @pytest.mark.parametrize("name", ["ve.dll", "files.part"])
 def test_a_full_disk_leaves_nothing(imported, workspace, monkeypatch, name):
-	fsync = os.fsync
+	real = io.open
 
-	def full(handle):
-		if os.readlink(f"/proc/self/fd/{handle}").endswith(name):
+	def full(file, mode="r", *args, **options):
+		if "w" in mode and str(file).endswith(name):
 			raise OSError(errno.ENOSPC, "No space left on device")
-		fsync(handle)
+		return real(file, mode, *args, **options)
 
-	monkeypatch.setattr(os, "fsync", full)
+	# zipfile writes with the first, pathlib with the second.
+	monkeypatch.setattr(builtins, "open", full)
+	monkeypatch.setattr(io, "open", full)
 	with pytest.raises(OSError, match="No space left"):
 		imported(PACKAGE)
 	assert contents(workspace) == INSTALLED
