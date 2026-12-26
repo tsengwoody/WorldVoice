@@ -110,7 +110,7 @@ One sentence for each engine, the same everywhere:
 
 1. **Log**, once per NVDA start, as a warning: `Skipping VE engine candidate: it needs WorldVoice 7.3 or later, and this is 7.2`.
 
-2. **File Import (D4).** Before extracting, WorldVoice reads the `<E>/<E>/manifest.json` entries of the archive. If one asks for a newer WorldVoice, nothing is extracted, and a dialog with title "Import File" and an OK button shows the sentence and "Nothing was imported. Import the file again after updating WorldVoice." An engine that works today thus goes on working; after extraction it would be gone, as its files are overwritten. Such an archive is refused as a whole. An unreadable archive ends in "Import fail" as today (`G:__init__.py:87-95`).
+2. **File Import (D4).** Before extracting, WorldVoice reads the `<E>/<E>/manifest.json` entries of the archive, by the path that extraction on Windows will write (it drops drives, roots and dots). If one asks for a newer WorldVoice, nothing is extracted, and a dialog with title "Import File" and an OK button shows the sentence and "Nothing was imported. Import the file again after updating WorldVoice." An engine that works today thus goes on working; after extraction it would be gone, as its files are overwritten. Such an archive is refused as a whole. An unreadable archive ends in "Import fail" as today (`G:__init__.py:87-95`).
 
 3. **Speech Engine panel.** The sentence is shown as static text between the introduction (`G:panels/engine.py:24-30`) and the group of checkboxes (`:32-36`), and is set as the panel's `panelDescription`. NVDA gives that to its own panels' accessible description (`N:gui/settingsDialogs.py:493-505`, `:682`) and speaks it when the focus moves from the category list into the panel, unless the user turned off reporting of object descriptions (`N:config/configSpec.py:143`). No new tab stop and no change of the focus order. All such engines are named, enabled or not. They get no checkbox, as with other engines that cannot be used. Without such an engine the panel is exactly as today.
 
@@ -167,11 +167,11 @@ Other languages follow later, as usual.
 - **Third-party engines** such as Aisound: unchanged, still with the warning for `synth_driver_class`.
 - **Panels**: only the Speech Engine panel, and only while such an engine is installed.
 - **Configuration**: no change.
-- **Users today**: releases 6.0 to 7.1 never offered VE, Cerence or RHVoice as workspace packages, so no ordinary user has two copies yet.
+- **Users today**: releases 6.0 to 7.1 never offered VE, Cerence or RHVoice as workspace packages, so two copies should be rare. They are possible: 2026.4.20 did not bundle RHVoice, for example, and someone may have put a package into the workspace by hand.
 
 ## 6. Error handling
 
-- Discovery must not raise: a folder that cannot be listed is no package, and a bad version is a warning.
+- Discovery must not raise, as it runs when WorldVoice is imported. What cannot be read, in the workspace or in the add-on, is passed over with a warning; a bad version is a warning too. A workspace folder that cannot be read therefore does not replace the bundled engine: nobody can tell whether it holds a package.
 - A manifest in an archive that is not JSON or not an object is passed over at import; discovery reports it after the restart.
 - The panel's notice only reads what discovery found when NVDA started; it imports nothing.
 
@@ -261,5 +261,5 @@ Objects engines receive and do not make:
 
 - **Package**: `WorldVoice-workspace/<E>/<E>/` with `__init__.py` and `manifest.json`; the module has a class `Voice` that subclasses `driver.Voice`.
 - **Manifest**: `label` (default: the name), `defaultEnabled` (default in the workspace: false), `minimumWorldVoiceVersion` (optional). Other keys are ignored.
-- **`Voice`**: `engine` (equal to the folder name) and `synthDriverClass`; optional `extraCapabilities`, `drainProfile`, `ready()`, `createCore()`, `destroyCore(core)`, `voices(core)`, `voiceInfoToMetadata(voice)`, `supportedSettings()`, `variants`, `applyEngineSettings(core, snapshot)` (`driver/__init__.py:24-95`).
+- **`Voice`**: `engine` (equal to the folder name) and `synthDriverClass`; to read in an instance: `core` and `id` (`bridge/voiceFacade.py`); optional `extraCapabilities`, `drainProfile`, `ready()`, `createCore()`, `destroyCore(core)`, `voices(core)`, `voiceInfoToMetadata(voice)`, `supportedSettings()`, `variants`, `applyEngineSettings(core, snapshot)` (`driver/__init__.py:24-95`).
 - **The core**, an NVDA synthesizer driver: `voice` and the settings it supports, `availableVoices`, `speak`, `cancel`, `pause`, `terminate`, and NVDA's `synthIndexReached` and `synthDoneSpeaking` with the core as `synth`. With a `drainProfile` also `get_segment_drain_support` and `speak_segment` (`bridge/completionPolicies.py:58-122`), and `useWasapi` if the profile is `wasapi_dependent`. Optional `needsVoiceReload()` (`bridge/engineAdapter.py:45-61`).
