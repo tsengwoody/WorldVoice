@@ -91,7 +91,7 @@ If anything fails (corrupt or encrypted archive, full disk, no write access), `_
 For each import, in order of the numbers:
 
 1. No `files.json`: an unfinished unpacking, or remains of a finished import. Delete the folder.
-2. A manifest in it needs a newer WorldVoice than this one: leave it waiting. This happens when WorldVoice was downgraded after the import.
+2. A manifest in it needs a newer WorldVoice than this one: leave it waiting. This happens when WorldVoice was downgraded after the import, or with an archive from the `core` folder. An import that has `old` was begun already and is finished; discovery then refuses the engine and says why, as in phase 5.
 3. Check that all listed files are there, then create `old`.
 4. Move aside into `old` the Python files that go (§4.4). Then, for each listed file: move the present file to `old`, move the new one to its place.
 5. Delete `files.json`. This is the moment the import is complete. Then delete the folder.
@@ -104,7 +104,7 @@ Every move is one rename (`os.replace`) and is retried for up to about a second 
 - **A folder where a file belongs** is never moved or deleted; it counts as a failed move.
 - **Nothing raises**: every import has its own `except Exception`, which logs the error and leaves the import waiting.
 
-**Tried out.** A prototype went through every single file operation with a power loss, a lasting refusal, one error and lasting errors, in all pairs of two starts after each other, with a read-only start in between: 2567 sequences. After each start the files were all old, or all new, or the engine was marked as not to be loaded. No user file was lost, and one undisturbed start always completed the import. With one file locked for a whole start, each file in turn, the old state came back every time.
+**Tried out.** What a start does depends only on the files on the disk. So a search takes every state of the disk that an interrupted start can leave, and in each one interrupts a start at every file operation with a power loss, a lasting refusal, one error and lasting errors, until no new state turns up. This covers any number of interrupted starts after each other. With a package, data and two imports there were 71 states and 6596 starts (`tests/test_archive_import_interruptions.py`). After each start the files were all old, or all new, or the engine was marked as not to be loaded; a read-only start in each state changed nothing. No user file was lost, and one undisturbed start always completed the import. With one file locked for a whole start, each file in turn, the old state came back every time.
 
 ### 4.4 What is deleted
 
@@ -145,7 +145,7 @@ The way out for the user: restart Windows, which ends whatever holds the file, o
 
 ### 4.8 In the code
 
-- `engineRegistry/archive_import.py` (new): `stage(archive_path, workspace, refusal)` and `place_all(workspace, refusal, logger, writable)`. `refusal` is a function that names the engines that are too new.
+- `engineRegistry/archive_import.py` (new): `unpack(archive_path, workspace, refusal)` and `place_imports(workspace, refusal, logger, writable)`. `refusal` is a function that names the engines that are too new.
 - `engineRegistry/discovery.py`: `archive_engines_too_new` and `_extracted_parts` give way to one function that reads the manifests of an unpacked import.
 - `engineRegistry/__init__.py`: `import_archive(path)`, which replaces `engines_too_new`; `WAITING_IMPORTS` for the panel; engines that are half in place are left out of `ENGINE_SPECS`.
 - `G:__init__.py`, `G:panels/engine.py`, `G:utils.py`, `installTasks.py`: use it. `G:coreArchive.py` is deleted.
@@ -175,7 +175,7 @@ The second replaces "For the new file to import, NVDA must be restarted. Are you
 
 zh_TW readme, "下一版更新", proposed:
 
-- `**匯入檔案不再留下新舊混合的語音引擎：** 匯入的檔案現在會先放在一旁，下次啟動 NVDA 時才一次換上。以前更新正在使用的語音引擎時，使用中的檔案會被略過，留下新舊混合、可能無法使用的語音引擎。匯入後選擇取消時，原本的語音引擎會維持不變，直到 NVDA 重新啟動。無法更新檔案時（例如檔案被其他程式使用），會繼續使用原本的語音引擎，下次啟動 NVDA 時再試，語音引擎面板會說明。您的語音資料與其他自行加入的檔案都會保留。`
+- `**匯入檔案不再留下新舊混合的語音引擎：** 匯入的檔案現在會先放在一旁，下次啟動 NVDA 時才一次換上。以前更新正在使用的語音引擎時，使用中的檔案會被略過，留下新舊混合、可能無法使用的語音引擎。匯入後選擇取消時，原本的語音引擎會維持不變，直到 NVDA 重新啟動。無法更新檔案時（例如檔案被其他程式使用），會繼續使用原本的語音引擎，下次啟動 NVDA 時再試，語音引擎面板會說明。您自行加入的語音資料、字典等檔案都會保留。`
 
 `docs/engine-interface.md` gets two sentences: an import takes effect when NVDA starts, and which files of an older package are removed.
 
@@ -189,7 +189,7 @@ zh_TW readme, "下一版更新", proposed:
 ## 7. Tests
 
 - **A locked file on Linux**: `os.replace` is patched to raise `PermissionError` for chosen source paths (Python maps both access denied and sharing violation to it), and the waiting time is set to zero. A loaded DLL, which can be renamed but not deleted, is a patched `shutil.rmtree`. File permissions are no use, because the tests may run as root.
-- **Every interruption**: the prototype's search becomes a test: power loss and errors at each operation, one and two starts, with the three statements of §4.3. It took a few seconds.
+- **Every interruption**: the search of §4.3 is a test. The suite runs it with a small package, power losses and lasting refusals, in about three seconds; with `ARCHIVE_IMPORT_SEARCH=full` it runs completely, in about a minute.
 - **Import**: corrupt, encrypted and full disk leave no trace and keep an earlier waiting import; names with `..`, drives, roots and `_import/`; the phase 5 cases of engines that are too new, now on unpacked files; the same archive twice; a newer package; package and data in two archives, in both orders.
 - **Start**: package, data only, both; removed Python files; IBM dictionaries and `etidev.dll` kept; a folder in place of a file; a missing unpacked file; too new after a downgrade; a waiting import holds back the same folder only; read-only start; an engine that is half in place is not loaded, the own engines are.
 - **Registry**: imports are put in place before discovery; no error leaves the module. **Panel, menu, installTasks**: notices, the background call, the archive in `core`.

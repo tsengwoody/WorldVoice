@@ -20,7 +20,9 @@ WorldVoice-workspace/
       manifest.json
 ```
 
-A zip file for "File Import" has `Example/` at its root, not `WorldVoice-workspace/`.
+A zip file for "File Import" has `Example/` at its root, not `WorldVoice-workspace/`. WorldVoice puts its files in
+place when NVDA starts the next time, before any engine is loaded. When the zip file contains the package, `.py`,
+`.pyc` and `.pyd` files of the older package that it lacks are removed; every other file stays.
 
 The package is imported as the top-level module `Example`. Import WorldVoice by full names, such as
 `synthDrivers.WorldVoice.driver`, and NVDA as usual.
