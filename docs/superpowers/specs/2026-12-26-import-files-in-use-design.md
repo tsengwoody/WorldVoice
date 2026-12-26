@@ -213,6 +213,7 @@ zh_TW readme, "下一版更新", proposed:
 | Two archives that belong together, and only one is put in place | Each import is complete in itself. The same top folder keeps the order, so a later part never arrives without the earlier one |
 | One engine folder, not the whole workspace, is a link to another drive | The rename fails, the import waits, the old engine stays. Copying between drives would need steps of its own for a crash; left out because it is rare |
 | The user never opens the Speech Engine panel and does not notice that an update is waiting | Follows from the rule against dialogs at the start. The old engine works |
+| An import waits because its engine needs a newer WorldVoice, which only happens after a downgrade or with an archive from the `core` folder, and the user then imports an older version of that engine | It replaces the waiting one, unless that one also has data the older archive lacks; then both wait until WorldVoice is updated. The panel names both |
 | WorldVoice is downgraded to 7.1 or older while an import waits | It is ignored, and put in place after the next upgrade |
 | A read-only file among the replaced ones cannot be deleted | It stays in `_import` and does no harm; each start tries again |
 | Files that vanish from `_import` between two starts, for instance through antivirus software | Before the first move all files are checked; if one is missing, nothing is touched and the import waits. Only a loss in the middle of an interrupted import is not noticed |
@@ -221,6 +222,6 @@ Left out: keeping the previous version, a message after success, progress in per
 
 ## 9. Size
 
-From the prototype: about 190 lines for `archive_import.py`; `coreArchive.py` (35 lines) and about 20 lines of `discovery.py` go; 40 to 50 lines change in the registry, the plugin, the panel and `installTasks.py`. Together about 180 lines more in `addon/`, and about 350 lines of tests. The plan will have fewer than 10 tasks.
+`archive_import.py` has 276 lines without the blank ones, more than the 190 expected from the prototype: folders that become empty, links, errors that must not be hidden, and the log came on top. `coreArchive.py` (35 lines) and the reading of the zip file in `discovery.py` are gone.
 
 There are no open questions for the user.

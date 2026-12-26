@@ -43,8 +43,8 @@
 - `Refusal = Callable[[Path, list[Path]], list[tuple[str, str]]]`: label and needed version of the engines that are too new, from the unpacked folder and its files
 - `unpack(archive_path, workspace, refusal=<refuses nothing>) -> list[tuple[str, str]]`: what `refusal` returned; empty when the import was accepted
 
-- [ ] Step 1: Tests: the workspace outside `_import` is unchanged and `files.json` has the archive's name and the list; each written file and the list are flushed, the list last; `..`, drive, root and `_import/` members; directories are not listed; corrupt, encrypted, not a zip, `ENOSPC` while writing: the error comes out, no folder is left, an earlier import stays; refused: returns the list, no folder left; numbers: one above the highest, also above a leftover; the same archive twice and a newer package leave one import; package plus data leaves two; an import with `old` is not dropped; an earlier import that cannot be read or deleted does not make the new one fail. Expected: fail (no module).
-- [ ] Step 2: Implement. Expected: pass. Commit.
+- [x] Step 1: Tests: the workspace outside `_import` is unchanged and `files.json` has the archive's name and the list; each written file and the list are flushed, the list last; `..`, drive, root and `_import/` members; directories are not listed; corrupt, encrypted, not a zip, `ENOSPC` while writing: the error comes out, no folder is left, an earlier import stays; refused: returns the list, no folder left; numbers: one above the highest, also above a leftover; the same archive twice and a newer package leave one import; package plus data leaves two; an import with `old` is not dropped; an earlier import that cannot be read or deleted does not make the new one fail. Expected: fail (no module).
+- [x] Step 2: Implement. Expected: pass. Commit.
 
 ### Task 2: Put in place
 
@@ -55,9 +55,9 @@
 - `place_imports(workspace, refusal, logger, writable=True) -> tuple[list[Waiting], set[str]]`: the imports that still wait, and the casefolded names of the top folders that are half in place
 - `ATTEMPTS = 5`, `WAIT = 0.2` seconds for a refused rename
 
-- [ ] Step 1: Tests: package, data, both; Python files that go, all others that stay (`user.dic`, `etidev.dll`, `x.dll`, a voice); emptied folders go; another spelling of the folder; a locked file, each in turn: old state, import waits, next start completes; a lock that ends within the attempts; a folder in place of a file; a missing unpacked file: nothing touched; interrupted, then locked: new files that replaced nothing are back in `_import`, folders made by the import are gone, one with a user's file stays, a link stays; undoing fails: folder reported; a second import of the same folder waits, of another folder goes on; too new: waits with label and version, a warning each start; `writable=False` changes nothing and reports half-placed folders; leftovers are deleted, or stay harmless when that fails; an unreadable list and an unreadable `_import` raise nothing. Expected: fail.
-- [ ] Step 2: The search: for every operation (rename, delete of the list, each deletion in a tree) a power loss, a lasting refusal, one error and lasting errors; two starts; then an undisturbed one. After each: all old, all new, or reported as half placed; no user file lost; at the end all new and no `_import`. The suite runs a covering part in at most 3 s; the environment variable `ARCHIVE_IMPORT_SEARCH=full` runs all pairs.
-- [ ] Step 3: Implement. Expected: pass. Commit.
+- [x] Step 1: Tests: package, data, both; Python files that go, all others that stay (`user.dic`, `etidev.dll`, `x.dll`, a voice); emptied folders go; another spelling of the folder; a locked file, each in turn: old state, import waits, next start completes; a lock that ends within the attempts; a folder in place of a file; a missing unpacked file: nothing touched; interrupted, then locked: new files that replaced nothing are back in `_import`, folders made by the import are gone, one with a user's file stays, a link stays; undoing fails: folder reported; a second import of the same folder waits, of another folder goes on; too new: waits with label and version, a warning each start; `writable=False` changes nothing and reports half-placed folders; leftovers are deleted, or stay harmless when that fails; an unreadable list and an unreadable `_import` raise nothing. Expected: fail.
+- [x] Step 2: The search: for every operation (rename, delete of the list, each deletion in a tree) a power loss, a lasting refusal, one error and lasting errors; two starts; then an undisturbed one. After each: all old, all new, or reported as half placed; no user file lost; at the end all new and no `_import`. The suite runs a covering part in at most 3 s; the environment variable `ARCHIVE_IMPORT_SEARCH=full` runs all pairs.
+- [x] Step 3: Implement. Expected: pass. Commit.
 
 ### Task 3: The registry
 
@@ -65,8 +65,8 @@
 
 **Interfaces:** Produces `discovery.unpacked_engines_too_new(root, files, worldvoice_version, logger) -> list[tuple[str, str]]`; in the package `import_archive(archive_path) -> list[tuple[str, str]]` and `WAITING_IMPORTS: list[Waiting]`. `archive_engines_too_new`, `_extracted_parts` and `engines_too_new` go in Task 4, with their last user.
 
-- [ ] Step 1: Tests: phase 5's cases of `archive_engines_too_new`, through `unpack`; an import is in place before discovery, with its new manifest; a half-placed folder hides the bundled and the workspace engine but no own engine; no write in secure mode; too new after a downgrade; an exception in `place_imports` is impossible to provoke through the registry (broken list). Expected: fail.
-- [ ] Step 2: Implement. Expected: pass. Commit.
+- [x] Step 1: Tests: phase 5's cases of `archive_engines_too_new`, through `unpack`; an import is in place before discovery, with its new manifest; a half-placed folder hides the bundled and the workspace engine but no own engine; no write in secure mode; too new after a downgrade; an exception in `place_imports` is impossible to provoke through the registry (broken list). Expected: fail.
+- [x] Step 2: Implement. Expected: pass. Commit.
 
 ### Task 4: File Import and the panel
 
@@ -74,8 +74,8 @@
 
 **Interfaces:** Consumes `import_archive`, `WAITING_IMPORTS`. Produces `utils.waitingNotice(imports, installed) -> str`.
 
-- [ ] Step 1: Tests: the dialog opens before and closes after the unpacking, which runs through `ExecAndPump`, also when it fails; refused, failed, accepted with OK and Cancel; a second File Import during the first only speaks the sentence; a progress dialog destroyed by NVDA's exit does no harm; the real `ExecAndPump` of 2024.1 hands back nothing, so the test's does not either; panel: one line per waiting import, the too-new sentence instead of it, both together with phase 5's notices, no notice without. Exact strings of spec §5. Expected: fail.
-- [ ] Step 2: Implement; translate. Expected: pass; `msgfmt --check` silent. Commit.
+- [x] Step 1: Tests: the dialog opens before and closes after the unpacking, which runs through `ExecAndPump`, also when it fails; refused, failed, accepted with OK and Cancel; a second File Import during the first only speaks the sentence; a progress dialog destroyed by NVDA's exit does no harm; the real `ExecAndPump` of 2024.1 hands back nothing, so the test's does not either; panel: one line per waiting import, the too-new sentence instead of it, both together with phase 5's notices, no notice without. Exact strings of spec §5. Expected: fail.
+- [x] Step 2: Implement; translate. Expected: pass; `msgfmt --check` silent. Commit.
 
 ### Task 5: Archives in the add-on
 
@@ -83,18 +83,18 @@
 
 **Interfaces:** Consumes `unpack`.
 
-- [ ] Step 1: Tests: archives become imports in their order and are removed; corrupt and unexpected failures as today; the module is loaded from the new add-on's folder; a too-new engine: `onInstall` succeeds, the start logs a warning and the engine in place stays. Expected: fail.
-- [ ] Step 2: Implement. Expected: pass. Commit.
+- [x] Step 1: Tests: archives become imports in their order and are removed; corrupt and unexpected failures as today; the module is loaded from the new add-on's folder; a too-new engine: `onInstall` succeeds, the start logs a warning and the engine in place stays. Expected: fail.
+- [x] Step 2: Implement. Expected: pass. Commit.
 
 ### Task 6: Documents
 
 **Files:** Modify `docs/engine-interface.md`, `addon/doc/zh_TW/readme.md`.
 
-- [ ] Step 1: Two sentences for engine authors, the readme entry of spec §5. Commit.
+- [x] Step 1: Two sentences for engine authors, the readme entry of spec §5. Commit.
 
 ### Task 7: Proof
 
-- [ ] Step 1: End to end in the scratch directory: real packages of the engine repository in a scratch configuration, the real registry in one process for each start; import a newer version, Cancel, start; one locked file.
-- [ ] Step 2: `archive_import.py` joins mutmut's `source_paths` in `pyproject.toml`; run mutmut on it; test or explain each survivor.
-- [ ] Step 3: The module's tests on Python 3.11 and 3.13; the full search once.
-- [ ] Step 4: Full verification (DEVELOPMENT_WORKFLOW.md §7), handover `docs/superpowers/finish/2026-12-26-import-files-in-use-handover.md`. Commit.
+- [x] Step 1: End to end in the scratch directory: real packages of the engine repository in a scratch configuration, the real registry in one process for each start; import a newer version, Cancel, start; one locked file.
+- [x] Step 2: `archive_import.py` joins mutmut's `source_paths` in `pyproject.toml`; run mutmut on it; test or explain each survivor.
+- [x] Step 3: The module's tests on Python 3.11 and 3.13; the full search once.
+- [x] Step 4: Full verification (DEVELOPMENT_WORKFLOW.md §7), handover `docs/superpowers/finish/2026-12-26-import-files-in-use-handover.md`. Commit.
