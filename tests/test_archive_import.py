@@ -225,6 +225,7 @@ def test_a_number_is_not_used_again_while_anything_has_it(imported, workspace):
 		(PACKAGE, {"VE/voices/new.dat": "x"}, ["1", "2"]),
 		({"VE/VE/user.dic": "x"}, {"VE/VE/fix.py": "x"}, ["1", "2"]),
 		({"IBM/IBM/__init__.py": "x"}, PACKAGE, ["1", "2"]),
+		({"VE/VE/a.py": "x"}, {"VE/tools/__init__.py": "x"}, ["1", "2"]),
 	],
 )
 def test_an_earlier_import_goes_when_the_new_one_covers_it(imported, workspace, first, second, left):
@@ -241,8 +242,10 @@ def test_an_earlier_import_that_is_half_in_place_is_never_dropped(imported, work
 
 
 def test_trouble_with_an_earlier_import_does_not_fail_the_new_one(imported, workspace, monkeypatch):
-	write(workspace / "_import", {"1/files.json": "no json", "2/files.json": "[]"})
+	write(workspace / "_import", {"1/new/half": "x", "2/files.json": "no json", "3/files.json": "[]"})
 	imported(PACKAGE)
+	imported(PACKAGE)
+	assert numbers(workspace) == ["1", "2", "3", "5"]  # 4 has been dropped all the same
 	remove = os.remove
 
 	def refuse(path, **options):
@@ -252,8 +255,8 @@ def test_trouble_with_an_earlier_import_does_not_fail_the_new_one(imported, work
 
 	monkeypatch.setattr(os, "remove", refuse)
 	assert imported(PACKAGE) == []
-	assert numbers(workspace) == ["1", "2", "3", "4"]
-	assert listed(workspace, 3) == listed(workspace, 4)
+	assert numbers(workspace) == ["1", "2", "3", "5", "6"]
+	assert listed(workspace, 5) == listed(workspace, 6)
 
 
 # Putting in place
@@ -302,6 +305,13 @@ def test_a_package_and_data_are_put_in_place(imported, start, workspace, log):
 	assert log.text("info") == "VE.zip has been put in place."
 
 
+def test_an_empty_archive_is_done_at_the_next_start(imported, start, workspace):
+	imported({})
+	assert start() == ([], set())
+	assert contents(workspace) == INSTALLED
+	assert not (workspace / "_import").exists()
+
+
 def test_data_alone_removes_nothing(imported, start, workspace):
 	imported({"VE/lib/ve.dll": "new", "VE/voices/more.dat": "new"})
 	assert start() == ([], set())
@@ -309,10 +319,11 @@ def test_data_alone_removes_nothing(imported, start, workspace):
 
 
 def test_part_of_a_package_removes_nothing(imported, start, workspace):
-	# No __init__.py in it, so it is no package to compare the old files with.
-	imported({"VE/VE/fix.py": "new"})
+	# The package's own __init__.py is not in it, so there is nothing to compare the old files with.
+	files = {"VE/VE/fix.py": "new", "VE/tools/__init__.py": "new", "VE/VE/lang/__init__.py": "new"}
+	imported(files)
 	start()
-	assert contents(workspace) == {**INSTALLED, "VE/VE/fix.py": "new"}
+	assert contents(workspace) == {**INSTALLED, **files}
 
 
 def test_only_python_files_of_the_same_package_are_removed(imported, start, workspace):
@@ -363,7 +374,8 @@ def test_a_locked_file_keeps_the_old_engine_until_a_later_start(
 		assert contents(workspace / "_import/1/new") == PACKAGE
 		assert not (workspace / "_import/1/old").exists()
 		assert not (workspace / "VE/common").exists()
-		assert "VE.zip" in log.text("warning") and Path(name).name in log.text("warning")
+		assert log.text("warning").startswith("VE.zip could not be put in place: PermissionError: ")
+		assert Path(name).name in log.text("warning")
 		assert start() == ([], set())
 	assert contents(workspace) == UPDATED
 
@@ -400,7 +412,7 @@ def test_the_last_step_can_fail_too(imported, start, workspace, monkeypatch):
 
 
 @pytest.mark.parametrize("name", ["VE/lib/ve.dll", "VE/common"])
-def test_a_folder_or_file_in_the_way_is_never_touched(imported, start, workspace, name):
+def test_a_folder_or_file_in_the_way_is_never_touched(imported, start, workspace, log, name):
 	(workspace / "VE/lib/ve.dll").unlink()
 	in_the_way = {"VE/lib/ve.dll/mine.txt": "mine"} if name.endswith("dll") else {"VE/common": "mine"}
 	write(workspace, in_the_way)
@@ -408,6 +420,7 @@ def test_a_folder_or_file_in_the_way_is_never_touched(imported, start, workspace
 	imported(PACKAGE)
 	assert start() == ([("VE.zip", [])], set())
 	assert engine_files(workspace) == before
+	assert str(workspace / name) in log.text("warning")
 
 
 def test_a_lost_unpacked_file_stops_the_import_before_the_first_move(imported, start, workspace, log):
@@ -532,9 +545,41 @@ def test_an_engine_that_cannot_be_restored_is_reported(imported, start, workspac
 		before = contents(workspace)
 		assert start(writable=False) == ([("VE.zip", [])], {"ve"})
 		assert contents(workspace) == before
-	assert "VE.zip" in log.text("error")
+	assert log.lines[-1] == ("error", "VE.zip is only partly in place; its engines are not loaded.")
 	assert start() == ([], set())
 	assert contents(workspace) == UPDATED
+
+
+def test_every_engine_that_cannot_be_restored_is_reported(imported, start, workspace, log, monkeypatch):
+	imported({"VE/lib/ve.dll": "new", "VE/lib/z.dll": "new"})
+	imported({"IBM/IBM/__init__.py": "new", "IBM/IBM/z.py": "new"}, name="IBM.zip")
+	imported({"VE/common/c": "new"}, name="voice.zip")
+	with monkeypatch.context() as broken:
+		refuse(broken, workspace / "_import/1/new/VE/lib/z.dll", workspace / "_import/1/old/VE/lib/ve.dll")
+		refuse(
+			broken,
+			workspace / "_import/2/new/IBM/IBM/z.py",
+			workspace / "_import/2/old/IBM/IBM/__init__.py",
+		)
+		assert start() == ([("VE.zip", []), ("IBM.zip", []), ("voice.zip", [])], {"ve", "ibm"})
+	assert start() == ([], set())
+	assert not (workspace / "_import").exists()
+
+
+def test_a_package_that_cannot_be_read_waits(imported, start, workspace, monkeypatch):
+	# Otherwise old Python files in it could stay unnoticed.
+	imported(PACKAGE)
+	scandir = os.scandir
+
+	def refuse_lang(path):
+		if Path(path).name == "lang":
+			raise PermissionError(errno.EACCES, "denied", str(path))
+		return scandir(path)
+
+	with monkeypatch.context() as denied:
+		denied.setattr(os, "scandir", refuse_lang)
+		assert start() == ([("VE.zip", [])], set())
+	assert engine_files(workspace) == INSTALLED
 
 
 def test_old_files_that_cannot_be_listed_are_never_deleted(imported, start, workspace, module, monkeypatch):
@@ -578,7 +623,7 @@ def test_an_import_waits_for_an_earlier_one_of_the_same_folder_only(
 		refuse(locked, workspace / "VE/lib/ve.dll")
 		assert start() == ([("VE.zip", []), ("voice.zip", [])], set())
 	assert engine_files(workspace) == {**INSTALLED, "IBM/IBM/__init__.py": "new"}
-	assert "voice.zip waits for an earlier import." in log.text("warning")
+	assert log.lines[1] == ("warning", "voice.zip waits for an earlier import.")
 
 	assert start() == ([], set())
 	assert contents(workspace)["ve/voices/new.dat"] == "new"
@@ -635,12 +680,19 @@ def test_leftovers_are_deleted_and_never_put_in_place(imported, start, workspace
 	)
 	assert start() == ([], set())
 	assert contents(workspace) == {**INSTALLED, "_import/a/b": "x"}
-	assert log.text("info").count("is not a complete import") == 2
+	assert log.lines == [
+		("info", f"{workspace / '_import' / number} is not a complete import and is deleted.")
+		for number in "12"
+	]
 
 
-def test_leftovers_that_cannot_be_deleted_do_no_harm(module, imported, start, workspace, monkeypatch):
+def test_leftovers_that_cannot_be_deleted_do_no_harm(imported, start, workspace, log, monkeypatch):
+	def held_by_a_program(path, **options):
+		raise PermissionError(errno.EACCES, "in use", str(path))
+
 	with monkeypatch.context() as held:
-		held.setattr(module.shutil, "rmtree", lambda path, ignore_errors: None)
+		# shutil.rmtree deletes files with it.
+		held.setattr(os, "unlink", held_by_a_program)
 		imported(PACKAGE)
 		assert start() == ([], set())
 		assert numbers(workspace) == ["1"]
@@ -667,7 +719,7 @@ def test_an_unreadable_list_waits_and_raises_nothing(imported, start, workspace,
 
 
 @pytest.mark.parametrize("function", ["listdir", "scandir"])
-def test_an_unreadable_folder_raises_nothing(imported, start, workspace, monkeypatch, function):
+def test_an_unreadable_folder_raises_nothing(imported, start, workspace, log, monkeypatch, function):
 	"""scandir fails late, when only a later start can go on; listdir before the first move."""
 	imported(PACKAGE)
 	real = getattr(os, function)
@@ -680,6 +732,8 @@ def test_an_unreadable_folder_raises_nothing(imported, start, workspace, monkeyp
 	monkeypatch.setattr(os, function, run)
 	_waiting, unfinished = start()
 	assert unfinished == ({"ve"} if function == "scandir" else set())
+	if function == "listdir":
+		assert log.text("warning").startswith("Could not look for imported files: [Errno 13] denied: ")
 	assert unfinished or engine_files(workspace) == INSTALLED
 	monkeypatch.undo()
 	start()

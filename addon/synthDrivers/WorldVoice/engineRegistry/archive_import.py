@@ -107,7 +107,8 @@ def place_imports(
 					logger.info("%s is not a complete import and is deleted.", here)
 					_delete(here)
 				continue
-			folders = _top_folders(here)
+			# They stay there, empty, when their files are in place.
+			folders = {name.casefold() for name in os.listdir(here / "new")}
 			archive, files = _read_list(here)
 			if folders & blocked:
 				# Put in place now, the earlier one would later overwrite newer files.
@@ -146,6 +147,7 @@ def _numbered(root: Path) -> list[Path]:
 
 
 def _extract(archive_path: str | os.PathLike[str], new: Path) -> list[Path]:
+	new.mkdir()
 	files = {}
 	with ZipFile(archive_path) as archive:
 		for member in archive.infolist():
@@ -209,11 +211,6 @@ def _packages(files: Iterable[Path]) -> set[str]:
 def _in_package(path: Path, packages: set[str]) -> bool:
 	outer, inner = [part.casefold() for part in (*path.parts, "", "")[:2]]
 	return outer == inner and outer in packages
-
-
-def _top_folders(here: Path) -> set[str]:
-	parts = [here / name for name in ("new", "old") if os.path.isdir(here / name)]
-	return {name.casefold() for part in parts for name in os.listdir(part)}
 
 
 def _place(here: Path, workspace: Path, files: list[Path]) -> None:
@@ -322,7 +319,8 @@ def _delete(here: Path) -> None:
 def _remove_empty_folders(workspace: Path, files: list[Path]) -> None:
 	"""Remove the folders of files that are empty now."""
 	folders = {folder for path in files for folder in path.parents if folder.parts}
-	for folder in sorted(folders, key=lambda folder: len(folder.parts), reverse=True):
+	# In this order a folder comes after the folders in it.
+	for folder in sorted(folders, reverse=True):
 		_remove_empty(workspace / folder)
 
 
