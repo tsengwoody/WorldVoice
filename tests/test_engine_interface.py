@@ -60,7 +60,8 @@ def kind(owner, name):
 		member = inspect.getattr_static(owner, name)
 	except AttributeError:
 		init = owner.__init__
-		is_set = inspect.isfunction(init) and f"self.{name} =" in inspect.getsource(init)
+		assignment = rf"self\.{name}\b(:[^=\n]+)? = "
+		is_set = inspect.isfunction(init) and re.search(assignment, inspect.getsource(init))
 		return FIELD if is_set else None
 	if isinstance(member, property):
 		return PROPERTY

@@ -643,12 +643,12 @@ def test_own_engines_are_those_that_are_not_kept_elsewhere(discovery):
 
 
 def deny(monkeypatch, method, denied):
-	"""Path.method raises for the path denied, as Windows does when the user may not read it."""
+	"""Path.method raises for the path denied. Windows has more reasons than a missing permission."""
 	real = getattr(Path, method)
 
 	def call(path, *args, **kwargs):
 		if path == denied:
-			raise PermissionError("denied")
+			raise OSError("denied")
 		return real(path, *args, **kwargs)
 
 	monkeypatch.setattr(Path, method, call)
