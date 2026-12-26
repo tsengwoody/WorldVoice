@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import pytest
 from addon_loader import ROOT, WORLDVOICE, alias_package
 from engine_interface import ATTRIBUTE, FIELD, INTERFACE, PROPERTY, RECEIVED, PublicClass
+from mutation_support import running_under_mutmut
 
 PACKAGE = "engine_interface_worldvoice"
 RULES = (
@@ -95,6 +96,7 @@ def test_the_plugin_engine_imports_only_public_names():
 	assert [name for name in taken if name[1] not in INTERFACE.get(name[0], ())] == []
 
 
+@pytest.mark.skipif(running_under_mutmut(), reason="mutmut copies no docs/")
 def test_the_document_names_the_whole_interface():
 	text = (ROOT / "docs/engine-interface.md").read_text(encoding="utf-8")
 	text = re.sub(r"```.*?```", "", text, flags=re.DOTALL)

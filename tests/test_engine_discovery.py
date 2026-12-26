@@ -493,9 +493,14 @@ def test_the_version_a_bundled_engine_asks_for_is_not_compared(discovery, tmp_pa
 	assert log.lines == []
 
 
-def test_a_workspace_engine_that_needs_this_version_loads(discovery, tmp_path):
-	write_engine(tmp_path / "workspace/VE/VE", json.dumps({KEY: "7.2"}))
-	assert [engine.needs_worldvoice for engine in discover(discovery, tmp_path)] == [None]
+@pytest.mark.parametrize("needed", ["7.2", "v9"])
+def test_a_workspace_engine_with_this_version_or_none_is_not_refused(discovery, tmp_path, needed):
+	write_engine(tmp_path / "workspace/VE/VE", json.dumps({KEY: needed}))
+	log = Log()
+	assert [engine.needs_worldvoice for engine in discover(discovery, tmp_path, log=log)] == [None]
+	assert [message.split(" engine candidate")[0] for _level, message in log.lines] == ["VE"] * (
+		needed == "v9"
+	)
 
 
 # One listing for each engine name (2026-12-26-engine-interface-design.md, 3.5)
@@ -551,6 +556,21 @@ def test_a_workspace_engine_that_needs_a_newer_worldvoice_still_replaces(discove
 	]
 
 
+def test_replacing_one_engine_leaves_the_others(discovery, bundled, tmp_path):
+	for name in ("A", "NoManifest", "Z"):
+		write_engine(tmp_path / "driver" / name, None if name == "NoManifest" else "{}")
+	write_engine(tmp_path / "workspace/B/B", "{}")
+	write_engine(tmp_path / "workspace/VE/VE", "{}")
+	specs = discover(discovery, tmp_path)
+	# The bundled engines come first, each group by name.
+	assert [(engine.name, engine.source) for engine in specs] == [
+		("A", "internal"),
+		("Z", "internal"),
+		("B", "external"),
+		("VE", "external"),
+	]
+
+
 def test_a_workspace_engine_with_a_broken_manifest_still_replaces(discovery, bundled, tmp_path):
 	write_engine(tmp_path / "workspace/VE/VE", "{")
 	log = Log()
@@ -564,6 +584,9 @@ def test_the_data_of_a_bundled_engine_does_not_replace_it(discovery, bundled, tm
 	workspace = tmp_path / "workspace"
 	(workspace / "VE/common").mkdir(parents=True)
 	(workspace / "VE/lib").mkdir()
+	assert [engine.source for engine in discover(discovery, tmp_path)] == ["internal"]
+	# Not even a package, when it has another name than its folder.
+	write_engine(workspace / "VE/tools", "{}")
 	assert [engine.source for engine in discover(discovery, tmp_path)] == ["internal"]
 	(workspace / "VE/VE").mkdir()
 	assert [engine.source for engine in discover(discovery, tmp_path)] == ["internal"]
@@ -661,6 +684,23 @@ TOO_NEW = json.dumps({"label": "VE engine", KEY: "7.3"})
 def test_an_archive_names_the_engines_that_need_a_newer_worldvoice(discovery, tmp_path, members, found):
 	archive = archive_of(tmp_path, members)
 	assert discovery.archive_engines_too_new(archive, "7.2", Log()) == found
+
+
+def test_an_archive_is_read_to_its_end(discovery, tmp_path):
+	archive = archive_of(
+		tmp_path,
+		{
+			"readme.txt": "",
+			"A/A/manifest.json": "{",
+			"B/B/manifest.json": "[]",
+			"C/C/manifest.json": json.dumps({KEY: "v9"}),
+			"VE/VE/manifest.json": TOO_NEW,
+		},
+	)
+	log = Log()
+	assert discovery.archive_engines_too_new(archive, "7.2", log) == [("VE engine", "7.3")]
+	((_level, message),) = log.lines
+	assert message.startswith("C engine candidate: ignoring")
 
 
 def test_an_archive_that_is_none_raises_as_its_import_does(discovery, tmp_path):
