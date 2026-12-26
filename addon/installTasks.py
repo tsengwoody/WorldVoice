@@ -14,9 +14,15 @@ def _loadByPath(name, *parts):
 	return module
 
 
-def _loadCoreArchive():
-	# Load by path: during an update the imported globalPlugins.WorldVoice is the installed version's.
-	return _loadByPath("_worldvoice_install_core_archive", "globalPlugins", "WorldVoice", "coreArchive.py")
+def _loadArchiveImport():
+	# Load by path: during an update the imported synthDrivers.WorldVoice is the installed version's.
+	return _loadByPath(
+		"_worldvoice_install_archive_import",
+		"synthDrivers",
+		"WorldVoice",
+		"engineRegistry",
+		"archive_import.py",
+	)
 
 
 def _workspacePath():
@@ -25,13 +31,14 @@ def _workspacePath():
 	return module.workspace_path()
 
 
-def _extractCoreArchive(archivePath, workspacePath):
-	log.info(f"Found '{os.path.basename(archivePath)}', preparing to extract to '{workspacePath}'")
+def _importCoreArchive(archivePath, workspacePath):
+	log.info(f"Found '{os.path.basename(archivePath)}', preparing to import it into '{workspacePath}'")
 
 	try:
-		_loadCoreArchive().extractCoreArchive(archivePath, workspacePath)
+		# No version check here: the WorldVoice being installed does it at the next start.
+		_loadArchiveImport().unpack(archivePath, workspacePath)
 	except BadZipFile as e:
-		log.error(f"Cannot extract corrupted archive '{os.path.basename(archivePath)}': {e}")
+		log.error(f"Cannot import corrupted archive '{os.path.basename(archivePath)}': {e}")
 	except Exception:
 		# Catch any other unexpected errors during I/O or ZipFile init.
 		log.exception(f"An unexpected error occurred while processing '{os.path.basename(archivePath)}'")
@@ -53,10 +60,10 @@ def onInstall():
 	Handles the installation of core components from zip archives.
 
 	This function checks for '*.zip' files in the addon's 'core' directory.
-	If found, it extracts their contents to the addon's workspace directory,
-	safely skipping any files that are currently locked or in use.
+	If found, it unpacks them as imports in the addon's workspace directory;
+	they are put in place at the next start of NVDA, when no file is in use.
 	Each source zip file is removed after processing, regardless of whether
-	all files were successfully extracted.
+	it could be unpacked.
 	"""
 	log.info("Checking for WorldVoice core components to install/update...")
 
@@ -86,4 +93,4 @@ def onInstall():
 		return
 
 	for archivePath in coreZipPaths:
-		_extractCoreArchive(archivePath, workspacePath)
+		_importCoreArchive(archivePath, workspacePath)
