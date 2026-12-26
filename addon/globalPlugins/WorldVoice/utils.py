@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from functools import wraps
 
 import addonHandler
@@ -20,6 +21,19 @@ def reportError(error):
 		# Translators: The title of the dialog shown when a WorldVoice settings action fails.
 		_("WorldVoice Setting Dialog - Error"),
 		wx.OK | wx.ICON_ERROR,
+	)
+
+
+def engineNotice(engines: Iterable[tuple[str, str]], installed: str) -> str:
+	"""One line for each engine that needs a newer WorldVoice than installed, given as label and version."""
+	return "\n".join(
+		# Translators: Tells why a speech engine cannot be used, when the user imports it and in the Speech
+		# Engine panel. {engine} is the name of the engine, such as VE; {needed} and {installed} are
+		# versions of WorldVoice, such as 7.2.
+		_(
+			"The {engine} speech engine needs WorldVoice {needed} or later, but this is version {installed}. Update WorldVoice to use this engine.",
+		).format(engine=label, needed=needed, installed=installed)
+		for label, needed in engines
 	)
 
 

@@ -8,8 +8,15 @@ import core
 import gui
 import queueHandler
 import wx
-from synthDrivers.WorldVoice.engineRegistry import available_engine_specs, get_engine_enabled
+from gui.settingsDialogs import PANEL_DESCRIPTION_WIDTH
+from synthDrivers.WorldVoice.engineRegistry import (
+	ENGINE_SPECS,
+	WORLDVOICE_VERSION,
+	available_engine_specs,
+	get_engine_enabled,
+)
 
+from ..utils import engineNotice
 from .base import BaseSettingsPanel
 
 addonHandler.initTranslation()
@@ -28,6 +35,17 @@ class SpeechEngineSettingsPanel(BaseSettingsPanel):
 		)
 		infoCtrl.SetBackgroundColour(self.GetBackgroundColour())
 		sizer.Add(infoCtrl, proportion=1, flag=wx.EXPAND)
+
+		notice = engineNotice(
+			((eng.label, eng.needs_worldvoice) for eng in ENGINE_SPECS if eng.needs_worldvoice),
+			WORLDVOICE_VERSION,
+		)
+		if notice:
+			# As in NVDA's own panels: it reads the description when the focus enters the panel.
+			self.panelDescription = notice
+			noticeText = wx.StaticText(self, label=notice)
+			noticeText.Wrap(self.scaleSize(PANEL_DESCRIPTION_WIDTH))
+			sizer.Add(noticeText, flag=wx.EXPAND)
 
 		groupSizer = wx.StaticBoxSizer(
 			wx.StaticBox(self, label=_("Select Speech Engines to Enable")),

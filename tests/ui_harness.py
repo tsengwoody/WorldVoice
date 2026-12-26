@@ -185,7 +185,8 @@ class SelectOnFocusSpinCtrl(SpinCtrl):
 
 
 class StaticText(Control):
-	pass
+	def Wrap(self, width):
+		self.wrapped_at = width
 
 
 class Label(StaticText):
@@ -405,10 +406,15 @@ def fire(control, event_type, *, panel=None):
 class SettingsPanel:
 	"""NVDA's gui.settingsDialogs.SettingsPanel as far as WorldVoice's panels reach it."""
 
+	panelDescription = ""
+
 	def __init__(self):
 		self.bindings = []
 		self.children = []
 		self.tab_order = []
+
+	def scaleSize(self, size):
+		return size * 2
 
 	def Bind(self, event, handler, source=None):
 		self.bindings.append((event, handler, source))
@@ -674,6 +680,7 @@ def gui_stubs(monkeypatch, *, answers=None):
 		SettingsPanel=SettingsPanel,
 		MultiCategorySettingsDialog=MultiCategorySettingsDialog,
 		VoiceSettingsPanel=VoiceSettingsPanel,
+		PANEL_DESCRIPTION_WIDTH=544,
 	)
 
 	def record(level):
@@ -764,14 +771,14 @@ class PipelineLog:
 		self.calls.append("export")
 
 
-def load_settings_dialog(monkeypatch, *, conf=None, synth=None, engines=(), answers=None):
+def load_settings_dialog(monkeypatch, *, conf=None, synth=None, engines=(), too_new=None, answers=None):
 	"""The real dialog.py and panels/, their real utils, pipeline settings and pipeline context.
 
 	``env.module`` is the dialog module, which imports every panel class it offers;
 	``env.panels.<name>`` is each panel module of PANEL_MODULES, where a test replaces a name the
 	panel looks up. conf defaults to a fresh WorldVoice profile plus an empty speech section;
 	synth is what getSynth returns (``env.current[0]`` changes it later). engines are (name,
-	label, default) for ENGINE_SPECS; available_engine_specs leaves out the names in
+	label, default) for ENGINE_SPECS, and those in too_new, {name: version}, need that newer WorldVoice; available_engine_specs leaves out the names in
 	``env.unavailable_engines``, and get_engine_enabled reads the stored flag. The pipeline log
 	service and its prompts are recorded in ``env.log_calls``; tests replace RolePanelPresenter on
 	``env.panels.role``.
@@ -805,7 +812,13 @@ def load_settings_dialog(monkeypatch, *, conf=None, synth=None, engines=(), answ
 	)
 	stubs.module("synthDrivers.WorldVoice.languageDetection.settings", detection_settings=None)
 	env.engine_specs = tuple(
-		SimpleNamespace(name=name, label=label, default_enabled=default) for name, label, default in engines
+		SimpleNamespace(
+			name=name,
+			label=label,
+			default_enabled=default,
+			needs_worldvoice=(too_new or {}).get(name),
+		)
+		for name, label, default in engines
 	)
 
 	# The flag is read by the add-on's own engine discovery rules.
@@ -827,6 +840,7 @@ def load_settings_dialog(monkeypatch, *, conf=None, synth=None, engines=(), answ
 	stubs.module(
 		"synthDrivers.WorldVoice.engineRegistry",
 		ENGINE_SPECS=env.engine_specs,
+		WORLDVOICE_VERSION="7.2",
 		available_engine_specs=lambda: tuple(
 			spec for spec in env.engine_specs if spec.name not in env.unavailable_engines
 		),
@@ -962,6 +976,14 @@ def load_global_plugin(monkeypatch, *, secure=False, log_enabled=False):
 	env.settings_dialog = type("WorldVoiceSettingsDialog", (), {})
 	stubs.module(package + ".dialog", WorldVoiceSettingsDialog=env.settings_dialog)
 	stubs.module(package + ".coreArchive", extractCoreArchive=record("extract"))
+	# The (label, version) of the engines in the archive that need a newer WorldVoice.
+	env.too_new = []
+	stubs.module(
+		"synthDrivers.WorldVoice.engineRegistry",
+		WORLDVOICE_VERSION="7.2",
+		engines_too_new=lambda path: env.calls.append(("check", path)) or env.too_new,
+	)
+	load_source(monkeypatch, package + ".utils", PLUGIN_DIR / "utils.py")
 	env.module = load_source(monkeypatch, package, PLUGIN_DIR / "__init__.py")
 	return env
 

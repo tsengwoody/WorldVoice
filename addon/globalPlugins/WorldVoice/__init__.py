@@ -8,6 +8,7 @@ import ui
 import wx
 from logHandler import log
 from scriptHandler import script
+from synthDrivers.WorldVoice.engineRegistry import WORLDVOICE_VERSION, engines_too_new
 from synthDrivers.WorldVoice.pipeline.sayAll import patch, unpatch
 from synthDrivers.WorldVoice.pipeline.scope import pipeline_scope
 from synthDrivers.WorldVoice.workspace import workspace_path
@@ -15,6 +16,7 @@ from synthDrivers.WorldVoice.workspace import workspace_path
 from .coreArchive import extractCoreArchive
 from .dialog import WorldVoiceSettingsDialog
 from .pipelineLog import askDisableOnStart, askExport, confirmEnable, pipelineLogService
+from .utils import engineNotice
 
 addonHandler.initTranslation()
 ADDON_SUMMARY = addonHandler.getCodeAddon().manifest["summary"]
@@ -82,6 +84,17 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
 		workspace = workspace_path()
 		try:
+			tooNew = engines_too_new(coreZipPath)
+			if tooNew:
+				# Extracting would overwrite an engine that works with one that cannot be used.
+				# Translators: Follows the reason why a speech engine cannot be imported.
+				advice = _("Nothing was imported. Import the file again after updating WorldVoice.")
+				gui.messageBox(
+					f"{engineNotice(tooNew, WORLDVOICE_VERSION)}\n{advice}",
+					_("Import File"),
+					wx.OK | wx.ICON_WARNING,
+				)
+				return
 			os.makedirs(workspace, exist_ok=True)
 			extractCoreArchive(coreZipPath, workspace)
 		except Exception:

@@ -199,11 +199,49 @@ def test_imported_core_is_extracted_into_the_workspace_and_offers_a_restart(monk
 	env.plugin.onFileImport(None)
 
 	assert workspace.is_dir()  # created before extracting
-	assert env.calls[0] == ("extract", "C:/cores/VE.zip", str(workspace))
+	# The check comes first: an engine that needs a newer WorldVoice must not replace one that works.
+	assert env.calls[:2] == [
+		("check", "C:/cores/VE.zip"),
+		("extract", "C:/cores/VE.zip", str(workspace)),
+	]
 	((message, caption, style),) = env.shown
 	assert caption == "Import File" and "must be restarted" in message
 	assert style == env.wx.OK | env.wx.CANCEL | env.wx.ICON_WARNING
-	assert env.calls[1:] == ([("queue", "event queue", env.restart)] if restart else [])
+	assert env.calls[2:] == ([("queue", "event queue", env.restart)] if restart else [])
+
+
+def test_an_engine_that_needs_a_newer_worldvoice_is_not_imported(monkeypatch, tmp_path):
+	env = plugin(monkeypatch)
+	env.calls.clear()
+	workspace = tmp_path / "workspace"
+	env.workspace[0] = str(workspace)
+	env.wx.FileDialog = FileDialog(env.wx.ID_OK, "C:/cores/VE.zip")
+	env.too_new.append(("VE", "7.3"))
+
+	env.plugin.onFileImport(None)
+
+	assert env.calls == [("check", "C:/cores/VE.zip")]
+	assert not workspace.exists()
+	((message, caption, style),) = env.shown
+	assert message.splitlines() == [
+		"The VE speech engine needs WorldVoice 7.3 or later, but this is version 7.2. Update WorldVoice to use this engine.",
+		"Nothing was imported. Import the file again after updating WorldVoice.",
+	]
+	assert (caption, style) == ("Import File", env.wx.OK | env.wx.ICON_WARNING)
+
+
+def test_a_file_that_is_no_archive_reports_a_failed_import(monkeypatch, tmp_path):
+	env = plugin(monkeypatch)
+	env.workspace[0] = str(tmp_path)
+	env.wx.FileDialog = FileDialog(env.wx.ID_OK, "C:/cores/broken.zip")
+
+	def fail(path):
+		raise zipfile.BadZipFile("bad archive")
+
+	monkeypatch.setattr(env.module, "engines_too_new", fail)
+	env.plugin.onFileImport(None)
+
+	assert env.shown == [("Import fail", "Import File", env.wx.OK)]
 
 
 def test_failed_extraction_reports_and_logs_the_archive_name(monkeypatch, tmp_path):

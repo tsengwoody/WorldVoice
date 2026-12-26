@@ -12,7 +12,7 @@ import pytest
 from addon_loader import load_source
 from nvda_stubs import RefusingSection, worldvoice_conf
 from pipeline_harness import LOG_SWITCH_ORDER
-from ui_harness import PLUGIN_DIR, Sizer, TextCtrl, fire, load_settings_dialog, make_panel
+from ui_harness import PLUGIN_DIR, Sizer, StaticText, TextCtrl, fire, load_settings_dialog, make_panel
 
 
 def build(env, name):
@@ -350,10 +350,10 @@ def test_pipeline_panel_saved_unchanged_keeps_the_stored_settings(monkeypatch):
 ENGINES = (("OneCore", "OneCore voices", True), ("SAPI5", "SAPI5 voices", False), ("VE", "Vocalizer", False))
 
 
-def engine_env(monkeypatch, stored, answers=None, unavailable=()):
+def engine_env(monkeypatch, stored, answers=None, unavailable=(), too_new=None):
 	conf = {**worldvoice_conf(engine=stored), "speech": {"WorldVoice": {}}}
-	env = load_settings_dialog(monkeypatch, conf=conf, engines=ENGINES, answers=answers)
-	env.unavailable_engines = set(unavailable)
+	env = load_settings_dialog(monkeypatch, conf=conf, engines=ENGINES, too_new=too_new, answers=answers)
+	env.unavailable_engines = {*unavailable, *(too_new or ())}
 	return env
 
 
@@ -464,6 +464,32 @@ def test_engine_panel_without_available_engines_saves_without_asking(monkeypatch
 	assert env.shown == []
 	assert env.conf["WorldVoice"]["engine"] == {"VE": True}
 	assert env.queued == []
+
+
+def test_engine_panel_says_which_engines_need_a_newer_worldvoice(monkeypatch):
+	# Spec 2026-12-26-engine-interface: NVDA reads a panel's description when the focus enters the panel.
+	env = engine_env(monkeypatch, {"VE": False}, too_new={"SAPI5": "7.3", "VE": "8.0"})
+	panel, sizer = build(env, "SpeechEngineSettingsPanel")
+
+	notice = (
+		"The SAPI5 voices speech engine needs WorldVoice 7.3 or later, but this is version 7.2. "
+		"Update WorldVoice to use this engine.\n"
+		"The Vocalizer speech engine needs WorldVoice 8.0 or later, but this is version 7.2. "
+		"Update WorldVoice to use this engine."
+	)
+	assert panel.panelDescription == notice
+	info, text, group = (row.item for row in sizer.items)
+	assert isinstance(info, TextCtrl)
+	assert type(text) is StaticText and text.label == notice
+	assert text.wrapped_at == panel.scaleSize(544)
+	assert [box.label for box in group.controls()] == ["OneCore voices"]
+
+
+def test_engine_panel_without_such_an_engine_has_no_notice(monkeypatch):
+	env = engine_env(monkeypatch, {}, unavailable={"VE"})
+	panel, sizer = build(env, "SpeechEngineSettingsPanel")
+	assert len(sizer.items) == 2
+	assert panel.panelDescription == ""
 
 
 # LogSettingsPanel
