@@ -42,6 +42,10 @@ class Waiting(NamedTuple):
 	too_new: list[tuple[str, str]]
 
 
+class _Broken(Exception):
+	"""An import that no later start can put in place: the archive has to be imported again."""
+
+
 def _refuse_nothing(root: Path, files: list[Path]) -> list[tuple[str, str]]:
 	return []
 
@@ -102,14 +106,22 @@ def place_imports(
 	for here in imports:
 		archive, folders, too_new = here.name, set(), []
 		try:
-			if not _present(here / LIST):
+			names = _top_folders(here)
+			archive, folders = ", ".join(names), {name.casefold() for name in names}
+			if _is_leftover(here):
 				if writable:
 					logger.info("%s is not a complete import and is deleted.", here)
 					_delete(here)
 				continue
-			# They stay there, empty, when their files are in place.
-			folders = {name.casefold() for name in os.listdir(here / "new")}
-			archive, files = _read_list(here)
+			try:
+				archive, files = _read_list(here)
+			except _Broken:
+				if writable and os.path.isdir(here / "old"):
+					# A lost list must not make this a leftover once old is gone: later imports wait for it.
+					(here / LIST).touch()
+					# New files that replaced nothing stay, since only the list names them.
+					_undo(here / "new", here / "old", workspace, _files_in(here / "old"))
+				raise
 			if folders & blocked:
 				# Put in place now, the earlier one would later overwrite newer files.
 				logger.warning("%s waits for an earlier import.", archive)
@@ -128,6 +140,8 @@ def place_imports(
 						label,
 						version,
 					)
+		except _Broken as error:
+			logger.warning("%s has to be imported again: %s", archive, error)
 		except Exception as error:  # noqa: BLE001 - WorldVoice must load whatever is wrong with an import
 			logger.warning("%s could not be put in place: %s: %s", archive, type(error).__name__, error)
 		waiting.append(Waiting(archive, too_new))
@@ -148,15 +162,21 @@ def _numbered(root: Path) -> list[Path]:
 
 def _extract(archive_path: str | os.PathLike[str], new: Path) -> list[Path]:
 	new.mkdir()
-	files = {}
+	files, skipped = {}, []
 	with ZipFile(archive_path) as archive:
 		for member in archive.infolist():
 			# extract keeps every name inside the folder and returns the name it really used.
 			path = Path(archive.extract(member, new))
 			name = path.relative_to(new)
-			if member.is_dir() or name.parts[0].casefold() == FOLDER:
+			if member.is_dir():
 				continue
-			files[os.path.normcase(name)] = name
+			if name.parts[0].casefold() == FOLDER:
+				# Somebody's waiting import. Only files that will be put in place may stay in new.
+				path.unlink()
+				skipped.append(name)
+			else:
+				files[os.path.normcase(name)] = name
+	_remove_empty_folders(new, skipped)
 	return list(files.values())
 
 
@@ -172,12 +192,32 @@ def _write_list(here: Path, archive: str, files: list[Path]) -> None:
 
 
 def _read_list(here: Path) -> tuple[str, list[Path]]:
-	data = json.loads((here / LIST).read_text(encoding="utf-8"))
-	return str(data["archive"]), [Path(name) for name in data["files"]]
+	"""The archive's name and its files. Raises OSError when the list cannot be read now."""
+	try:
+		data = json.loads((here / LIST).read_text(encoding="utf-8"))
+		if not isinstance(data["files"], list):
+			raise TypeError("the files are no list")
+		return str(data["archive"]), [Path(name) for name in data["files"]]
+	except (FileNotFoundError, ValueError, LookupError, TypeError) as error:
+		raise _Broken(f"{LIST} is missing or damaged: {error}") from error
+
+
+def _is_leftover(here: Path) -> bool:
+	"""Whether here is an unfinished unpacking, or what could not be deleted of a finished import."""
+	new, old = here / "new", here / "old"
+	if _present(here / LIST):
+		return not _present(new) and not _present(old)
+	# Files in both: the list got lost half way, and those in old are the only copy of the old engine.
+	return not all(_present(folder) and _files_in(folder) for folder in (new, old))
+
+
+def _top_folders(here: Path) -> list[str]:
+	parts = [here / name for name in ("new", "old") if _present(here / name)]
+	return sorted({name for part in parts for name in os.listdir(part)})
 
 
 def _drop_covered(earlier: list[Path], files: list[Path]) -> None:
-	"""Delete the waiting imports that the new one replaces completely."""
+	"""Delete the waiting imports that the new one replaces."""
 	names = {os.path.normcase(path) for path in files}
 	packages = _packages(files)
 	for here in earlier:
@@ -185,12 +225,20 @@ def _drop_covered(earlier: list[Path], files: list[Path]) -> None:
 		if os.path.isdir(here / "old") or not os.path.isfile(here / LIST):
 			continue
 		try:
-			_archive, waiting = _read_list(here)
-			if all(os.path.normcase(path) in names or _in_package(path, packages) for path in waiting):
+			try:
+				_archive, waiting = _read_list(here)
+				broken = not all(_present(here / "new" / path) for path in waiting)
+			except _Broken:
+				waiting, broken = _files_in(here / "new"), True
+			covered = all(os.path.normcase(path) in names or _in_package(path, packages) for path in waiting)
+			# A broken one would hold this import back for ever. With the same engines in it, this
+			# import takes its place, even without some of its data.
+			engines = _packages(waiting)
+			if covered or (broken and engines and engines <= packages):
 				os.remove(here / LIST)
 				_delete(here)
-		except (OSError, ValueError, LookupError, TypeError):
-			# Unreadable or in use. The new import is complete, and the start puts it over this one.
+		except OSError:
+			# The new import is complete, and the start puts it over this one.
 			continue
 
 
@@ -213,7 +261,8 @@ def _place(here: Path, workspace: Path, files: list[Path]) -> None:
 	begun = os.path.isdir(old)
 	if not begun:
 		for path in files:
-			os.stat(new / path)
+			if not _present(new / path):
+				raise _Broken(f"{path} is missing")
 		old.mkdir()
 	try:
 		for path in _outdated_python(workspace, files):

@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 from addon_loader import WORLDVOICE, alias_package
-from archive_import_harness import load_archive_import, make_zip
+from archive_import_harness import load_archive_import, make_zip, write
 
 PACKAGE = "engine_registry_test_worldvoice"
 EXTERNAL = "wv_registry_external_engine"
@@ -215,9 +215,8 @@ def test_engines_that_are_half_in_place_are_left_out_but_never_worldvoices_own(l
 
 def test_a_broken_import_never_keeps_worldvoice_from_loading(load, tmp_path):
 	here = tmp_path / "WorldVoice-workspace/_import/1"
-	here.mkdir(parents=True)
-	(here / "files.json").write_text("no json", encoding="utf-8")
+	write(here, {"files.json": "no json", f"new/{EXTERNAL}/a.dll": "new"})
 	engines = load()
 	assert EXTERNAL in engines.module.ENGINE_SPEC_INDEX
-	assert engines.module.WAITING_IMPORTS == [("1", [])]
+	assert engines.module.WAITING_IMPORTS == [(EXTERNAL, [])]
 	assert [level for level, *_message in engines.logged] == ["warning"]

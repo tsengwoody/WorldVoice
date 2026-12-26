@@ -10,6 +10,7 @@ import errno
 import io
 import json
 import os
+import shutil
 import zipfile
 from pathlib import Path
 
@@ -129,6 +130,28 @@ def test_an_import_inside_an_archive_is_left_out(imported, workspace, folder):
 	# A zip file of somebody's whole workspace.
 	imported({f"{folder}/7/files.json": "{}", "VE/VE/__init__.py": "new"})
 	assert listed(workspace, 1)["files"] == ["VE/VE/__init__.py"]
+	assert contents(workspace / "_import/1/new") == {"VE/VE/__init__.py": "new"}
+	assert [path.name for path in (workspace / "_import/1/new").iterdir()] == ["VE"]
+
+
+def test_a_finished_import_is_never_taken_back(imported, start, workspace, monkeypatch):
+	# The old DLL is still held when its replacement is in place, and the archive had more in it.
+	imported({**PACKAGE, "_import/1/files.json": "{}"})
+	unlink = os.unlink
+
+	def hold_the_dll(path, **options):
+		if Path(path).name == "ve.dll":
+			raise PermissionError(errno.EACCES, "in use", str(path))
+		unlink(path, **options)
+
+	with monkeypatch.context() as held:
+		held.setattr(os, "unlink", hold_the_dll)
+		for _start in range(2):
+			assert start() == ([], set())
+			assert engine_files(workspace) == UPDATED
+			assert contents(workspace / "_import") == {"1/old/VE/lib/ve.dll": "old"}
+	assert start() == ([], set())
+	assert contents(workspace) == UPDATED
 
 
 def corrupt(path):
@@ -421,20 +444,6 @@ def test_a_folder_or_file_in_the_way_is_never_touched(imported, start, workspace
 	assert str(workspace / name) in log.text("warning")
 
 
-def test_a_lost_unpacked_file_stops_the_import_before_the_first_move(imported, start, workspace, log):
-	imported(PACKAGE)
-	(workspace / "_import/1/new/VE/common/new.dat").unlink()
-	assert start() == ([("VE.zip", [])], set())
-	assert engine_files(workspace) == INSTALLED
-	assert not (workspace / "_import/1/old").exists()
-	assert "new.dat" in log.text("warning")
-
-	# Importing the file again repairs it.
-	imported(PACKAGE)
-	assert start() == ([], set())
-	assert contents(workspace) == UPDATED
-
-
 class PowerLoss(BaseException):
 	pass
 
@@ -703,17 +712,191 @@ def test_leftovers_that_cannot_be_deleted_do_no_harm(imported, start, workspace,
 	assert not (workspace / "_import").exists()
 
 
-@pytest.mark.parametrize(
-	"text",
-	["", "no json", "[]", "{}", '{"archive": "VE.zip"}', '{"archive": "a", "files": [1]}'],
-)
-def test_an_unreadable_list_waits_and_raises_nothing(imported, start, workspace, log, text):
-	imported(PACKAGE)
+# An import that can never be put in place: its list is damaged, or an unpacked file is gone
+
+
+DAMAGED_LISTS = [
+	"",
+	"\0" * 40,
+	'{"archive": "VE.zip", "fi',
+	"[]",
+	"{}",
+	'{"archive": "VE.zip"}',
+	'{"archive": "VE.zip", "files": [1]}',
+	'{"archive": "VE.zip", "files": "VE/VE/__init__.py"}',
+]
+
+
+@pytest.mark.parametrize("text", DAMAGED_LISTS)
+def test_an_import_with_a_damaged_list_waits_until_the_file_is_imported_again(
+	imported,
+	start,
+	workspace,
+	log,
+	text,
+):
+	# The newer archive does not contain everything that the older one did.
+	imported({**PACKAGE, "VE/voices/extra.dat": "new"})
 	(workspace / "_import/1/files.json").write_text(text, encoding="utf-8")
-	waiting, unfinished = start()
-	assert (len(waiting), unfinished) == (1, set())
+	for _start in range(2):
+		log.lines.clear()
+		assert start() == ([("VE", [])], set())  # its own name is lost with the list
+		assert engine_files(workspace) == INSTALLED
+		((level, message),) = log.lines
+		assert level == "warning"
+		assert message.startswith("VE has to be imported again: ")
+
+	imported(PACKAGE)
+	assert start() == ([], set())
+	assert contents(workspace) == UPDATED
+
+
+def test_a_list_that_is_only_in_use_keeps_its_import(imported, start, workspace, monkeypatch):
+	imported(PACKAGE)
+	imported({"VE/lib/ve.dll": "newer"})
+	real = io.open
+
+	def in_use(file, *args, **options):
+		if Path(str(file)) == workspace / "_import/1/files.json":
+			raise PermissionError(errno.EACCES, "in use", str(file))
+		return real(file, *args, **options)
+
+	with monkeypatch.context() as held:
+		held.setattr(io, "open", in_use)
+		waiting, unfinished = start()
+		assert (len(waiting), unfinished) == (2, set())
 	assert engine_files(workspace) == INSTALLED
-	assert log.text("warning")
+	assert start() == ([], set())
+	assert contents(workspace) == {**UPDATED, "VE/lib/ve.dll": "newer"}
+
+
+@pytest.mark.parametrize("lost", ["file", "folder"])
+def test_a_lost_unpacked_file_never_blocks_a_later_import(imported, start, workspace, log, lost):
+	imported({**PACKAGE, "VE/voices/extra.dat": "new"})
+	imported({"IBM/IBM/__init__.py": "new"}, name="IBM.zip")
+	if lost == "file":
+		(workspace / "_import/1/new/VE/common/new.dat").unlink()
+	else:
+		shutil.rmtree(workspace / "_import/1/new/VE/common")
+	assert start() == ([("VE.zip", [])], set())
+	assert engine_files(workspace) == {**INSTALLED, "IBM/IBM/__init__.py": "new"}
+	assert not (workspace / "_import/1/old").exists()
+	assert "new.dat" in log.text("warning")
+
+	# Importing something else does not hide that VE.zip is missing.
+	imported({"IBM/IBM/__init__.py": "newer"}, name="IBM.zip")
+	assert start() == ([("VE.zip", [])], set())
+
+	imported(PACKAGE)
+	assert start() == ([], set())
+	assert contents(workspace) == {**UPDATED, "IBM/IBM/__init__.py": "newer"}
+
+
+def test_what_waits_behind_a_damaged_import_stays_there(imported, start, workspace):
+	# The data belongs to the new package. Over the old one it would make the mixture again.
+	imported(PACKAGE)
+	imported({"VE/lib/ve.dll": "newer"}, name="data.zip")
+	(workspace / "_import/1/files.json").write_text("", encoding="utf-8")
+	assert start() == ([("VE", []), ("data.zip", [])], set())
+	imported({"VE/lib/ve.dll": "newest"}, name="data.zip")
+	assert start() == ([("VE", []), ("data.zip", [])], set())
+	assert engine_files(workspace) == INSTALLED
+
+	imported(PACKAGE)
+	assert start() == ([], set())
+	assert contents(workspace) == UPDATED
+
+
+def test_damaged_data_is_only_replaced_by_the_same_data(imported, start, workspace):
+	imported({"VE/lib/ve.dll": "new", "VE/lib/b.dll": "new"}, name="data.zip")
+	(workspace / "_import/1/files.json").write_text("", encoding="utf-8")
+	imported({"VE/VE/__init__.py": "new"})
+	assert numbers(workspace) == ["1", "2"]
+	imported({"VE/lib/ve.dll": "new", "VE/lib/b.dll": "new"}, name="data.zip")
+	assert numbers(workspace) == ["2", "3"]
+
+
+def test_a_package_replaces_no_damaged_import_with_another_engine_in_it(imported, workspace):
+	imported({**PACKAGE, "IBM/IBM/__init__.py": "new"})
+	(workspace / "_import/1/files.json").write_text("", encoding="utf-8")
+	imported(PACKAGE)
+	assert numbers(workspace) == ["1", "2"]
+
+
+@pytest.mark.usefixtures("half_in_place")
+def test_old_files_that_cannot_be_listed_hold_back_a_later_import(imported, start, workspace, monkeypatch):
+	# Put in place now, the later import would be overwritten by them.
+	(workspace / "_import/1/files.json").unlink()
+	imported(PACKAGE)
+	scandir = os.scandir
+
+	def refuse_old(path):
+		if "old" in Path(path).parts:
+			raise PermissionError(errno.EACCES, "in use", str(path))
+		return scandir(path)
+
+	with monkeypatch.context() as broken:
+		broken.setattr(os, "scandir", refuse_old)
+		assert start() == ([("VE", []), ("VE.zip", [])], {"ve"})
+	assert "old" in contents(workspace / "_import/1/old").values()
+	assert start() == ([("VE", []), ("VE.zip", [])], set())
+	imported(PACKAGE)
+	assert start() == ([], set())
+	assert contents(workspace) == UPDATED
+
+
+def test_an_import_without_any_files_is_a_leftover(imported, start, workspace):
+	imported(PACKAGE)
+	shutil.rmtree(workspace / "_import/1/new")
+	assert start() == ([], set())
+	assert not (workspace / "_import").exists()
+
+
+@pytest.fixture
+def half_in_place(imported, start, workspace, monkeypatch):
+	"""An import that lost the power half way: ve.dll and the package are new, new.dat still waits."""
+	imported({name: PACKAGE[name] for name in sorted(PACKAGE, key=lambda name: "new.dat" in name)})
+	with monkeypatch.context() as interrupted:
+		interrupt_after(interrupted, "VE/lib/ve.dll")
+		with pytest.raises(PowerLoss):
+			start()
+	assert "mine" not in contents(workspace / "_import/1/old").values()
+	assert contents(workspace / "_import/1/new") == {"VE/common/new.dat": "new"}
+
+
+# None: the list is gone altogether.
+@pytest.mark.parametrize("text", [None, "", "[]"])
+@pytest.mark.usefixtures("half_in_place")
+def test_the_old_engine_comes_back_when_the_list_of_a_half_placed_import_is_damaged(
+	imported,
+	start,
+	workspace,
+	log,
+	monkeypatch,
+	text,
+):
+	path = workspace / "_import/1/files.json"
+	path.unlink()
+	if text is not None:
+		path.write_text(text, encoding="utf-8")
+	# On a secure screen nothing may be written, so the engine cannot be used.
+	assert start(writable=False) == ([("VE", [])], {"ve"})
+	# As long as an old file is held, too. A later import waits, because the old files would follow it.
+	imported({"VE/voices/more.dat": "new"}, name="voice.zip")
+	with monkeypatch.context() as locked:
+		refuse(locked, workspace / "_import/1/old/VE/lib/ve.dll")
+		assert start() == ([("VE", []), ("voice.zip", [])], {"ve"})
+	assert "old" in contents(workspace / "_import/1/old").values()
+
+	for _start in range(2):
+		assert start() == ([("VE", []), ("voice.zip", [])], set())
+	# lang.py replaced nothing, so nothing tells that it is new. The old folder lang goes before it.
+	assert engine_files(workspace) == {**INSTALLED, "VE/VE/lang.py": "new"}
+	assert not (workspace / "_import/1/old").exists()
+
+	imported(PACKAGE)
+	assert start() == ([], set())
+	assert contents(workspace) == {**UPDATED, "VE/voices/more.dat": "new"}
 
 
 @pytest.mark.parametrize("function", ["listdir", "scandir"])

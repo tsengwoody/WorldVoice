@@ -2,7 +2,7 @@
 
 What a start of NVDA does depends only on the files on the disk. So the search takes each state of
 the disk that an interrupted start can leave, and interrupts a start there at each of its steps,
-until no new state turns up.
+until no new state turns up. In each state it also damages the lists of the imports.
 
 The test suite searches with a small package and two kinds of trouble, in some seconds. With the
 environment variable ARCHIVE_IMPORT_SEARCH=full there are two more kinds, and a second search with a
@@ -163,6 +163,7 @@ def test_putting_in_place_can_be_interrupted_anywhere(search, monkeypatch):
 		assert start() == ([], set())
 		assert engine_files(workspace) == complete[-1]
 		assert not (workspace / "_import").exists()
+		check_damaged_lists(module, workspace, zips, complete, state)
 		for trouble in TROUBLES:
 			number, reached = 0, None
 			while True:
@@ -183,6 +184,30 @@ def test_putting_in_place_can_be_interrupted_anywhere(search, monkeypatch):
 					break
 	assert len(known) > 10
 	print(f"{len(known)} states, {starts} starts")
+
+
+def check_damaged_lists(module, workspace, zips, complete, state):
+	"""In this state of the disk, whichever list gets damaged or lost: importing again repairs all."""
+	mine = {item for item in complete[0].items() if item[1] == "mine"}
+	for name in [name for name, _text in state if name.endswith("/files.json")]:
+		for text in ("", None):
+			restore(workspace, state)
+			(workspace / name).unlink()
+			if text is not None:
+				(workspace / name).write_text(text, encoding="utf-8")
+			_waiting, unfinished = module.place_imports(workspace, lambda root, files: [], Log())
+			files = engine_files(workspace).items()
+			assert unfinished == set(), (name, text)
+			old = name.replace("files.json", "old/")
+			if text is not None or any(path.startswith(old) and content for path, content in state):
+				# Every file of one version is there, perhaps with new files that replaced nothing.
+				assert any(version.items() <= files for version in complete), (name, text, files)
+			# else it looks like an unpacking that was interrupted, so it never was an import.
+			assert mine <= files
+			for path in zips:
+				module.unpack(path, workspace)
+			assert module.place_imports(workspace, lambda root, files: [], Log()) == ([], set())
+			assert engine_files(workspace) == complete[-1], (name, text)
 
 
 def test_unpacking_can_be_interrupted_anywhere(search, monkeypatch):
