@@ -16,8 +16,8 @@ Paths without a prefix are under `addon/synthDrivers/WorldVoice/`. `G:` is `addo
 | D1: today's modules are the interface; no new facade module (§3.1) | Decided by orchestrator with the recommended default; user may override before merge |
 | D2: the manifest field is `minimumWorldVoiceVersion`; the five get `"7.1"` (§3.3) | as D1 |
 | D3: a missing or malformed field refuses nothing (§3.3) | as D1 |
-| D4: File Import refuses an archive with an engine that needs a newer WorldVoice, before it extracts anything (§3.4) | as D1 |
-| D5: after NVDA starts, a dialog says why an enabled engine is missing, once for each distinct state (§3.4) | as D1 |
+| D4: File Import refuses an archive with an engine that needs a newer WorldVoice, before it extracts anything, and says why (§3.4). Not chosen: import it and explain, which leaves the user without the engine until WorldVoice is updated | Decided by the user (2026-12-26) |
+| D5: no dialog after NVDA starts. The reason is given by File Import, the Speech Engine panel and the log only (§3.4). Not chosen: a dialog once per state, or at every start | Decided by the user (2026-12-26) |
 | D6: eSpeak, OneCore and SAPI5 cannot be replaced from the workspace (§3.5) | as D1 |
 
 ## 2. Goals and non-goals
@@ -25,7 +25,7 @@ Paths without a prefix are under `addon/synthDrivers/WorldVoice/`. `G:` is `addo
 Goals:
 
 1. Engine authors know what they may use, and WorldVoice's own test suite fails when somebody breaks it.
-2. A user whose engine needs a newer WorldVoice is told so in words, by speech, instead of an engine that is silently missing.
+2. A user whose engine needs a newer WorldVoice finds the reason in words: at the import, in the Speech Engine panel and in the log.
 3. Importing a newer copy of an engine that also ships in the add-on uses that copy, always.
 
 The three still ship in the add-on, and the phase can be released by itself.
@@ -33,6 +33,7 @@ The three still ship in the add-on, and the phase can be released by itself.
 Non-goals:
 
 - Everything of phase 6 (U3).
+- Any change of the configuration, and any message at NVDA's start (D5).
 - A facade module, an interface number, or a maximum version (§3.1, §3.2).
 - A message for an engine that is broken for another reason: hidden and logged, as decided for `feat/hide-unavailable-engines`.
 - Changes to inner drivers, to the runtime or to how engines speak.
@@ -53,7 +54,7 @@ Non-goals:
 | The five | no code change, run on WorldVoice 7.1 | must change their imports and then need the release that has the new module |
 | Cost | a table, a test, a document | the same, plus a second set of paths |
 
-(a) is chosen: (b) adds a second path and frees nothing. Only `driver` is called public today (`driver/__init__.py:3-6`); that docstring will name the document below, and the other public modules (`runtime/segmentHost.py`, `engineControl.py`, `playbackWork.py`, `barriers.py`, `text/arabic.py`, `workspace.py`, and `driver/sonic/`, documented in its `__init__.py`) get one docstring sentence each that says the same.
+(a) is chosen: (b) adds a second path and frees nothing. Only `driver` is called public today (`driver/__init__.py:3-6`); that docstring will name the document below, and the other public modules (`runtime/segmentHost.py`, `engineControl.py`, `playbackWork.py`, `barriers.py`, `text/arabic.py` and `workspace.py`) get one docstring sentence each that says the same. `driver/sonic/` is a protected path and is not edited; the document and the test table name it.
 
 `driver.sonic._sonic` is NVDA's own sonic module, copied for NVDA 2024, and VE and Cerence import it only on NVDA older than 2025 (`E:engines/VE/package/__init__.py:292-298`). It is public as long as WorldVoice supports such an NVDA (`buildVars.py:39`: 2024.1).
 
@@ -113,13 +114,9 @@ One sentence for each engine, the same everywhere:
 
 3. **Speech Engine panel.** The sentence is shown as static text between the introduction (`G:panels/engine.py:24-30`) and the group of checkboxes (`:32-36`), and is set as the panel's `panelDescription`. NVDA gives that to its own panels' accessible description (`N:gui/settingsDialogs.py:493-505`, `:682`) and speaks it when the focus moves from the category list into the panel, unless the user turned off reporting of object descriptions (`N:config/configSpec.py:143`). No new tab stop and no change of the focus order. All such engines are named, enabled or not. They get no checkbox, as with other engines that cannot be used. Without such an engine the panel is exactly as today.
 
-4. **Dialog after NVDA starts (D5).** Title "WorldVoice", OK button, the sentence for each *enabled* engine. It reaches those whom item 2 cannot: files copied by hand, a configuration moved to an NVDA with an older WorldVoice, WorldVoice downgraded.
-   - Once per state: the state (`VE 7.3 > 7.2`) is stored in a new key `[WorldVoice] [[notice]] engines` before the dialog opens, and the dialog comes back only when an engine, its minimum or WorldVoice's version changes. When NVDA does not save its configuration on exit (`N:config/configSpec.py:25`) it comes back at each start.
-   - It follows the existing question about the log (`G:__init__.py:36`), in the same call, so that two dialogs never lie on top of each other.
-   - Not on secure screens, where the plugin stops earlier (`G:__init__.py:31-32`).
-   - It is spoken even when WorldVoice cannot start for lack of voices: NVDA then loads another synthesizer (`N:synthDriverHandler.py:504-559`).
+There is no dialog when NVDA starts (D5) and no new configuration key. Someone who copied the files by hand, moved the configuration to an NVDA with an older WorldVoice, or downgraded WorldVoice finds the reason in items 1 and 3 only (§9).
 
-The text lives in a new `G:engineNotice.py`; reading the archive in `engineRegistry/`.
+The sentence is built by one function in `G:utils.py`, which both users pass the engines and WorldVoice's version; reading the archive belongs to `engineRegistry/`.
 
 ### 3.5 One listing per name
 
@@ -135,7 +132,7 @@ The text lives in a new `G:engineNotice.py`; reading the archive in `engineRegis
 | Workspace copy | Log | What the user notices |
 |---|---|---|
 | works | the line above | nothing; one checkbox, the same settings |
-| needs a newer WorldVoice | + the warning of §3.4 | the engine is missing; dialog and panel say why |
+| needs a newer WorldVoice | + the warning of §3.4 | the engine is missing; the panel and the log say why |
 | broken manifest, fails to import, or not ready | + today's warning or error; for "not ready" what the engine logs itself | the engine is missing, as with any engine that cannot load |
 
   Deleting the folder `WorldVoice-workspace\VE\VE` and restarting NVDA brings the bundled engine back.
@@ -155,11 +152,11 @@ The text lives in a new `G:engineNotice.py`; reading the archive in `engineRegis
 | `The {engine} speech engine needs WorldVoice {needed} or later, but this is version {installed}. Update WorldVoice to use this engine.` | `語音引擎 {engine} 需要 WorldVoice {needed} 以上版本，目前的版本是 {installed}。更新 WorldVoice 後即可使用這個語音引擎。` |
 | `Nothing was imported. Import the file again after updating WorldVoice.` | `檔案沒有匯入，請在更新 WorldVoice 後重新匯入。` |
 
-Both get a `# Translators:` comment. The titles "Import File" and "WorldVoice" exist already.
+Both get a `# Translators:` comment. The title "Import File" exists already.
 
 zh_TW readme, "下一版更新" (`addon/doc/zh_TW/readme.md:110`), proposed:
 
-- `**語音引擎需要較新的 WorldVoice 時會提示：** 另外下載的語音引擎現在可以註明需要的 WorldVoice 版本。目前的 WorldVoice 太舊時，匯入檔案會顯示提示，而且不會匯入，原本的語音引擎不受影響。如果這樣的語音引擎已經在「WorldVoice-workspace」中，啟動 NVDA 後會提示一次，語音引擎面板也會說明原因。`
+- `**語音引擎需要較新的 WorldVoice 時會提示：** 另外下載的語音引擎現在可以註明需要的 WorldVoice 版本。目前的 WorldVoice 太舊時，匯入檔案會顯示提示，而且不會匯入，原本的語音引擎不受影響。如果這樣的語音引擎已經在「WorldVoice-workspace」中，語音引擎面板會說明不能使用的原因。`
 - `**可以單獨更新語音引擎：** 「WorldVoice-workspace」中有和附加元件相同的語音引擎（例如 VE）時，一律使用「WorldVoice-workspace」中的那一份，原本的啟用狀態與語音設定都會保留。`
 
 Other languages follow later, as usual.
@@ -169,14 +166,14 @@ Other languages follow later, as usual.
 - **The five**: one manifest line each; two comments in VE and Cerence (§7). No behaviour changes. IBM and Neural copies that users have installed have no field and work as before.
 - **Third-party engines** such as Aisound: unchanged, still with the warning for `synth_driver_class`.
 - **Panels**: only the Speech Engine panel, and only while such an engine is installed.
-- **Configuration**: one new key; no migration. An older WorldVoice ignores it.
+- **Configuration**: no change.
 - **Users today**: releases 6.0 to 7.1 never offered VE, Cerence or RHVoice as workspace packages, so no ordinary user has two copies yet.
 
 ## 6. Error handling
 
 - Discovery must not raise: a folder that cannot be listed is no package, and a bad version is a warning.
 - A manifest in an archive that is not JSON or not an object is passed over at import; discovery reports it after the restart.
-- The check at start only reads what discovery found. It neither imports engines nor touches the disk.
+- The panel's notice only reads what discovery found when NVDA started; it imports nothing.
 
 ## 7. Tests
 
@@ -186,8 +183,8 @@ Other languages follow later, as usual.
 - `tests/shared_helpers.py`: the table is added to `SHARED_WITH_ENGINES`.
 - Discovery: replaced engine listed once and never imported, in each state of §3.5; data-only folder; package without manifest; names that differ in case; own names, with the constant checked against the folders in `driver/` minus `ENGINES_KEPT_ELSEWHERE` (`tests/source_rules.py:18`); the table of §3.3.
 - Hypothesis for the comparison: it agrees with comparing number lists, trailing zeros and a suffix change nothing, and no text makes it raise. mutmut on the new discovery code.
-- Registry, import dialog (refused archive leaves the workspace unchanged, mixed archive, bad manifest), panel with and without a notice, start dialog (once; again after a change; disabled engine; secure screen; after the log question), `confspec`.
-- Existing tests that must change, found with a prototype in a scratch copy: the section list in `test_confspec.py` and one in `test_runtime_composition.py`, the start call in `test_global_plugin_menu.py`, the `addonHandler` stub of `test_engine_registry.py`, and stubs in `ui_harness.py`.
+- Registry, import dialog (refused archive leaves the workspace unchanged, mixed archive, bad manifest), panel with and without a notice, the sentence itself.
+- Existing tests that must change: the `addonHandler` stub of `test_engine_registry.py`, and stubs in `ui_harness.py`.
 
 **Engine repository**
 
@@ -200,12 +197,10 @@ Other languages follow later, as usual.
 **On Windows, by hand**
 
 1. Import a test archive of IBM with minimum 99.0: the dialog is read, and IBM still speaks after a restart.
-2. Put the same package into the workspace by hand and restart: one dialog, read by speech; none at the next start.
-3. Speech Engine panel: Tab from the category list; NVDA reads the notice once, and Tab stops are as before.
-4. Step 2 with IBM as the only enabled engine: another synthesizer reads the dialog.
-5. A copy of the VE package in `WorldVoice-workspace\VE\VE`: one checkbox, the same voice and settings, the line in the log. The same with the outer folder named `ve`.
-6. Existing VE data without a package: nothing changes.
-7. Lock screen: no dialog.
+2. Put the same package into the workspace by hand and restart: no dialog; IBM is missing from the voices; the log has the warning.
+3. Speech Engine panel in that state: Tab from the category list; NVDA reads the notice once, and Tab stops are as before.
+4. A copy of the VE package in `WorldVoice-workspace\VE\VE`: one checkbox, the same voice and settings, the line in the log. The same with the outer folder named `ve`.
+5. Existing VE data without a package: nothing changes.
 
 ## 8. Order of work
 
@@ -217,23 +212,17 @@ Every step leaves both suites green.
 
 `DEVELOPMENT_WORKFLOW.md` should then say: a change to a listed name follows §3.2, and an engine that uses a newer name raises its minimum.
 
-Size, from the prototype: about 200 lines in `addon/`, two thirds of them in `engineRegistry/`, plus docstrings, the document and tests. In the engine repository, five manifest lines, two comments and about 40 lines of tests.
+Size, from the prototype: about 150 lines in `addon/`, most of them in `engineRegistry/`, plus docstrings, the document and tests. In the engine repository, five manifest lines, two comments and about 40 lines of tests.
 
 ## 9. Risks
 
 | Risk | Answer |
 |---|---|
+| A user who copied engine files by hand, or who downgraded WorldVoice, hears another voice after the start and is told nothing; the reason is only in the Speech Engine panel and the log. If the engine spoke the main voice, NVDA stores the other voice (§3.5) | Follows from D5, decided by the user. The usual way, File Import, does explain, and leaves the working engine alone. |
 | The interface freezes some internals (`_segmentHost`, the hooks of `LeasedPlayer`) | They are frozen in fact already: installed IBM and Neural copies use them. The table makes it visible. |
 | Signatures can stay the same while behaviour changes | The contract tests cover behaviour, and the workflow requires the run of the five. |
 | A user forgets a workspace copy, and a later add-on ships a newer bundled one | It follows from U2. The log line shows it; phase 6 ends the case. |
 | Importing an update while the workspace copy is loaded: files in use are skipped, leaving a mixed copy, and only the log says so (`G:coreArchive.py:23-34`) | Exists today for IBM and Neural. U2 makes such updates more common, so phase 6 should solve it before engines are offered for download. |
-
-## 10. Questions for the user
-
-Both have a default, so work can go on.
-
-1. **The dialog after NVDA starts (D5).** (a) Once per state: recommended. (b) At every start while an enabled engine cannot be used: impossible to miss, but one more dialog each time. (c) None: only File Import, the panel and the log; a user who copied files by hand hears another voice without a reason.
-2. **Importing an engine that needs a newer WorldVoice (D4).** (a) Refuse and explain: recommended; the present engine goes on working, and the user imports again after the update. (b) Import and explain: no second import, but the engine is gone until WorldVoice is updated.
 
 ## Appendix A: what engines may use
 
