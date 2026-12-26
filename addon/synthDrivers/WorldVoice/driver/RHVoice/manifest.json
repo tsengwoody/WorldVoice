@@ -1,5 +1,6 @@
 {
   "label": "RHVoice",
   "version": "1.18.201",
-  "defaultEnabled": false
+  "defaultEnabled": false,
+  "minimumWorldVoiceVersion": "7.1"
 }

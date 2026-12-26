@@ -74,7 +74,7 @@ def _stripBytesRepr(text):
 class _CerenceInnerNames:
 	"""Private names of the vendored inner Cerence driver this wrapper reads, writes or overrides.
 
-	Not used at runtime; tests/test_native_strategy_guards.py pins these lists
+	Not used at runtime; engine_tests/vocalizer/ in the WorldVoice-engines repository pins these lists
 	against the inner package, so an update of the vendored driver is checked here.
 	"""
 

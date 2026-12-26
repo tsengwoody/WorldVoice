@@ -1,4 +1,5 @@
 {
   "label": "VE",
-  "defaultEnabled": true
+  "defaultEnabled": true,
+  "minimumWorldVoiceVersion": "7.1"
 }
