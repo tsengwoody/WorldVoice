@@ -4,6 +4,7 @@ import importlib
 import json
 import logging
 import os
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,6 +13,9 @@ from typing import Any
 from ..bringup import timed
 
 MANIFEST_FILENAME = "manifest.json"
+# The oldest WorldVoice a workspace engine works with, as "7.1"; optional.
+MINIMUM_VERSION_KEY = "minimumWorldVoiceVersion"
+_VERSION = re.compile(r"[0-9]{1,9}(?:\.[0-9]{1,9})*")
 
 
 @dataclass(frozen=True)
@@ -23,6 +27,8 @@ class EngineSpec:
 	# The folder a workspace engine is imported from; None for a bundled one, a subpackage of this add-on.
 	import_root: str | None
 	default_enabled: bool
+	# The WorldVoice version its manifest asks for, when this one is older: it is never loaded then.
+	needs_worldvoice: str | None = None
 
 
 # Callers that pass no logger report through stdlib logging, which NVDA routes to its log.
@@ -48,6 +54,43 @@ def coerce_bool(value: Any) -> bool:
 	if isinstance(value, str):
 		return value.lower() not in {"false", "0", ""}
 	return bool(value)
+
+
+def _version_key(match: re.Match | None) -> tuple[int, ...] | None:
+	"""The numbers of a matched version, without the zeros at its end: 7.2.0 is 7.2."""
+	if match is None:
+		return None
+	numbers = [int(number) for number in match.group().split(".")]
+	while numbers and not numbers[-1]:
+		numbers.pop()
+	return tuple(numbers)
+
+
+def missing_version(
+	manifest: dict[str, Any],
+	name: str,
+	worldvoice_version: str,
+	logger: Any,
+) -> str | None:
+	"""The WorldVoice version the engine asks for, if the running one is older, else None.
+
+	A value that is no version refuses nothing: a typing mistake must not take a voice away. Of the running
+	version only the numbers at its start count, so a test build such as 7.2-test-1 is a 7.2.
+	"""
+	needed = manifest.get(MINIMUM_VERSION_KEY)
+	if needed is None:
+		return None
+	needed_key = _version_key(_VERSION.fullmatch(needed)) if isinstance(needed, str) else None
+	if needed_key is None:
+		logger.warning(
+			'%s engine candidate: ignoring %s %r, which is not a version such as "7.1"',
+			name,
+			MINIMUM_VERSION_KEY,
+			needed,
+		)
+		return None
+	running_key = _version_key(_VERSION.match(worldvoice_version))
+	return needed if running_key is not None and running_key < needed_key else None
 
 
 def _iter_internal_candidates(internal_root: Path):
@@ -99,6 +142,7 @@ def _build_engine_spec(
 	module_name: str,
 	import_root: str | None,
 	manifest: dict[str, Any],
+	needs_worldvoice: str | None = None,
 ):
 	label = manifest.get("label", name)
 	default_enabled = manifest.get("defaultEnabled")
@@ -111,6 +155,7 @@ def _build_engine_spec(
 		module_name=module_name,
 		import_root=import_root,
 		default_enabled=coerce_bool(default_enabled),
+		needs_worldvoice=needs_worldvoice,
 	)
 
 
@@ -125,6 +170,7 @@ def discover_engine_specs(
 	internal_package: str,
 	external_root: str | os.PathLike[str],
 	logger: Any = None,
+	worldvoice_version: str = "",
 ) -> list[EngineSpec]:
 	logger = logger or _LOG
 	specs: list[EngineSpec] = []
@@ -147,7 +193,16 @@ def discover_engine_specs(
 		manifest = _load_manifest(manifest_path, logger=logger)
 		if manifest is None:
 			continue
-		specs.append(_build_engine_spec(name, source, name, str(manifest_path.parent.parent), manifest))
+		needed = missing_version(manifest, name, worldvoice_version, logger)
+		if needed:
+			logger.warning(
+				"Skipping %s engine candidate: it needs WorldVoice %s or later, and this is %s",
+				name,
+				needed,
+				worldvoice_version,
+			)
+		import_root = str(manifest_path.parent.parent)
+		specs.append(_build_engine_spec(name, source, name, import_root, manifest, needed))
 
 	return specs
 
@@ -163,6 +218,9 @@ def load_engine_class(spec: EngineSpec, logger: Any = None) -> type | None:
 	The enabled flag is not read here. Never raises: a failure is logged and gives None.
 	"""
 	logger = logger or _LOG
+	if spec.needs_worldvoice:
+		# Discovery has logged it, and its module may not even import here.
+		return None
 	with timed(logger, f"ready check {spec.name} total"):
 		try:
 			with timed(logger, f"ready check {spec.name} module import"):

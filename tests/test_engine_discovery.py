@@ -1,12 +1,14 @@
-"""Loading enabled engine classes, with the same debug timing lines as before."""
+"""Finding the engines, which WorldVoice version they need, and loading the enabled ones."""
 
 import importlib
+import json
 import sys
 from pathlib import Path
 from types import ModuleType
 
 import pytest
 from addon_loader import alias_package
+from hypothesis import HealthCheck, given, settings, strategies as st
 
 WORLDVOICE = Path(__file__).resolve().parents[1] / "addon" / "synthDrivers" / "WorldVoice"
 PACKAGE = "discovery_test_worldvoice"
@@ -378,3 +380,117 @@ def test_old_contract_names_are_listed_together_and_inherited_ones_count(discove
 	assert [message for level, message in log.lines if level == "error"] == [
 		STALE_BUNDLED.format("drain_profile (now drainProfile), create_core (now createCore)"),
 	]
+
+
+# The WorldVoice version an engine asks for (2026-12-26-engine-interface-design.md, 3.3)
+
+KEY = "minimumWorldVoiceVersion"
+
+
+def discover(discovery, tmp_path, version="7.2", log=None):
+	return discovery.discover_engine_specs(
+		tmp_path / "driver",
+		"no_such_package.driver",
+		tmp_path / "workspace",
+		logger=log or Log(),
+		worldvoice_version=version,
+	)
+
+
+@pytest.mark.parametrize(
+	("needed", "running", "missing"),
+	[
+		("7.2", "7.2", False),
+		("7.2", "7.2.0", False),
+		("7.2.0", "7.2", False),
+		("7.2", "7.10", False),
+		("7.2", "8.0", False),
+		("7.2", "7.1", True),
+		("7.2", "7.1.9", True),
+		("7.10", "7.9", True),
+		# A test build is the version it starts with, and a build named by its date is newer than any.
+		("7.2", "7.2-test-round10-1-9999", False),
+		("7.2", "6.2-master-bc6c869", True),
+		("7.2", "2026.11.5", False),
+		# Without a number to compare, no engine is refused.
+		("7.2", "dev", False),
+		("7.2", "", False),
+	],
+)
+def test_an_engine_is_refused_only_by_an_older_worldvoice(discovery, needed, running, missing):
+	log = Log()
+	assert discovery.missing_version({KEY: needed}, "VE", running, log) == (needed if missing else None)
+	assert log.lines == []
+
+
+@pytest.mark.parametrize("value", [7.2, 8, True, "", "v8", "8.0-beta", "8.", ".8", "8 ", "٨.٠", ["8"], {}])
+def test_a_value_that_is_no_version_is_reported_and_refuses_nothing(discovery, value):
+	log = Log()
+	assert discovery.missing_version({KEY: value}, "VE", "7.2", log) is None
+	assert log.lines == [
+		("warning", f'VE engine candidate: ignoring {KEY} {value!r}, which is not a version such as "7.1"'),
+	]
+
+
+@pytest.mark.parametrize("manifest", [{}, {KEY: None}])
+def test_an_engine_that_asks_for_no_version_is_never_refused(discovery, manifest):
+	log = Log()
+	assert discovery.missing_version(manifest, "VE", "0.1", log) is None
+	assert log.lines == []
+
+
+numbers = st.lists(st.integers(0, 99), min_size=1, max_size=4)
+
+
+@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(
+	needed=numbers,
+	running=numbers,
+	zeros=st.integers(0, 2),
+	suffix=st.sampled_from(["", "-test-1-9999", "beta", " (master)"]),
+)
+def test_versions_compare_as_lists_of_numbers(discovery, needed, running, zeros, suffix):
+	def text(parts):
+		return ".".join(map(str, parts))
+
+	refused = discovery.missing_version({KEY: text(needed)}, "E", text(running + [0] * zeros) + suffix, Log())
+	padded = [(parts + [0] * 4)[:4] for parts in (running, needed)]
+	assert (refused is not None) == (padded[0] < padded[1])
+
+
+@settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(needed=st.text(), running=st.text())
+def test_no_version_text_raises(discovery, needed, running):
+	discovery.missing_version({KEY: needed}, "E", running, Log())
+
+
+def test_an_engine_that_needs_a_newer_worldvoice_is_listed_as_such_and_not_imported(discovery, tmp_path):
+	# Its module may use names this WorldVoice does not have, so it must not run.
+	package = tmp_path / "workspace/New/New"
+	write_engine(package, json.dumps({"label": "New engine", KEY: "7.3"}))
+	(package / "__init__.py").write_text("raise AssertionError('imported')", encoding="utf-8")
+	log = Log()
+
+	(engine,) = discover(discovery, tmp_path, log=log)
+
+	assert (engine.name, engine.label, engine.needs_worldvoice) == ("New", "New engine", "7.3")
+	assert log.lines == [
+		("warning", "Skipping New engine candidate: it needs WorldVoice 7.3 or later, and this is 7.2"),
+	]
+	log.lines.clear()
+	assert discovery.load_enabled_engine_classes([engine], {"New": True}, logger=log) == {}
+	# Discovery has said it; the settings panel asks again each time it opens.
+	assert log.lines == []
+
+
+def test_the_version_a_bundled_engine_asks_for_is_not_compared(discovery, tmp_path):
+	# It is part of this WorldVoice, whose version may still be that of the last release.
+	write_engine(tmp_path / "driver/VE", json.dumps({KEY: "99.0"}))
+	log = Log()
+	assert [engine.needs_worldvoice for engine in discover(discovery, tmp_path, log=log)] == [None]
+	assert log.lines == []
+
+
+def test_a_workspace_engine_that_needs_this_version_loads(discovery, tmp_path):
+	write_engine(tmp_path / "workspace/VE/VE", json.dumps({KEY: "7.2"}))
+	assert [engine.needs_worldvoice for engine in discover(discovery, tmp_path)] == [None]
