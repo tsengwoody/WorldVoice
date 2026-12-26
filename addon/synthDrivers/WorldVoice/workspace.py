@@ -1,4 +1,7 @@
-"""The WorldVoice-workspace directory: external engines and imported core files."""
+"""The WorldVoice-workspace directory: external engines and imported core files.
+
+Installed engines use workspace_path: see docs/engine-interface.md.
+"""
 
 import os
 

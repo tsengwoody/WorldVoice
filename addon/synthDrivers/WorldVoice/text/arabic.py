@@ -1,5 +1,6 @@
 # A part of the WorldVoice add-on.
 # Arabic-specific text preprocessing for speech synthesis engines.
+# Installed engines use break_repeated_runs: see docs/engine-interface.md.
 
 import re
 

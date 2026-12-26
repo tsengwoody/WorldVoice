@@ -23,6 +23,8 @@ The latch rule, for every engine:
 
 A wrapper with its own native queue latches only through its ControlFaultPolicy.
 eSpeak, whose queue is NVDA's, latches through LeasedPlayer's default stop hook.
+
+Installed engines use this module: docs/engine-interface.md says what is public and how it may change.
 """
 
 from collections.abc import Callable, Hashable, Iterable, Iterator, Sequence

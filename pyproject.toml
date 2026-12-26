@@ -117,7 +117,7 @@ source_paths = [
 mutate_only_covered_lines = true
 # tools/ for tests/test_generate_unicode_scripts.py and tests/test_generate_unspaced_common.py,
 # which load the generators.
-also_copy = ["addon/", "prek.toml", "buildVars.py", "tools/"]
+also_copy = ["addon/", "prek.toml", "buildVars.py", "tools/", "docs/engine-interface.md"]
 pytest_add_cli_args_test_selection = ["tests/"]
 # The hygiene guards lint and scan the source; on mutmut's rewritten copy they judge the
 # rewrite, not behaviour. tests/mutation_support.py matches the alias-loaded modules.

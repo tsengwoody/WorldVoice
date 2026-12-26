@@ -11,6 +11,8 @@ barriers on each record.
 Lock order: host admission -> engine lock -> host condition -> lifecycle
 condition. The host never calls the strategy, a sink or a player while holding
 its own condition.
+
+Installed engines use this module: docs/engine-interface.md says what is public and how it may change.
 """
 
 import logging

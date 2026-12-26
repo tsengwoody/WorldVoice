@@ -2,6 +2,8 @@
 
 Drivers own playback barriers and proof of native quiescence; SegmentHost holds
 callback consumers through real feed and any final stop of invalidated playback.
+
+Installed engines use this module: docs/engine-interface.md says what is public and how it may change.
 """
 
 from collections.abc import Callable
