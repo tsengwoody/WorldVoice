@@ -100,13 +100,13 @@ def place_imports(
 		logger.warning("Could not look for imported files: %s", error)
 		return waiting, unfinished
 	for here in imports:
-		if not os.path.isfile(here / LIST):
-			if writable:
-				logger.info("%s is not a complete import and is deleted.", here)
-				_delete(here)
-			continue
 		archive, folders, too_new = here.name, set(), []
 		try:
+			if not _present(here / LIST):
+				if writable:
+					logger.info("%s is not a complete import and is deleted.", here)
+					_delete(here)
+				continue
 			folders = _top_folders(here)
 			archive, files = _read_list(here)
 			if folders & blocked:

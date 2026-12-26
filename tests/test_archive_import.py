@@ -283,7 +283,7 @@ def refuse(monkeypatch, *paths, operation="replace", times=None, error=errno.EAC
 			if times:
 				left[Path(path)] -= 1
 			raise OSError(error, "in use", str(path))
-		real(path, *args, **options)
+		return real(path, *args, **options)
 
 	monkeypatch.setattr(os, operation, run)
 
@@ -684,6 +684,23 @@ def test_an_unreadable_folder_raises_nothing(imported, start, workspace, monkeyp
 	monkeypatch.undo()
 	start()
 	assert contents(workspace) == UPDATED
+
+
+def test_an_import_whose_list_cannot_be_looked_at_is_not_taken_for_a_leftover(
+	imported,
+	start,
+	workspace,
+	monkeypatch,
+):
+	imported(PACKAGE)
+	before = contents(workspace)
+	with monkeypatch.context() as denied:
+		for operation in ("stat", "lstat"):
+			refuse(denied, workspace / "_import/1/files.json", operation=operation)
+		waiting, _unfinished = start()
+	assert len(waiting) == 1
+	assert contents(workspace) == before
+	assert start() == ([], set())
 
 
 def test_no_workspace_is_no_import(module, tmp_path):
