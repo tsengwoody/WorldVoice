@@ -27,7 +27,9 @@ INTERFACE = {
 		"Voice": PublicClass(
 			None,
 			{
+				"core": PROPERTY,
 				"engine": ATTRIBUTE,
+				"id": FIELD,
 				"synthDriverClass": ATTRIBUTE,
 				"extraCapabilities": ATTRIBUTE,
 				"drainProfile": ATTRIBUTE,

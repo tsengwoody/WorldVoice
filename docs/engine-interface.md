@@ -20,6 +20,8 @@ WorldVoice-workspace/
       manifest.json
 ```
 
+A zip file for "File Import" has `Example/` at its root, not `WorldVoice-workspace/`.
+
 The package is imported as the top-level module `Example`. Import WorldVoice by full names, such as
 `synthDrivers.WorldVoice.driver`, and NVDA as usual.
 
@@ -47,11 +49,15 @@ older ignore `minimumWorldVoiceVersion`.
 | `synthDriverClass` | the NVDA `SynthDriver` that speaks: "the core" |
 | `ready()` | whether the engine can be used now, for example whether its files are there; an engine that is not ready is hidden |
 | `createCore()`, `destroyCore(core)` | make a working core, or raise and leave nothing behind; release it |
-| `voices(core)`, `voiceInfoToMetadata(voice)` | the voices, from the core's `availableVoices` |
-| `supportedSettings()`, `variants` | the settings and variants to offer |
+| `voices(core)`, `voiceInfoToMetadata(voice)` | the voices, from the core's `availableVoices`: dictionaries that need `id`, `engine` and `language`, or the voice is left out |
+| `supportedSettings()` | the ids of the settings to offer, from the core class; its `supportedSettings` must be a plain class attribute, not a property |
+| `variants` | a property: a list of dictionaries with `id` and `name` |
 | `applyEngineSettings(core, snapshot)` | apply what is no NVDA setting; the snapshot has `voice_id`, `variant` and `waitfactor` |
 | `extraCapabilities` | `{"waitfactor"}` for an engine that takes the wait factor |
 | `drainProfile` | a `DrainProfile` for a core that can say when a segment has been played; see below |
+
+WorldVoice makes one `Voice` for each voice. In its methods and properties, `self.core` is the core and
+`self.id` the voice's id within the engine.
 
 The core has NVDA's `voice`, `availableVoices`, `speak`, `cancel`, `pause` and `terminate`, and the settings
 it supports. It notifies NVDA's `synthIndexReached` and `synthDoneSpeaking` with itself as `synth`. It may
@@ -76,7 +82,7 @@ Module names are below `synthDrivers.WorldVoice`.
 | `runtime.segmentHost` | `NativeStrategy`, to subclass | `barriers`; to define: `submit(host, record, commands)`, `stop_native(host, record)`, `stop_player(host)`; optional: `prepare(host, commands, operation)`, `admission_error(host)`, `drain(host, record)` |
 | | `SegmentHostSpeaker`, the last base of a core | it needs the core's `SegmentHost` in `self._segmentHost`; to define: `get_segment_drain_support(*, nvda_version, audio_mode)`; it brings `speak_segment(commands, token, *, context, on_event)` |
 | | `SegmentHost(engine, strategy)` | `enqueue(commands, operation=None, *, barriers=None, native=None)`, `begin(record)`, `reach(record, barrier)`, `record_error(record, error)`, `close(record)`, `retire(record, *, finish=None)`, `abandon(record)`, `forget(record)`, `consumer(record=None, *, audio=False)`, `bound_callback(record)`, `current()`, `callback_record()`, `admission()`, `cancel()`, `terminate()`, `wait_consumers(record)`, `wait_settled(record)`, `wait_idle()`, `terminated`, `control_error` |
-| | `LeasedPlayer(host, player, *, idle_barrier=PLAYED_OUT)` | `feed(data, size=None, onDone=None)`, `idle()`, `stop()`; to override: `_feed_admitted(record, data, size, on_done)`, `_callback(record, on_done)`, `_stop_failed(error)`; to read: `_host`, `_player` |
+| | `LeasedPlayer(host, player, *, idle_barrier=PLAYED_OUT)` | `feed(data, size=None, onDone=None)`, `idle()`, `stop()`; to override: `_feed_admitted(record, data, size, on_done)`, `_callback(record, on_done)`, `_stop_failed(error)`; to read: `_host`, `_player`. Everything else, such as `pause` and `close`, goes to the real player |
 | `runtime.engineControl` | `ControlFaultPolicy(host, condition, drop=None, *, after=None)` | `fail(error)` |
 | | `StopGate(condition)` | `enter()`, `leave()`, `hold()`, `clear` |
 | | `QueuedRecords()` | `add(key, record)`, `pop(key)`, `take_all()` |
@@ -89,7 +95,9 @@ A record, which a host and its strategy pass around, has `native`, `barriers`, `
 `closed`, `abandoned` and `is_valid()`; `operation`, which is `None` for ordinary speech; and `work`, which is
 `None` or has `is_valid()`. What `retire` returns is `None` or has `cancelled`.
 
-The docstrings of these modules say what each part does. `tests/plugin_engine.py` is a small complete engine.
+Docstrings at the top of these modules and on their classes give the ideas and the lock order; most methods
+have none. `tests/plugin_engine.py` shows how the parts fit together. It serves WorldVoice's tests and has no
+sound, so it is an example to read, not an engine to run in NVDA.
 
 ## How it may change
 
@@ -99,4 +107,5 @@ The docstrings of these modules say what each part does. `tests/plugin_engine.py
   names the engine and the new form.
 - **Removed**: only in a new major version, after that warning, and announced in the readme.
 
-An engine that uses something removed is not loaded; the log says what it lacks.
+An engine that imports something removed is not loaded, and the log says what it lacks. A member that is used
+only later, for example while speaking, fails only then, with an error in the log.

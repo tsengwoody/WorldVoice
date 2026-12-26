@@ -59,8 +59,8 @@ def kind(owner, name):
 	try:
 		member = inspect.getattr_static(owner, name)
 	except AttributeError:
-		init = vars(owner).get("__init__")
-		is_set = init is not None and f"self.{name} =" in inspect.getsource(init)
+		init = owner.__init__
+		is_set = inspect.isfunction(init) and f"self.{name} =" in inspect.getsource(init)
 		return FIELD if is_set else None
 	if isinstance(member, property):
 		return PROPERTY
@@ -80,6 +80,23 @@ def test_the_public_interface_is_unchanged(load, module, name, public):
 		assert signature(value) == public.signature, RULES
 	assert {member: kind(value, member) for member in public.members} == public.members, RULES
 	assert getattr(value, "__abstractmethods__", frozenset()) == public.required, RULES
+
+
+def test_segments_go_to_the_host_the_core_keeps_in_its_public_attribute(load):
+	# The engines set it, so no signature shows its name.
+	spoken = []
+
+	class Core(load("runtime.segmentHost").SegmentHostSpeaker):
+		def get_segment_drain_support(self, *, nvda_version, audio_mode):
+			raise NotImplementedError
+
+		def __init__(self):
+			self._segmentHost = SimpleNamespace(
+				speak_segment=lambda *args, **kwargs: spoken.append((args, kwargs)),
+			)
+
+	Core().speak_segment("commands", "token", context="context", on_event="sink")
+	assert spoken == [(("commands", "token"), {"context": "context", "on_event": "sink"})], RULES
 
 
 def test_the_plugin_engine_imports_only_public_names():
