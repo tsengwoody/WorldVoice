@@ -96,8 +96,10 @@ A record, which a host and its strategy pass around, has `native`, `barriers`, `
 `None` or has `is_valid()`. What `retire` returns is `None` or has `cancelled`.
 
 Docstrings at the top of these modules and on their classes give the ideas and the lock order; most methods
-have none. `tests/plugin_engine.py` shows how the parts fit together. It serves WorldVoice's tests and has no
-sound, so it is an example to read, not an engine to run in NVDA.
+have none. They also mention members that are not public; only the table counts.
+
+`tests/plugin_engine.py` shows how the parts fit together. It serves WorldVoice's tests and has no sound, so
+it is an example to read, not an engine to run in NVDA.
 
 ## How it may change
 

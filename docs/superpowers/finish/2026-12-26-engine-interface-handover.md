@@ -46,6 +46,11 @@ The review said "merge after fixes". Nothing was rejected.
 8. The zh_TW readme names the exceptions, says that an unusable workspace copy hides the bundled engine, and gives the way back.
 9. The spec no longer says that nobody has two copies.
 
+Known limits, left as they are:
+
+- The engine repository's check of subclasses does not see that an engine overrides or writes a private member of its base.
+- The check of an archive does not copy how extraction on Windows replaces the characters `:<>|"?*` in names.
+
 ## Deviations from the plan
 
 - `pyproject.toml` is unchanged: mutmut cannot copy a single file into a new folder. The test of the document is skipped under mutmut instead, as the source guards are.

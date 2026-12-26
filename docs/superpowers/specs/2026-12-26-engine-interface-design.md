@@ -157,7 +157,7 @@ Both get a `# Translators:` comment. The title "Import File" exists already.
 zh_TW readme, "下一版更新" (`addon/doc/zh_TW/readme.md:110`), proposed:
 
 - `**語音引擎需要較新的 WorldVoice 時會提示：** 另外下載的語音引擎現在可以註明需要的 WorldVoice 版本。目前的 WorldVoice 太舊時，匯入檔案會顯示提示，而且不會匯入，原本的語音引擎不受影響。如果這樣的語音引擎已經在「WorldVoice-workspace」中，語音引擎面板會說明不能使用的原因。`
-- `**可以單獨更新語音引擎：** 「WorldVoice-workspace」中有和附加元件相同的語音引擎（例如 VE）時，一律使用「WorldVoice-workspace」中的那一份，原本的啟用狀態與語音設定都會保留。`
+- `**可以單獨更新語音引擎：** 「WorldVoice-workspace」中有附加元件已內建的語音引擎（例如 VE）時，會改用「WorldVoice-workspace」中的那一份，原本的啟用狀態與語音設定都會保留。eSpeak、OneCore 與 SAPI5 不適用，一律使用內建的版本。如果那一份不能使用，附加元件內建的同一個語音引擎也不會出現；以 VE 為例，刪除「WorldVoice-workspace\VE\VE」資料夾並重新啟動 NVDA，就會恢復使用內建的 VE。`
 
 Other languages follow later, as usual.
 
