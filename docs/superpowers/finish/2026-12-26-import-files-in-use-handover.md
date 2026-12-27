@@ -17,15 +17,15 @@ Branch `fix/import-files-in-use`, base `master` `0671baa`, final review done ("m
 
 | Check | Result |
 |---|---|
-| WorldVoice suite | 2959 passed, 0 skipped (baseline 2760). +197 for the new module, 100 of them the seeds of one random test, +6 registry, +2 panel, +1 menu; −2 install tasks, −5 reading a zip file |
-| Engine suite against this branch | 646 passed, 0 skipped |
+| WorldVoice suite | 2959 passed, 0 skipped, before two additions and their two tests were taken back (see "Final review"); 2957 tests now, to be run in full after the merge. Baseline 2760: +195 for the new module, 100 of them the seeds of one random test, +6 registry, +2 panel, +1 menu; −2 install tasks, −5 reading a zip file |
+| Engine suite against this branch, before the same | 646 passed, 0 skipped |
 | `export --check` of RHVoice, VE, Cerence | matches |
 | `prek run --all-files`, `git diff --check`, `msgfmt --check` | clean |
-| mutmut on `archive_import.py` | 583 mutants, 13 left: 10 without an effect (`"UTF-8"`, `None` for `False`, equal parts), 3 change the inner text of one log line |
+| mutmut on `archive_import.py`, before the same | 583 mutants, 13 left: 10 without an effect (`"UTF-8"`, `None` for `False`, equal parts), 3 change the inner text of one log line |
 | Every interruption, full search | 71 states of the disk, 6596 interrupted starts, and in each state every list damaged and removed; 69 s. In the suite a smaller search of about 3 s, and 100 random orders of imports and disturbed starts, about 5 s |
 | Time of an import (3 runs each: before the fix; with a flush of each file; now) | 60 × 0.4 MB: 0.04–0.07 s; 1.8–3.0 s; 0.07–0.09 s. 400 × 1 MB: 1.0 s; 18–24 s; 0.5 s. 3 × 200 MB: 0.9 s; 4–5 s; 1.4 s |
 | Tests of the module, the registry and the install tasks on Python 3.11.18 and 3.13.18 | 109 passed on each, before the fixes of the final review; not repeated after them, only checked that the module parses as Python 3.11 |
-| End to end, before the fixes of the final review, with real packages of IBM and VE, first and current version, stand-ins for the DLLs, one process for each start | import, Cancel: nothing changed; start with a locked DLL: old engine complete, import waits; next start: new engine complete, the user's dictionary and voice kept, `_import` gone |
+| End to end, repeated on the final code, with real packages of IBM and VE, first and current version, stand-ins for the DLLs, one process for each start | import, Cancel: nothing changed; start with a locked DLL: old engine complete, import waits; next start: new engine complete, the user's dictionary and voice kept, `_import` gone |
 
 Everything ran on Linux. Refused operations are patched `os` functions.
 
@@ -37,14 +37,17 @@ Everything ran on Linux. Refused operations are patched `os` functions.
 
 ## Final review
 
-"Merge after fixes" at `417d740b`. All findings were right and are fixed:
+"Merge after fixes" at `417d740b`. All findings were right; they are fixed or named in spec §8:
 
 - **A waiting import was dropped although the new archive lacked its dictionaries or voices** inside the package. Only Python files count as replaced by a package now.
 - **Importing a package again put it behind its own data**, which then could go over the old package. An import that another one waits behind keeps its place now.
 - **The search could not find these two.** A random test of several imports with disturbed starts in between now does: without the first fix 7 of its 100 seeds fail, without the second 3.
 - Smaller: the readme's sentence on what is kept, a sentence for engine authors, a comment on wx that claimed too much, two missing tests, rows in spec §8, Windows check 9.
-- **Found while looking for the same kind of fault**: when a new file vanished in the middle of an interrupted import, the next start took it as put in place and deleted the old one. Now the old files come back, and the import counts as damaged.
-- When Windows does not let WorldVoice list a half placed import, no engine of the workspace is loaded.
+
+The review of these fixes confirmed them. Two additions for very rare states were taken back, because they did more harm than good; spec §8 names both states instead:
+
+- Undoing an interrupted import when a file is in neither place. That state cannot be told from one where the old file is still there, so old files could move into the import and get lost.
+- Counting an import that cannot be listed for every engine. The remains of a finished import could then switch off all of them.
 
 ## Known limits
 

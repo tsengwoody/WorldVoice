@@ -21,9 +21,9 @@ WorldVoice-workspace/
 ```
 
 A zip file for "File Import" has `Example/` at its root, not `WorldVoice-workspace/`. WorldVoice puts its files in
-place when NVDA starts the next time, before any engine is loaded. When the zip file contains the package's
-`__init__.py`, `.py`, `.pyc` and `.pyd` files of the older package that it lacks are removed; every other file stays.
-So a zip file with `Example/Example/__init__.py` must hold all Python files of the package, not only the changed ones.
+place when NVDA starts the next time, before any engine is loaded. If the zip file contains
+`Example/Example/__init__.py`, all `.py`, `.pyc` and `.pyd` files of the older package that it lacks are removed;
+every other file stays.
 
 The package is imported as the top-level module `Example`. Import WorldVoice by full names, such as
 `synthDrivers.WorldVoice.driver`, and NVDA as usual.
