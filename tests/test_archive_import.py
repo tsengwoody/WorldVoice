@@ -268,8 +268,8 @@ def test_an_earlier_import_goes_when_the_new_one_covers_it(imported, workspace, 
 def test_an_import_that_another_one_waits_behind_is_not_dropped(imported, start, workspace, monkeypatch):
 	# Without the first one, the data would come before the package it belongs to.
 	imported(PACKAGE)
-	imported({"VE/lib/more.dll": "new"}, name="data.zip")
 	imported({"IBM/data.dat": "new"}, name="IBM.zip")
+	imported({"VE/lib/more.dll": "new"}, name="data.zip")
 	imported(PACKAGE)
 	assert numbers(workspace) == ["1", "2", "3", "4"]
 	with monkeypatch.context() as locked:
@@ -282,9 +282,10 @@ def test_an_import_that_another_one_waits_behind_is_not_dropped(imported, start,
 
 def test_a_chain_of_imports_that_are_all_replaced_is_dropped(imported, workspace):
 	imported({"VE/lib/ve.dll": "1"})
+	(workspace / "_import/3/new").mkdir(parents=True)  # an unfinished unpacking is not in the way
 	imported({"VE/VE/__init__.py": "2"})
 	imported(PACKAGE)
-	assert numbers(workspace) == ["3"]
+	assert numbers(workspace) == ["3", "5"]
 
 
 @pytest.mark.parametrize("operation", ["remove", "listdir"])
@@ -874,6 +875,7 @@ def test_old_files_stay_when_a_new_file_vanished_half_way(imported, start, works
 	assert start() == ([("VE.zip", [])], set())
 	assert engine_files(workspace) == INSTALLED
 	assert "VE.zip has to be imported again: " in log.text("warning")
+	assert "ve.dll is missing" in log.text("warning")
 
 	imported(PACKAGE)
 	assert start() == ([], set())
@@ -1024,5 +1026,6 @@ def test_an_import_whose_list_cannot_be_looked_at_is_not_taken_for_a_leftover(
 	assert start() == ([], set())
 
 
-def test_no_workspace_is_no_import(module, tmp_path):
-	assert module.place_imports(tmp_path / "missing", lambda root, files: [], Log()) == ([], set())
+def test_no_workspace_is_no_import(module, tmp_path, log):
+	assert module.place_imports(tmp_path / "missing", lambda root, files: [], log) == ([], set())
+	assert log.lines == []
