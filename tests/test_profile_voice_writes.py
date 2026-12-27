@@ -17,16 +17,17 @@ from worldvoice_harness import load_presenter
 
 @pytest.fixture
 def build(composition):
-	"""Make a manager with engine VE's voices VE:a (en) and VE:b (zh) over a ProfiledConf."""
+	"""Make a manager with the voices a (en) and b (zh) of one engine, VE:a and VE:b, over a ProfiledConf."""
 	c = composition
 
-	def make(base, *, wait_factor=False, capabilities=(), **profiles):
+	def make(base, *, engine="VE", wait_factor=False, capabilities=(), **profiles):
 		c.store._states.clear()  # A property test builds a new manager for every example.
 		conf = ProfiledConf(base, **profiles)
 		repository = importlib.import_module(c.package + ".voices.settingsRepository")
 		c.store._repository = repository.ConfigVoiceSettingsRepository(lambda: conf)
 		c.config.conf = conf
-		voice = c.engine("VE")
+		c.engines.clear()
+		voice = c.engine(engine)
 		voice.extraCapabilities = frozenset({*capabilities, *(("waitfactor",) if wait_factor else ())})
 		manager = c.create()
 		return SimpleNamespace(
@@ -139,8 +140,8 @@ NVDA_SETTINGS = ("voice", "variant", "rate", "pitch", "volume")
 def start(build, monkeypatch):
 	"""Start the real SynthDriver over a ProfiledConf, loading its settings with NVDA's own loadSettings."""
 
-	def make(base, *names, optional=(), **profiles):
-		env = build(base, wait_factor=True, capabilities=optional, **profiles)
+	def make(base, *names, engine="VE", optional=(), **profiles):
+		env = build(base, engine=engine, wait_factor=True, capabilities=optional, **profiles)
 		offered = (*NVDA_SETTINGS, *optional)
 		synth_class, _ = load_synth(monkeypatch, env.conf)
 
@@ -390,6 +391,45 @@ def test_a_setting_nvda_cannot_load_leaves_the_others_unstored(start):
 	assert env.synth.rate == 70
 	env.ring("pitch", 61)
 	assert voices_section(word) == {"VE:b": {"pitch": 61}}
+
+
+def with_engine_settings(profile, roles, **engines):
+	"""profile with stored speech roles and the on/off state of engines."""
+	profile["WorldVoice"]["role"] = {locale: {"voice": voice} for locale, voice in roles.items()}
+	profile["WorldVoice"]["engine"] = engines
+	return profile
+
+
+def test_the_settings_of_a_missing_engine_wait_for_its_return(start):
+	# The update to a WorldVoice without VE, which the user imports later (the changelog says what is kept).
+	base = with_engine_settings(
+		configuration({"VE:a": {"rate": "70", "variant": "own"}, "VE:b": {"pitch": "61"}}, voice="VE:a"),
+		{"en": "VE:a", "ja": "VE:b"},
+		VE="True",
+		RHVoice="False",
+	)
+	word = with_engine_settings(
+		configuration({"VE:b": {"rate": "80"}}, voice="VE:b"),
+		{"zh": "VE:b", "ja": "VE:a"},
+		VE="False",
+	)
+	stored = copy.deepcopy((base["WorldVoice"], word["WorldVoice"]))
+	env = start(base, engine="Espeak", word=word)
+	env.switch("word")
+	env.switch()
+	assert env.synth.voice == "Espeak:a"
+	assert env.manager.get_voice_name_for_language("ja") == "Espeak:a"
+	env.manager.terminate()
+	assert (base["WorldVoice"], word["WorldVoice"]) == stored
+	# NVDA has replaced the main voices; these have to be chosen again.
+	assert [profile["speech"]["WorldVoice"]["voice"] for profile in (base, word)] == ["Espeak:a"] * 2
+
+	env = start(base, word=word)
+	assert env.manager.get_voice_name_for_language("ja") == "VE:b"
+	assert (env.store.snapshot("VE:b").rate, env.store.snapshot("VE:b").pitch) == (50, 61)
+	env.switch("word")
+	assert env.manager.get_voice_name_for_language("ja") == "VE:a"
+	assert (env.store.snapshot("VE:b").rate, env.store.snapshot("VE:b").pitch) == (80, 61)
 
 
 numbers = st.integers(0, 100).map(str)

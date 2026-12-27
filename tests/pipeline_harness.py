@@ -384,6 +384,7 @@ def load_synth(monkeypatch, conf):
 		"DriverSetting": setting_factory("str"),
 		"_": lambda text: text,
 		"config": types.SimpleNamespace(conf=conf),
+		"languageHandler": types.SimpleNamespace(getLanguage=lambda: "en"),
 		**{
 			name: type(name, (), {})
 			for name in (
