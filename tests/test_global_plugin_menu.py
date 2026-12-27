@@ -252,7 +252,8 @@ def test_a_failed_import_is_told_and_logged_and_can_be_repeated(importing):
 
 
 def test_file_import_chosen_again_during_an_import_only_says_to_wait(importing):
-	# NVDA goes on while the file is unpacked, so its menu can be opened again.
+	# NVDA goes on while the file is unpacked. It is not known whether wx lets its menu open again then;
+	# if it does, a second import must not start.
 	env = importing
 
 	def choose_again(path):

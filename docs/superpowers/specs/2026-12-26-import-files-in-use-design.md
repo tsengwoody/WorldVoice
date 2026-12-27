@@ -81,7 +81,7 @@ If anything fails (corrupt or encrypted archive, full disk, no write access), `_
 - **Member names**: `ZipFile.extract` drops drives, roots and `..`, and replaces characters Windows forbids, so nothing leaves `new`. The list holds the paths that were really written. It also makes the check in step 2 exact: `_extracted_parts` and the reading of the zip file (`discovery.py:256-292`), which only imitate extraction and miss the replaced characters, are removed.
 - **Members below `_import/`** are left out and deleted at once, as in a zip file of somebody's whole workspace. Only files that will be put in place may be in `new`: §4.5 relies on it.
 - **No second pass**: `testzip` (`G:coreArchive.py:17`) reads the whole archive once more, before extraction. It is not needed, because extraction checks each checksum and a failure harms nothing.
-- **Two imports before one restart** are put in place in their order, which gives the same result as today. When a new import covers every file of an older waiting one, the older one is dropped. A file counts as covered when the new archive contains it, or when it lies in a package that the new archive also contains. So importing the same archive twice, or a newer version, leaves one import. An import that has an `old` folder is never dropped.
+- **Two imports before one restart** are put in place in their order, which gives the same result as today. When a new import covers every file of an older waiting one, the older one is dropped. A file counts as covered when the new archive contains it, or when it is a `.py`, `.pyc` or `.pyd` file of a package that the new archive also contains, because the update would remove it anyway. A dictionary or voice inside the package counts only when the new archive contains it. So importing the same archive twice, or a newer version with the same data, leaves one import. Two are never dropped: an import that has an `old` folder, and a sound one that an import of the same top folder waits behind, unless that one is dropped too. Otherwise the data behind it would come before the package it belongs to.
 - **Leftovers**: a folder without `files.json` is never an import, and it is deleted at the next start; if Windows refuses, at a later one. Its number is not used again while it exists. When unpacking was interrupted, the log says so.
 - **`installTasks.py`** uses the same unpacking for `core/*.zip`. NVDA asks for a restart after installing an add-on anyway. The new version's code unpacks while the old WorldVoice still runs, so no version is compared at that moment. The comparison is made at the start that puts the files in place, with the version of the WorldVoice that starts then, which is the new one. An engine that is too new even for that one waits like any other: the installation goes on, each start logs a warning, and the panel names the engine.
 
@@ -100,7 +100,7 @@ For each import, in order of the numbers:
 Every move is one rename (`os.replace`) and is retried for up to about a second when it is refused. NVDA does the same for its own files, with longer waits (`N:installer.py:785`).
 
 - **A move fails**: all moves are undone, also those of an earlier start that was interrupted: new files go back to `new`, whether they replaced something or not, and the old ones to their places. Then the folders that are empty now are removed, but never a link to another folder. `old` disappears, the old engine is complete again, and the import waits.
-- **NVDA or Windows ends in between**: the next start finds `files.json` and `old` and goes on. A file no longer in `new` has been moved already.
+- **NVDA or Windows ends in between**: the next start finds `files.json` and `old` and goes on. A file no longer in `new` has been moved already. If it is not in its place either, it is lost, and all moves are undone.
 - **Undoing fails as well**: `old` stays, and the engines whose folders the import touches are **not loaded** in this session, neither the bundled nor the workspace copy. The next start goes on. eSpeak, OneCore and SAPI5 are never affected.
 - **A folder where a file belongs** is never moved or deleted; it counts as a failed move.
 - **Nothing raises**: every import has its own `except Exception`, which logs the error and leaves the import waiting.
@@ -184,7 +184,7 @@ The second replaces "For the new file to import, NVDA must be restarted. Are you
 
 zh_TW readme, "下一版更新", proposed:
 
-- `**匯入檔案不再留下新舊混合的語音引擎：** 匯入的檔案現在會先放在一旁，下次啟動 NVDA 時才一次換上。以前更新正在使用的語音引擎時，使用中的檔案會被略過，留下新舊混合、可能無法使用的語音引擎。匯入後選擇取消時，原本的語音引擎會維持不變，直到 NVDA 重新啟動。無法更新檔案時（例如檔案被其他程式使用），會繼續使用原本的語音引擎，下次啟動 NVDA 時再試，語音引擎面板會說明。您自行加入的語音資料、字典等檔案都會保留。`
+- `**匯入檔案不再留下新舊混合的語音引擎：** 匯入的檔案現在會先放在一旁，下次啟動 NVDA 時才一次換上。以前更新正在使用的語音引擎時，使用中的檔案會被略過，留下新舊混合、可能無法使用的語音引擎。匯入後選擇取消時，原本的語音引擎會維持不變，直到 NVDA 重新啟動。無法更新檔案時（例如檔案被其他程式使用），會繼續使用原本的語音引擎，下次啟動 NVDA 時再試，語音引擎面板會說明。壓縮檔裡沒有的檔案，例如您自行加入的語音資料與字典，都會保留。`
 
 `docs/engine-interface.md` gets two sentences: an import takes effect when NVDA starts, and which files of an older package are removed.
 
@@ -199,6 +199,7 @@ zh_TW readme, "下一版更新", proposed:
 
 - **A locked file on Linux**: `os.replace` is patched to raise `PermissionError` for chosen source paths (Python maps both access denied and sharing violation to it), and the waiting time is set to zero. A loaded DLL, which can be renamed but not deleted, is a patched `shutil.rmtree`. File permissions are no use, because the tests may run as root.
 - **Every interruption**: the search of §4.3 is a test. The suite runs it with a small package, power losses and lasting refusals, in about three seconds; with `ARCHIVE_IMPORT_SEARCH=full` it runs completely, in about a minute.
+- **Any order of imports and starts**: a random test with fixed seeds, in about five seconds. Four to eight steps, each an import, often of an archive imported before, or a start with a file in use or other trouble. After each step an engine that is loaded must be as after its first imports, one after the other, and in the end as after all of them, so every imported file that no later archive replaces is there. The search above has at most two archives, all imported before the first start, so it could not find a fault in dropping an earlier import.
 - **Damaged imports**: in every state of the disk that the search reaches, each list is damaged and removed. No user file may be lost, all files of one version must be there, and importing again must give the complete new engine.
 - **Import**: corrupt, encrypted and full disk leave no trace and keep an earlier waiting import; names with `..`, drives, roots and `_import/`; the phase 5 cases of engines that are too new, now on unpacked files; the same archive twice; a newer package; package and data in two archives, in both orders.
 - **Start**: package, data only, both; removed Python files; IBM dictionaries and `etidev.dll` kept; a folder in place of a file; a missing unpacked file; too new after a downgrade; a waiting import holds back the same folder only; read-only start; an engine that is half in place is not loaded, the own engines are.
@@ -214,6 +215,7 @@ zh_TW readme, "下一版更新", proposed:
 5. The time for a large voice archive, whether "Please wait" is heard, and how much longer the start takes.
 6. Copy the settings to the secure screens while an import waits; WorldVoice speaks at the UAC prompt.
 7. IBM after NVDA was ended in the task manager: does its helper process hinder the import?
+8. Import a zip file with a dictionary in the package folder, then `IBM.zip`, and restart once: the dictionary is there.
 
 ## 8. What can still go wrong
 
@@ -224,10 +226,16 @@ zh_TW readme, "下一版更新", proposed:
 | Two archives that belong together, and only one is put in place | Each import is complete in itself. The same top folder keeps the order, so a later part never arrives without the earlier one |
 | One engine folder, not the whole workspace, is a link to another drive | The rename fails, the import waits, the old engine stays. Copying between drives would need steps of its own for a crash; left out because it is rare |
 | The user never opens the Speech Engine panel and does not notice that an update is waiting | Follows from the rule against dialogs at the start. The old engine works |
-| An import waits because its engine needs a newer WorldVoice, which only happens after a downgrade or with an archive from the `core` folder, and the user then imports an older version of that engine | It replaces the waiting one, unless that one also has data the older archive lacks; then both wait until WorldVoice is updated. The panel names both |
+| An import waits because its engine needs a newer WorldVoice, which only happens after a downgrade or with an archive from the `core` folder, and the user then imports an older version of that engine | It replaces the waiting one, unless that one also has files other than Python files that the older archive lacks, inside the package or beside it, or something else waits behind it; then both wait until WorldVoice is updated. The panel names both |
+| A damaged import is replaced while data waits behind it | The data now comes before the new package. If a file of that package is in use at the next start, the engine is loaded once with the old package and the new data, until a later start puts the package in place. This needs a damaged import, data behind it and a file in use together. Keeping the damaged one would hold everything back for ever |
+| A damaged import had dictionaries or voices that the new archive with the same engine lacks | They go with the damaged import, since it can never be put in place. Import their archive again. Files already in the workspace are not touched |
+| Windows does not let WorldVoice list the folder of one import | It waits, and so do later imports for every engine that is installed. If it is half in place, no engine of the workspace is loaded. A later import for an engine that is not installed yet is put in place, and the older one would come over it once it can be read |
+| Windows does not let WorldVoice list `_import` itself, or look into the folder of an import at all | Nothing that cannot be read is put in place, and the log says so. If an engine is half in place there, it might be loaded so. Not solved: a start would have to leave out every engine, also when there is nothing to import |
+| Long paths | Files are unpacked below `_import\<n>\new`, so their paths are 14 characters longer than in their place. An archive that just fitted into Windows' 260 characters now gives "Import fail", with nothing changed |
+| A package folder is a link to a folder on the same drive, as a developer may have it | The import works through the link: it changes the files in the linked folder, and removes Python files there that the archive lacks |
 | WorldVoice is downgraded to 7.1 or older while an import waits | It is ignored, and put in place after the next upgrade |
 | A read-only file among the replaced ones cannot be deleted | It stays in `_import` and does no harm; each start tries again |
-| Files that vanish from `_import` between two starts, for instance through antivirus software | Before the first move all files are checked; if one is missing, nothing is touched, and the import counts as damaged (§4.5). Only a loss in the middle of an interrupted import is not noticed |
+| Files that vanish from `_import` between two starts, for instance through antivirus software | Before the first move all files are checked; if one is missing, nothing is touched, and the import counts as damaged (§4.5). A start that goes on with an interrupted import notices one that is neither in `new` nor in its place, and brings the old files back. A file that had already been put in its place and is replaced by something else there is not noticed |
 
 **When importing the file again does not help**, although the panel suggests it. In each case the old engine stays complete, or is not loaded while files are half in place, and the log names the cause:
 
