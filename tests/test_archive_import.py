@@ -868,6 +868,34 @@ def test_a_package_replaces_no_damaged_import_with_another_engine_in_it(imported
 
 
 @pytest.mark.usefixtures("half_in_place")
+def test_old_files_stay_when_a_new_file_vanished_half_way(imported, start, workspace, log):
+	# Gone from both places. Finishing now would delete the old ve.dll without a new one.
+	(workspace / "VE/lib/ve.dll").unlink()
+	assert start() == ([("VE.zip", [])], set())
+	assert engine_files(workspace) == INSTALLED
+	assert "VE.zip has to be imported again: " in log.text("warning")
+
+	imported(PACKAGE)
+	assert start() == ([], set())
+	assert contents(workspace) == UPDATED
+
+
+@pytest.mark.usefixtures("half_in_place")
+def test_no_engine_of_the_workspace_is_loaded_when_the_half_placed_one_is_unknown(
+	start,
+	workspace,
+	monkeypatch,
+):
+	with monkeypatch.context() as denied:
+		refuse(denied, workspace / "_import/1/new", operation="listdir")
+		waiting, unfinished = start()
+	assert waiting == [("1", [])]
+	assert unfinished >= {"ve", "ibm"}
+	assert start() == ([], set())
+	assert contents(workspace) == UPDATED
+
+
+@pytest.mark.usefixtures("half_in_place")
 def test_old_files_that_cannot_be_listed_hold_back_a_later_import(imported, start, workspace, monkeypatch):
 	# Put in place now, the later import would be overwritten by them.
 	(workspace / "_import/1/files.json").unlink()
