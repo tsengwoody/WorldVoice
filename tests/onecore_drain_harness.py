@@ -9,6 +9,7 @@ import ctypes
 import io
 import sys
 import wave
+import weakref
 from threading import Condition, Event, Thread
 from types import SimpleNamespace
 
@@ -162,8 +163,13 @@ def load_onecore(monkeypatch, *, rt=None, scheduler=None, voice_base=object, com
 	def load(name, path):
 		return load_source(monkeypatch, name, path)
 
+	# What NVDA's config.pre_configSave calls, held weakly as NVDA does, and the volumes written.
+	config_saves, saved_volumes = [], []
+
 	class Base:
 		def __init__(self):
+			# As NVDA's autoSettings.AutoSettings and driverHandler.Driver do.
+			config_saves.append(weakref.WeakMethod(self.saveSettings))
 			self.availableVoices = {
 				"voice": SimpleNamespace(id="voice", displayName="Test", language="en_US", onecoreIndex=0),
 			}
@@ -182,8 +188,11 @@ def load_onecore(monkeypatch, *, rt=None, scheduler=None, voice_base=object, com
 			else:
 				object.__setattr__(self, name, value)
 
+		def saveSettings(self):
+			saved_volumes.append(self.volume)
+
 		def terminate(self):
-			pass
+			self.saveSettings()
 
 	class Converter:
 		def __init__(self, *args):
@@ -281,6 +290,8 @@ def load_onecore(monkeypatch, *, rt=None, scheduler=None, voice_base=object, com
 		dones=dones,
 		logs=logs,
 		commands=commands,
+		config_saves=config_saves,
+		saved_volumes=saved_volumes,
 	)
 
 

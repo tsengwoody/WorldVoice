@@ -984,6 +984,15 @@ def test_terminated_driver_is_collected_while_late_native_callback_stays_callabl
 	assert touched == []
 
 
+def test_nvdas_own_onecore_settings_are_left_alone(env):
+	# They are for NVDA's own OneCore synthesizer; WorldVoice keeps each voice's settings itself.
+	for save in env.config_saves:
+		save()()
+	assert env.saved_volumes == [], "saving NVDA's configuration wrote it"
+	env.driver.terminate()
+	assert env.saved_volumes == [], "closing the engine wrote it"
+
+
 def queue_segment_behind_ordinary_speech(env):
 	env.driver.speak(("legacy",))
 	env.native.wait_calls(1)

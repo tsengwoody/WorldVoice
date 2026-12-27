@@ -256,6 +256,13 @@ class SynthDriver(BaseOneCoreSynthDriver, SegmentHostSpeaker):
 			)
 			raise
 
+	def saveSettings(self):
+		"""Write nothing: this is NVDA's section for its own OneCore synthesizer.
+
+		NVDA's driver calls it whenever NVDA saves its configuration, and from terminate().
+		WorldVoice keeps each voice's settings itself.
+		"""
+
 	def _releaseParentNative(self):
 		"""Release the native callback and token a failed NVDA constructor left, as its terminate does."""
 		# Block callbacks first. The trampoline stays alive for the process, as
