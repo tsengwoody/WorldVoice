@@ -63,6 +63,8 @@ Decided by orchestrator with the recommended default; user may override before m
 > **Progress failures fail only their record.** A failure while a record makes or plays its audio — opening or replacing the player, feeding, `idle()`/`sync()`, native synthesis, callback processing — is recorded on that record (`host.record_error`), which fails that segment (or ordinary sentence). The stop on that record's failure path then resets the player before any successor uses it: the drain's own stop for a failed drain wait, `wait_playback_drained`'s `stop_player` for other segment failures (`host:579-581`), `retire`'s stop for ordinary speech (`host:536-541`). Only if that stop fails is the engine latched, by the first rule.
 >
 > **Exception.** SAPI5 latches a failed *ordinary* request: its single COM stream cannot attribute a callback after the purge to the next request (`SAPI5:646-650`, cons.md A12).
+>
+> **Exception (added by `fix/resume-failure`, 2026-12-27).** A failed `pause` or resume of VE and Cerence fails only the record that plays: the `stop` that follows resets the player, and only its failure latches. The latch silenced VE until NVDA restarted after one failed resume.
 
 Why this is safe for the successor: the latch protected successors from a player in an unknown state, but every progress failure is followed by a stop before the successor's first feed (FIFO retirement: `host:513-516`, `lifecycle:311-314`), and a stop that fails still latches. The rule changes only failure paths.
 
@@ -96,7 +98,7 @@ Classification of every latching or recording site after this phase (before → 
 | VE/Cerence ordinary final idle | record | unchanged |
 | VE/Cerence `_stopPlayer`, `cancel` stop | latch (host API) | latch (policy, via `LeasedPlayer`) |
 | VE/Cerence callback's final stop (`VE:295-302`) | record only | removed; the late-feed stop is `LeasedPlayer`'s and latches |
-| VE/Cerence `pause` | latch (host API) | latch (policy) |
+| VE/Cerence `pause` | latch (host API) | ~~latch (policy)~~ record, then stop; a failed stop latches (Corrected by `fix/resume-failure`) |
 | VE/Cerence `_confirmNativeQuiescence` (`VE:604-609`, a no-op today) | latch (host API) | latch (policy): unproven callback quiescence |
 
 ### 3.2 `ControlFaultPolicy` grows two phases (core, `runtime/engineControl.py`)
@@ -126,7 +128,7 @@ The module docstring states the latch rule (§3.1). Lock order is unchanged: eng
 
 - New `_CallbackPlayer(LeasedPlayer)` around `_realPlayer`, `idle_barrier=None`, built in `_installGuard` as `self._leasedPlayer`. `feed` is `LeasedPlayer`'s own: it admits the current record, which is the record the callback already holds — `_callbackAdmission` enters `host.consumer(record)`, which admits only the current record (`host:376-383`) — so the feed's admission nests inside the callback's own (`VE:635-642`). (An override admitting `host.callback_record()`, as RHVoice does, would admit the same record and call `LeasedPlayer`'s private `_feed_admitted`; see §9.) `_stop_failed` → the driver's `_failSegmentControl`.
 - `_feedCallback` feeds through the lease. The callback's final stop (`VE:295-302`) is removed: a feed admitted before a cancel is stopped again by the lease (`host:712-716`); a cancel stops by itself (`VE:727-731`); a record that failed is stopped on its failure path (§3.1) before the successor's first call (the `_Retire` task precedes the next `_Begin` on the BgThread, `VE:480`, `VE:499`). `_IdleRoutingPlayer` keeps routing the ordinary final idle to `_idlePlayer` and passes every other read to the real player.
-- `_stopPlayer` and `cancel` stop through the lease (its stop failure latches); their explicit `latch_control_error` calls go. `pause`'s and `_runNative`'s latches call `_failSegmentControl`. `self._controlFault = ControlFaultPolicy(self._segmentHost, self._speechStateLock)` with no drop: queued records are already abandoned by `_beginRecord` once a control error is latched (`VE:513-519`), as today.
+- `_stopPlayer` and `cancel` stop through the lease (its stop failure latches); their explicit `latch_control_error` calls go. ~~`pause`'s and~~ `_runNative`'s latches call `_failSegmentControl` (Corrected by `fix/resume-failure`: `pause` no longer latches). `self._controlFault = ControlFaultPolicy(self._segmentHost, self._speechStateLock)` with no drop: queued records are already abandoned by `_beginRecord` once a control error is latched (`VE:513-519`), as today.
 - Drain (`VE:340-357`): a failed `idle()` (or pause wait) is recorded, then `_stopPlayer()`; its failure is passed to `_failSegmentControl` (already latched). `_idlePlayer` is unchanged.
 - `tests/test_vocalizer_drift.py` `ALLOWED` stays unchanged; `_VEPort`/`_CerencePort` lists change only if a newly read inner private requires it (none is expected: `_leasedPlayer` and `_controlFault` are the wrapper's own, set in `_installGuard`/`__init__`).
 

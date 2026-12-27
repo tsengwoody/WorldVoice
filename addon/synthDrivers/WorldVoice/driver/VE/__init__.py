@@ -62,6 +62,9 @@ _BOOST_SPEEDS = (0.5, 6.0)
 # cancelled through cancel() (the host), never by the request's token.
 _ORDINARY_BARRIERS = frozenset({AUDIO_FED, ENGINE_DONE, PLAYED_OUT})
 
+# AUDCLNT_E_NOT_STOPPED (0x88890005) as the winerror of the OSError that ctypes raises.
+_ALREADY_PLAYING = -2004287483
+
 
 def _stripBytesRepr(text):
 	"""Turn a bytes repr like "b'English'" into its text, keeping every letter."""
@@ -896,6 +899,17 @@ class SynthDriver(BaseSynthDriver, SegmentHostSpeaker):
 			return
 		return super()._onIndexReached(index)
 
+	def _pausePlayer(self, switch):
+		try:
+			super().pause(switch)
+		except OSError as error:
+			if switch or getattr(error, "winerror", None) != _ALREADY_PLAYING:
+				raise
+			# NVDA's player ignores a pause while no audio plays, and the next feed starts it, so a
+			# resume finds it playing. Pause it now and resume it: then its own state is right too.
+			super().pause(True)
+			super().pause(False)
+
 	def pause(self, switch):
 		host = self._segmentHost
 		with self._speechStateLock:
@@ -915,15 +929,16 @@ class SynthDriver(BaseSynthDriver, SegmentHostSpeaker):
 					revision, target = self._pauseRevision, self._paused
 				# Cancel can stop immediately while this player operation runs.
 				# Reapply a newer intent if an old pause took effect after stop.
-				super().pause(target)
+				self._pausePlayer(target)
 				with self._speechStateLock:
 					if revision == self._pauseRevision:
 						break
 		except Exception as error:
-			# A raised pause/resume may have partially changed the player.
-			# Block this core permanently instead of guessing its state.
-			self._failSegmentControl(error)
+			# A raised pause/resume may have partially changed the player. Fail what it plays and
+			# stop it: that resets the player, so later speech can use it. Only a failed stop,
+			# which the lease latches, blocks this core.
 			with self._speechStateLock:
+				self._paused = False
 				record = self._currentRecord
 				call = self._nativeCall
 				if call is not None:
@@ -934,7 +949,7 @@ class SynthDriver(BaseSynthDriver, SegmentHostSpeaker):
 			if record is not None:
 				host.record_error(record, error)
 			try:
-				# Release a real idle/feed blocked by the uncertain pause state.
+				# This also releases a real idle/feed blocked by the uncertain pause state.
 				self._leasedPlayer.stop()
 			except Exception:
 				log.error("WorldVoice pause failure cleanup failed", exc_info=True)

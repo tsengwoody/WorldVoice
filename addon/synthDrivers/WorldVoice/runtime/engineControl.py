@@ -20,6 +20,8 @@ The latch rule, for every engine:
   it; only a failed stop latches, by the first rule.
 - Exception: SAPI5 latches a failed ordinary request, because its single COM
   stream cannot attribute a callback after the purge to the next request.
+- Exception: a failed pause/resume of VE and Cerence fails only the record that
+  plays. The stop that follows it resets the player; only a failed stop latches.
 
 A wrapper with its own native queue latches only through its ControlFaultPolicy.
 eSpeak, whose queue is NVDA's, latches through LeasedPlayer's default stop hook.
