@@ -100,13 +100,11 @@ def place_imports(
 	unfinished: set[str] = set()
 	try:
 		imports = _numbered(workspace / FOLDER)
-		installed = {name.casefold() for name in os.listdir(workspace)} if imports else set()
 	except OSError as error:
 		logger.warning("Could not look for imported files: %s", error)
 		return waiting, unfinished
 	for here in imports:
-		# If Windows does not let us list an import, it may be about any engine.
-		archive, folders, too_new = here.name, installed, []
+		archive, folders, too_new = here.name, set(), []
 		try:
 			names = _top_folders(here)
 			archive, folders = ", ".join(names), {name.casefold() for name in names}
@@ -290,12 +288,10 @@ def _place(here: Path, workspace: Path, files: list[Path]) -> None:
 		for path in _outdated_python(workspace, files):
 			_set_aside(workspace, old, path)
 		for path in files:
+			# One no longer in new was moved before the interruption.
 			if not begun or _present(new / path):
 				_set_aside(workspace, old, path)
 				_move(new / path, workspace / path)
-			# Otherwise it was moved before the interruption, or else its old file must come back.
-			elif not _present(workspace / path):
-				raise _Broken(f"{path} is missing")
 		_remove_empty_folders(workspace, _files_in(old))
 		# From here on the import is complete, and what is left of it can be deleted at any time.
 		_retry(os.remove, here / LIST)
