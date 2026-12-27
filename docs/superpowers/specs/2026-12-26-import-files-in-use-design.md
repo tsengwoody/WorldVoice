@@ -255,6 +255,6 @@ Left out: keeping the previous version, a message after success, progress in per
 
 ## 9. Size
 
-`archive_import.py` has 315 lines without the blank ones, more than the 190 expected from the prototype: folders that become empty, links, errors that must not be hidden, damaged imports, and the log came on top. `coreArchive.py` (35 lines) and the reading of the zip file in `discovery.py` are gone.
+`archive_import.py` has 336 lines without the blank ones, more than the 190 expected from the prototype: folders that become empty, links, errors that must not be hidden, damaged imports, the order of waiting imports, and the log came on top. `coreArchive.py` (35 lines) and the reading of the zip file in `discovery.py` are gone.
 
 There are no open questions for the user.

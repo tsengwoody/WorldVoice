@@ -1,7 +1,7 @@
 # Handover: File Import never leaves an engine with old and new files mixed
 
 Date: 2026-12-26. Spec: `docs/superpowers/specs/2026-12-26-import-files-in-use-design.md`. Plan: `docs/superpowers/plans/2026-12-26-import-files-in-use.md`.
-Branch `fix/import-files-in-use`, base `master` `0671baa`, ready for the final review. Nothing is merged or pushed. The engine repository is unchanged.
+Branch `fix/import-files-in-use`, base `master` `0671baa`, final review done ("merge after fixes"), its findings fixed. Nothing is merged or pushed. The engine repository is unchanged.
 
 ## What changed
 
@@ -17,15 +17,15 @@ Branch `fix/import-files-in-use`, base `master` `0671baa`, ready for the final r
 
 | Check | Result |
 |---|---|
-| WorldVoice suite | 2849 passed, 0 skipped (baseline 2760). +88 for the new module, +6 registry, +2 panel, +1 menu; −3 install tasks, −5 reading a zip file |
+| WorldVoice suite | 2959 passed, 0 skipped (baseline 2760). +197 for the new module, 100 of them the seeds of one random test, +6 registry, +2 panel, +1 menu; −2 install tasks, −5 reading a zip file |
 | Engine suite against this branch | 646 passed, 0 skipped |
 | `export --check` of RHVoice, VE, Cerence | matches |
 | `prek run --all-files`, `git diff --check`, `msgfmt --check` | clean |
-| mutmut on `archive_import.py` | 557 mutants, 13 left: 10 without an effect (`"UTF-8"`, `None` for `False`, equal parts), 3 change the inner text of one log line |
-| Every interruption, full search | 71 states of the disk, 6596 interrupted starts, and in each state every list damaged and removed; 69 s. In the suite a smaller search of about 3 s |
+| mutmut on `archive_import.py` | 583 mutants, 13 left: 10 without an effect (`"UTF-8"`, `None` for `False`, equal parts), 3 change the inner text of one log line |
+| Every interruption, full search | 71 states of the disk, 6596 interrupted starts, and in each state every list damaged and removed; 69 s. In the suite a smaller search of about 3 s, and 100 random orders of imports and disturbed starts, about 5 s |
 | Time of an import (3 runs each: before the fix; with a flush of each file; now) | 60 × 0.4 MB: 0.04–0.07 s; 1.8–3.0 s; 0.07–0.09 s. 400 × 1 MB: 1.0 s; 18–24 s; 0.5 s. 3 × 200 MB: 0.9 s; 4–5 s; 1.4 s |
-| Tests of the module, the registry and the install tasks on Python 3.11.18 and 3.13.18 | 109 passed on each |
-| End to end with real packages of IBM and VE, first and current version, stand-ins for the DLLs, one process for each start | import, Cancel: nothing changed; start with a locked DLL: old engine complete, import waits; next start: new engine complete, the user's dictionary and voice kept, `_import` gone |
+| Tests of the module, the registry and the install tasks on Python 3.11.18 and 3.13.18 | 109 passed on each, before the fixes of the final review; not repeated after them, only checked that the module parses as Python 3.11 |
+| End to end, before the fixes of the final review, with real packages of IBM and VE, first and current version, stand-ins for the DLLs, one process for each start | import, Cancel: nothing changed; start with a locked DLL: old engine complete, import waits; next start: new engine complete, the user's dictionary and voice kept, `_import` gone |
 
 Everything ran on Linux. Refused operations are patched `os` functions.
 
@@ -35,9 +35,20 @@ Everything ran on Linux. Refused operations are patched `os` functions.
 - Ruling: the suite's search uses two of the four kinds of trouble (power loss, files in use), to stay at about 3 s. `ARCHIVE_IMPORT_SEARCH=full` runs all. Cost if wrong: a mistake after a single other error is found only by the full run.
 - Ruling: an engine that is too new in a `core` archive is tested in two halves, installation and next start. Cost if wrong: none seen; both use the same files on the disk.
 
+## Final review
+
+"Merge after fixes" at `417d740b`. All findings were right and are fixed:
+
+- **A waiting import was dropped although the new archive lacked its dictionaries or voices** inside the package. Only Python files count as replaced by a package now.
+- **Importing a package again put it behind its own data**, which then could go over the old package. An import that another one waits behind keeps its place now.
+- **The search could not find these two.** A random test of several imports with disturbed starts in between now does: without the first fix 7 of its 100 seeds fail, without the second 3.
+- Smaller: the readme's sentence on what is kept, a sentence for engine authors, a comment on wx that claimed too much, two missing tests, rows in spec §8, Windows check 9.
+- **Found while looking for the same kind of fault**: when a new file vanished in the middle of an interrupted import, the next start took it as put in place and deleted the old one. Now the old files come back, and the import counts as damaged.
+- When Windows does not let WorldVoice list a half placed import, no engine of the workspace is loaded.
+
 ## Known limits
 
-Spec §8 lists the states in which importing the file again does not help, and what does: something else lies where a file belongs, a file is refused at every start, a link to another drive, imports that wait behind such a one or behind one that needs a newer WorldVoice, and damaged data without a package. The old engine works in all of them, unless files are half in place.
+Spec §8 lists the states in which importing the file again does not help, and what does: something else lies where a file belongs, a file is refused at every start, a link to another drive, imports that wait behind such a one or behind one that needs a newer WorldVoice, and damaged data without a package. It also names what a damaged import still loses, and folders that Windows does not let WorldVoice read. The old engine works in all states of that list, unless files are half in place.
 
 ## To check on Windows
 
@@ -49,3 +60,4 @@ Spec §8 lists the states in which importing the file again does not help, and w
 6. The same archive, and NVDA told to exit or restart while it is unpacked. After exit the import is complete; after a restart within a few seconds it may be lost, with nothing changed.
 7. Copy the settings to the secure screens while an import waits; WorldVoice speaks at the UAC prompt.
 8. IBM after NVDA was ended in the task manager: does its helper process hinder the import?
+9. Import a zip file with a dictionary in the package folder, then `IBM.zip`, and restart once: the dictionary is there.
