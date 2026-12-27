@@ -28,7 +28,6 @@ every other file stays.
 The package is imported as the top-level module `Example`. Import WorldVoice by full names, such as
 `synthDrivers.WorldVoice.driver`, and NVDA as usual.
 
-A package here is used instead of an engine of the same name in the add-on, even when it cannot be loaded.
 `Espeak`, `OneCore` and `SAPI5` belong to WorldVoice and cannot be replaced.
 
 `manifest.json` is a JSON object. All fields are optional, and unknown ones are ignored:

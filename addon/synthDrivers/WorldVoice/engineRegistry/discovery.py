@@ -211,27 +211,18 @@ def discover_engine_specs(
 	logger: Any = None,
 	worldvoice_version: str = "",
 ) -> list[EngineSpec]:
-	"""One spec for each engine name; an engine in the workspace takes the place of the bundled one.
-
-	It does so whatever its state: a quiet return to the bundled engine would hide that the user's is broken.
-	"""
+	"""One spec for each engine: the bundled ones, then those in the workspace."""
 	logger = logger or _LOG
 	specs: list[EngineSpec] = []
-	workspace_engines = _workspace_engines(Path(external_root), logger)
-	replacements = {package.name.casefold(): package for package in workspace_engines}
 
 	for package in _iter_packages(Path(internal_root), _bundled_package, logger):
 		name = package.name
-		replacement = replacements.get(name.casefold())
-		if replacement is not None:
-			logger.info("Using the %s engine in %s, not the one in the add-on", name, replacement)
-			continue
 		manifest = _load_manifest(package / MANIFEST_FILENAME, logger=logger)
 		if manifest is None:
 			continue
 		specs.append(_build_engine_spec(name, "internal", f"{internal_package}.{name}", None, manifest))
 
-	for package in workspace_engines:
+	for package in _workspace_engines(Path(external_root), logger):
 		name = package.name
 		manifest = _load_manifest(package / MANIFEST_FILENAME, logger=logger)
 		if manifest is None:
