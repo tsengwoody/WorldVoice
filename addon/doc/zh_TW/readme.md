@@ -103,7 +103,7 @@ WorldVoice 的主要語音角色是指透過 NVDA 語音設定面板設定的語
 
 * 在 NVDA 語音設定面板中，位於「語音」上方的「引擎」用來選擇「語音」清單與快速語音設定提供哪一個語音引擎的語音。選擇語音引擎後，會立即切換到該引擎中符合 NVDA 介面語言的語音，沒有時則切換到該引擎的第一個語音。
 * 若您想停用特定的語音引擎，請在 WorldVoice 語音引擎面板中取消勾選相應的核取方塊。
-* WorldVoice 內建 eSpeak、OneCore 與 SAPI5。其他語音引擎（例如 RHVoice、VE、Cerence）需另外下載：在 NVDA 功能表的 WorldVoice 子功能表中選擇「檔案匯入」，匯入下載的 zip 檔，再重新啟動 NVDA。如果沒有出現它的語音，請在 WorldVoice 語音引擎面板中確認已勾選該語音引擎；RHVoice 預設不啟用。
+* WorldVoice 內建 eSpeak、OneCore 與 SAPI5。其他語音引擎（例如 RHVoice、VE、Cerence）需另外下載：在 NVDA 功能表的 WorldVoice 子功能表中選擇「檔案匯入」，匯入下載的 zip 檔，再重新啟動 NVDA。如果沒有出現該語音引擎的語音，請在 WorldVoice 語音引擎面板中確認已勾選該語音引擎；RHVoice 預設不啟用。VE 與 Cerence 另外需要它們自己的程式庫與語音資料，放在「WorldVoice-workspace」資料夾中；zip 檔不包含這些檔案，缺少時語音引擎面板不會列出該語音引擎。
 
 # WorldVoice 更新日誌
 
