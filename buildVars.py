@@ -21,7 +21,7 @@ addon_info = AddonInfo(
 	addon_summary=_("WorldVoice"),
 	# Add-on description
 	# Translators: Long description to be shown for this add-on on add-on information from add-on store
-	addon_description=_("Multilingual synthesizer add-on: auto-switches voices across eSpeak, OneCore, SAPI5 & RHVoice based on text language."),
+	addon_description=_("Multilingual synthesizer add-on: auto-switches voices across eSpeak, OneCore, SAPI5 and separately downloaded engines based on text language."),
 	# version
 	addon_version="7.1",
 	# Brief changelog for this version
