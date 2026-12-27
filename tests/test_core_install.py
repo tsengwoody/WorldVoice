@@ -8,10 +8,11 @@ folder and point the real installTasks module's __file__ into it.
 import json
 import shutil
 import sys
+import zipfile
 from types import ModuleType, SimpleNamespace
 
 import pytest
-from addon_loader import ADDON, load_source
+from addon_loader import ADDON, WORLDVOICE, alias_package, load_source
 from archive_import_harness import Log, contents, load_archive_import, make_zip
 from nvda_stubs import StubModules
 
@@ -109,6 +110,45 @@ def test_an_engine_that_is_too_new_does_not_stop_the_installation(install):
 	listed = json.loads((install.workspace / "_import/1/files.json").read_text(encoding="utf-8"))
 	assert listed["archive"] == "a.zip"
 	assert not any(entry[0] in ("error", "exception", "warning") for entry in install.logged)
+
+
+def test_installing_puts_the_engines_of_the_add_on_into_the_workspace(install, monkeypatch):
+	shutil.copytree(ADDON / "core", install.core)
+	voice = install.workspace / "VE/common/voice.dat"
+	voice.parent.mkdir(parents=True)
+	voice.write_text("mine", encoding="utf-8")
+	install.module.onInstall()
+	assert list(install.core.iterdir()) == []
+	assert install.start() == ([], set())
+	assert voice.read_text(encoding="utf-8") == "mine"
+
+	alias_package(monkeypatch, "core_install", WORLDVOICE)
+	alias_package(monkeypatch, "core_install.engineRegistry", WORLDVOICE / "engineRegistry")
+	path = WORLDVOICE / "engineRegistry/discovery.py"
+	discovery = load_source(monkeypatch, "core_install.engineRegistry.discovery", path)
+	log = Log()
+	specs = discovery.discover_engine_specs(install.core, "none", install.workspace, log, "7.2")
+	assert [(spec.name, spec.default_enabled, spec.needs_worldvoice) for spec in specs] == [
+		("Cerence", True, None),
+		("RHVoice", False, None),
+		("VE", True, None),
+	]
+	assert log.lines == []
+
+
+def test_the_engines_of_the_add_on_bring_no_library_but_rhvoices():
+	# The libraries and voices of VE and Cerence are the users' own.
+	names = {
+		name
+		for path in (ADDON / "core").iterdir()
+		for name in zipfile.ZipFile(path).namelist()
+		if not name.endswith((".py", "/manifest.json"))
+	}
+	assert names == {
+		"RHVoice/RHVoice/driver/gpl-3.0.txt",
+		"RHVoice/RHVoice/driver/lib/x64/RHVoice.dll",
+		"RHVoice/RHVoice/driver/lib/x86/RHVoice.dll",
+	}
 
 
 def test_an_empty_core_folder_needs_no_workspace(install):

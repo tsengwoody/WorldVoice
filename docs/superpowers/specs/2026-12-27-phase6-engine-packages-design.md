@@ -11,6 +11,7 @@ Paths without a prefix are under `addon/synthDrivers/WorldVoice/`. `G:` is `addo
 | Item | Decision |
 |---|---|
 | P1: no migration. Engines bundled in an older version are not moved to the workspace; the release documents tell users to download them again. No dialog, no step in `installTasks.py`, no message at start | Decided by the user (2026-12-27) |
+| P3: 7.2 is a transition: it still brings the three, as the zip files of §5 in `addon/core/`, which `installTasks.py` already unpacks. Everything else of this phase stays (§13). It replaces the texts of §7 and the reminder of P1 for 7.2 | Decided by the user (2026-12-27) |
 | P2: where packages are hosted and downloaded is out of scope; another system handles it. No document names a place | Decided by the user (2026-12-27) |
 | U1 to U3, D4 to D6 of phase 5 stay as they are. U3 is what this phase carries out | Decided by the user (2026-12-25 and 26) |
 | Q1: the rule "a workspace copy replaces the bundled one" and its tests are removed (§4.2) | Decided by orchestrator with the recommended default; user may override before merge |
@@ -259,3 +260,13 @@ Risks: users who update without reading lose their main voice (§12, question 1)
 
 1. **The main voice after an update without the engine.** (a) Accept the loss and say so in the documents, as written here. (b) WorldVoice remembers a main voice that is missing and returns to it when it is back. That needs a new configuration value for each profile, since NVDA overwrites its own, and rules for when to forget it; it would also help in other cases, such as a voice add-on that was removed for a while. Recommended: (a). It fits P1, and importing first avoids the loss. **(a): Decided by orchestrator with the recommended default; user may override before merge.** It follows from the user's decision P1.
 2. **License text in the VE and Cerence packages.** Neither upstream driver contains a license file, and `engine.json` records none. In the add-on they were covered by its manifest, which names GPL v2 (`buildVars.py:47`); a separate zip says nothing. (a) Add WorldVoice's `COPYING.txt` to both packages for WorldVoice's own outer layer. (b) Leave them without. Recommended: (a), if the user confirms that the inner drivers may be handed out under those terms. That could not be determined from the repositories. **(b): Decided by the user (2026-12-27).** The packages of VE and Cerence carry no license text; RHVoice's `gpl-3.0.txt` stays in its package.
+
+## 13. The transition in 7.2 (P3)
+
+`addon/core/` holds `RHVoice.zip`, `VE.zip` and `Cerence.zip`, made by `package`. When the add-on is installed, `onInstall` unpacks them as imports, and the next start puts them in place before it looks for engines. So the engine of the main voice is there at the first start with the new version, and nothing in the table of §3 is lost.
+
+- The files are committed: the release is built from the repository (`.github/workflows/build_addon.yml`).
+- Each installation replaces the program files of the three in the workspace, also newer ones. Voices, libraries and dictionaries are kept (§4.3).
+- VE's and Cerence's zip files hold no library and no voice; RHVoice's holds its own two libraries. A test names them.
+- `addon_description` and the first paragraph of the readme go on naming RHVoice.
+- The change after 7.2: delete `addon/core/`, its two tests in `tests/test_core_install.py`, and the sentences on 7.2 in the readmes. Users who skip 7.2 then need the reminder and the texts of §7.

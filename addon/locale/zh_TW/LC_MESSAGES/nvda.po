@@ -544,10 +544,10 @@ msgstr "分段字數"
 #: buildVars.py:24
 msgid ""
 "Multilingual synthesizer add-on: auto-switches voices across eSpeak, "
-"OneCore, SAPI5 and separately downloaded engines based on text language."
+"OneCore, SAPI5 & RHVoice based on text language."
 msgstr ""
 "多語系語音合成器附加元件：根據文字語言自動切換語音角色，跨 eSpeak、OneCore、"
-"SAPI5 與另外下載的語音引擎。"
+"SAPI5 與 RHVoice。"
 
 #. Brief changelog for this version
 #. Translators: what's new content for the add-on version to be shown in the add-on store
