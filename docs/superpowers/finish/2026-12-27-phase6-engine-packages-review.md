@@ -185,3 +185,11 @@ zh_TW 同一段的「如果沒有出現它的語音」可順手改成「如果�
 - **Linux。** `drivers.py test all`、`tests/test_suite.py`、`tests/test_sync.py` 在 Windows 不能完整跑；跨作業系統的 zip 位元組相同只驗證了「同一台機器、兩個 Python 版本」。
 - **`prek run --all-files`、ruff 0.16.3 和 scons 打包**沒有重跑，依賴實作者在 scratch clone 的結果；我只確認了 `git ls-tree HEAD` 的 `driver/` 底下只剩 `Espeak`、`OneCore`、`SAPI5`、`sonic`。
 - **數字語言那一列**和 spec 一樣只讀了程式碼（`voices/numberLanguageChoice.py:20-28`），沒有測試。
+
+## 修正記錄
+
+| 項目 | 處理 |
+|---|---|
+| M1 | 已修：引擎 repo `05f6f9c`，加入 `test_a_failed_write_keeps_the_older_zip`。改成直接寫入時會失敗，恢復後通過 |
+| M2 | 已修：WorldVoice `f8195b4b`，兩份說明都加上程式庫與語音資料的說明；zh_TW「它的語音」改為「該語音引擎的語音」 |
+| M3 | 已修：WorldVoice `f8195b4b`，改為「the locale speech role of its language」 |
