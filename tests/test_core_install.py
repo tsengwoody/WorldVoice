@@ -85,6 +85,19 @@ def test_core_archives_become_imports_in_their_order_and_are_removed(install):
 	assert contents(install.workspace) == {"Engine/shared.txt": "from b", "Engine/a.txt": "a"}
 
 
+def test_voices_and_their_engine_in_two_core_archives_both_arrive(install):
+	install.core.mkdir()
+	make_zip(install.core / "IBM-voices.zip", {"IBM/IBM/driver/enu.syn": "voice"})
+	make_zip(install.core / "IBM.zip", {"IBM/IBM/__init__.py": "engine"})
+	install.module.onInstall()
+	assert list(install.core.iterdir()) == []
+	assert install.start() == ([], set())
+	assert contents(install.workspace) == {
+		"IBM/IBM/driver/enu.syn": "voice",
+		"IBM/IBM/__init__.py": "engine",
+	}
+
+
 def test_an_engine_that_is_too_new_does_not_stop_the_installation(install):
 	# This WorldVoice is not running yet, so no version is compared here. The next start does it and
 	# reports the engine (test_engine_registry.py).

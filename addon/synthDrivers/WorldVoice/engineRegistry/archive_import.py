@@ -220,26 +220,46 @@ def _drop_covered(earlier: list[Path], files: list[Path]) -> None:
 	"""Delete the waiting imports that the new one replaces."""
 	names = {os.path.normcase(path) for path in files}
 	packages = _packages(files)
-	for here in earlier:
-		# One with old files is half in place and must be finished first.
-		if os.path.isdir(here / "old") or not os.path.isfile(here / LIST):
-			continue
-		try:
-			try:
-				_archive, waiting = _read_list(here)
-				broken = not all(_present(here / "new" / path) for path in waiting)
-			except _Broken:
-				waiting, broken = _files_in(here / "new"), True
-			covered = all(os.path.normcase(path) in names or _in_package(path, packages) for path in waiting)
-			# A broken one would hold this import back for ever. With the same engines in it, this
-			# import takes its place, even without some of its data.
-			engines = _packages(waiting)
-			if covered or (broken and engines and engines <= packages):
+	behind: set[str] = set()
+	try:
+		for here in reversed(earlier):
+			if _is_leftover(here):
+				continue
+			folders = {name.casefold() for name in _top_folders(here)}
+			# One with old files is half in place and must be finished first.
+			if not _present(here / "old") and _is_replaced(here, names, packages, bool(folders & behind)):
 				os.remove(here / LIST)
 				_delete(here)
-		except OSError:
-			# The new import is complete, and the start puts it over this one.
-			continue
+			else:
+				behind |= folders
+	except OSError:
+		# Those not looked at stay. The new import is complete, and the start puts it over them.
+		return
+
+
+def _is_replaced(here: Path, names: set[str], packages: set[str], followed: bool) -> bool:
+	"""Whether an import with these names and packages leaves nothing to do for the one in here.
+
+	followed says that an import which stays waits behind it.
+	"""
+	try:
+		_archive, waiting = _read_list(here)
+		broken = not all(_present(here / "new" / path) for path in waiting)
+	except _Broken:
+		waiting, broken = _files_in(here / "new"), True
+	# Of a package, an update removes only Python files. Dictionaries and voices in it would be lost.
+	covered = all(
+		os.path.normcase(path) in names
+		or (path.suffix.casefold() in PYTHON_FILES and _in_package(path, packages))
+		for path in waiting
+	)
+	if broken:
+		# It would hold the new import back for ever. With the same engines in it, the new one
+		# takes its place, even without some of its data.
+		engines = _packages(waiting)
+		return covered or bool(engines and engines <= packages)
+	# Without it, what waits behind it would come before the new import and go over the old package.
+	return covered and not followed
 
 
 def _packages(files: Iterable[Path]) -> set[str]:

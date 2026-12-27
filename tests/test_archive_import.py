@@ -125,6 +125,13 @@ def test_member_names_cannot_leave_the_import(imported, workspace, tmp_path):
 	}
 
 
+def test_names_that_differ_only_in_case_are_one_file_on_windows(imported, start, workspace, monkeypatch):
+	# Listed twice, the second move would not find its file, and no start could finish the import.
+	monkeypatch.setattr(os.path, "normcase", lambda path: os.fspath(path).lower())
+	imported({"VE/lib/New.dll": "1", "VE/lib/new.dll": "2"})
+	assert listed(workspace, 1)["files"] == ["VE/lib/new.dll"]
+
+
 @pytest.mark.parametrize("folder", ["_import", "_IMPORT"])
 def test_an_import_inside_an_archive_is_left_out(imported, workspace, folder):
 	# A zip file of somebody's whole workspace.
@@ -245,6 +252,9 @@ def test_a_number_is_not_used_again_while_anything_has_it(imported, workspace):
 		({"VE/voices/new.dat": "x"}, PACKAGE, ["1", "2"]),
 		(PACKAGE, {"VE/voices/new.dat": "x"}, ["1", "2"]),
 		({"VE/VE/user.dic": "x"}, {"VE/VE/fix.py": "x"}, ["1", "2"]),
+		# So do dictionaries and voices inside the package: only its old Python files go with an update.
+		({"VE/VE/user.dic": "x"}, PACKAGE, ["1", "2"]),
+		({"VE/VE/extra.py": "x", "VE/VE/driver/voice.syn": "x"}, PACKAGE, ["1", "2"]),
 		({"IBM/IBM/__init__.py": "x"}, PACKAGE, ["1", "2"]),
 		({"VE/VE/a.py": "x"}, {"VE/tools/__init__.py": "x"}, ["1", "2"]),
 	],
@@ -253,6 +263,38 @@ def test_an_earlier_import_goes_when_the_new_one_covers_it(imported, workspace, 
 	imported(first)
 	imported(second)
 	assert numbers(workspace) == left
+
+
+def test_an_import_that_another_one_waits_behind_is_not_dropped(imported, start, workspace, monkeypatch):
+	# Without the first one, the data would come before the package it belongs to.
+	imported(PACKAGE)
+	imported({"VE/lib/more.dll": "new"}, name="data.zip")
+	imported({"IBM/data.dat": "new"}, name="IBM.zip")
+	imported(PACKAGE)
+	assert numbers(workspace) == ["1", "2", "3", "4"]
+	with monkeypatch.context() as locked:
+		refuse(locked, workspace / "VE/VE/__init__.py")
+		assert start() == ([("VE.zip", []), ("data.zip", []), ("VE.zip", [])], set())
+	assert engine_files(workspace) == {**INSTALLED, "IBM/data.dat": "new"}
+	assert start() == ([], set())
+	assert contents(workspace) == {**UPDATED, "VE/lib/more.dll": "new", "IBM/data.dat": "new"}
+
+
+def test_a_chain_of_imports_that_are_all_replaced_is_dropped(imported, workspace):
+	imported({"VE/lib/ve.dll": "1"})
+	imported({"VE/VE/__init__.py": "2"})
+	imported(PACKAGE)
+	assert numbers(workspace) == ["3"]
+
+
+@pytest.mark.parametrize("operation", ["remove", "listdir"])
+def test_an_import_that_is_in_use_keeps_those_before_it(imported, workspace, monkeypatch, operation):
+	imported({"VE/VE/__init__.py": "1"})
+	imported({"VE/lib/ve.dll": "2"})
+	path = workspace / "_import/2" / ("files.json" if operation == "remove" else "new")
+	refuse(monkeypatch, path, operation=operation)
+	imported(PACKAGE)
+	assert numbers(workspace) == ["1", "2", "3"]
 
 
 def test_an_earlier_import_that_is_half_in_place_is_never_dropped(imported, workspace):
@@ -781,6 +823,7 @@ def test_a_lost_unpacked_file_never_blocks_a_later_import(imported, start, works
 	assert start() == ([("VE.zip", [])], set())
 	assert engine_files(workspace) == {**INSTALLED, "IBM/IBM/__init__.py": "new"}
 	assert not (workspace / "_import/1/old").exists()
+	assert "VE.zip has to be imported again: " in log.text("warning")
 	assert "new.dat" in log.text("warning")
 
 	# Importing something else does not hide that VE.zip is missing.
