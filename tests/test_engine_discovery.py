@@ -2,6 +2,7 @@
 
 import importlib
 import json
+import os
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -659,8 +660,10 @@ TOO_NEW = json.dumps({"label": "VE engine", KEY: "7.3"})
 		# Unpacking drops roots and dots from the path, so these replace VE/VE too.
 		*(
 			({f"{prefix}VE/VE/manifest.json": json.dumps({KEY: "7.3"})}, [("VE", "7.3")])
-			for prefix in ("./", "/", "../", "//", "/../../")
+			for prefix in ("./", "/", "../", "/../../")
 		),
+		# Windows takes //VE/VE for a network drive and drops it, so the file lands beside the engines.
+		({"//VE/VE/manifest.json": TOO_NEW}, [] if os.name == "nt" else [("VE engine", "7.3")]),
 		({"VE/./VE//manifest.json": TOO_NEW}, [("VE engine", "7.3")]),
 		(
 			{"IBM/IBM/manifest.json": "{}", "VE/VE/manifest.json": TOO_NEW, "X/X/manifest.json": TOO_NEW},

@@ -1,6 +1,7 @@
 """engineRegistry/archive_import.py on real files, and the pieces its tests share."""
 
 import os
+import subprocess
 import zipfile
 
 from addon_loader import WORLDVOICE, load_source
@@ -50,6 +51,15 @@ def contents(root):
 def engine_files(workspace):
 	"""What discovery and the engines see: everything but the imports."""
 	return {name: text for name, text in contents(workspace).items() if not name.startswith("_import/")}
+
+
+def link_folder(link, folder):
+	"""Make link lead to folder. Windows lets everybody make a junction, but not a symbolic link."""
+	if os.name == "nt":
+		command = ["cmd", "/c", "mklink", "/J", str(link), str(folder)]
+		subprocess.run(command, check=True, capture_output=True)
+	else:
+		link.symlink_to(folder, target_is_directory=True)
 
 
 def make_zip(path, files):

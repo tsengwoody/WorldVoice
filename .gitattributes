@@ -1,6 +1,10 @@
 # Set default behaviour, in case users don't have core.autocrlf set.
 * text=auto
 
+# Their tests compare them byte for byte with what the generators write.
+addon/synthDrivers/WorldVoice/unicodeScripts/script_data.py text eol=lf
+addon/synthDrivers/WorldVoice/unicodeScripts/unspaced_common_data.py text eol=lf
+
 # Try to ensure that po files in the repo does not include
 # source code line numbers.
 # Every person expected to commit po files should change their personal config file as described here:

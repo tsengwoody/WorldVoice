@@ -1,7 +1,7 @@
 """File Import: unpacking an archive aside, and putting it in place at the next start.
 
 Windows refuses to rename or delete a file in use; here chosen paths are refused by patched os
-functions, because Linux has no such locks. The search over every possible interruption is in
+functions, because Linux has no such locks. The tests run on both. The search over every possible interruption is in
 test_archive_import_interruptions.py.
 """
 
@@ -15,7 +15,15 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from archive_import_harness import Log, contents, engine_files, load_archive_import, make_zip, write
+from archive_import_harness import (
+	Log,
+	contents,
+	engine_files,
+	link_folder,
+	load_archive_import,
+	make_zip,
+	write,
+)
 
 INSTALLED = {
 	"VE/VE/__init__.py": "old",
@@ -100,11 +108,12 @@ def test_only_the_list_is_flushed_and_it_appears_complete(imported, workspace, m
 		done.append(("renamed to", Path(target).name))
 		replace(source, target)
 
-	monkeypatch.setattr(
-		os,
-		"fsync",
-		lambda handle: done.append(Path(os.readlink(f"/proc/self/fd/{handle}")).name),
-	)
+	def record_flush(handle):
+		flushed = os.fstat(handle)
+		files = [path for path in (workspace / "_import").rglob("*") if path.is_file()]
+		done.extend(path.name for path in files if os.path.samestat(flushed, path.stat()))
+
+	monkeypatch.setattr(os, "fsync", record_flush)
 	monkeypatch.setattr(os, "replace", record_replace)
 	imported(PACKAGE)
 	assert done == ["files.part", ("renamed to", "files.json")]
@@ -407,10 +416,18 @@ def test_only_python_files_of_the_same_package_are_removed(imported, start, work
 
 
 def test_a_package_spelled_otherwise_replaces_the_old_one(imported, start, workspace):
-	# One folder on Windows; here the archive's spelling makes another one.
+	one_folder = (workspace / "ve").exists()
 	imported({"ve/VE/__init__.py": "new", "ve/VE/GONE.py": "new"})
 	start()
 	files = contents(workspace)
+	if one_folder:  # Windows
+		assert files == {
+			**{name: text for name, text in INSTALLED.items() if name[-3:] != ".py" or name[:3] != "VE/"},
+			"VE/VE/__init__.py": "new",
+			"VE/VE/GONE.py": "new",
+		}
+		return
+	# Linux makes another folder for the archive's spelling.
 	assert files["ve/VE/__init__.py"] == "new"
 	assert "VE/VE/lang/__init__.py" not in files
 	assert files["VE/VE/user.dic"] == "mine"
@@ -484,7 +501,8 @@ def test_a_folder_or_file_in_the_way_is_never_touched(imported, start, workspace
 	imported(PACKAGE)
 	assert start() == ([("VE.zip", [])], set())
 	assert engine_files(workspace) == before
-	assert str(workspace / name) in log.text("warning")
+	# The text of an OSError has the path as Python writes a string.
+	assert str(workspace / name) in log.text("warning").replace(r"\\", "\\")
 
 
 class PowerLoss(BaseException):
@@ -561,8 +579,8 @@ def test_a_new_file_that_vanished_does_not_stop_the_undoing(imported, start, wor
 
 def test_undoing_leaves_a_link_to_an_empty_folder(imported, start, workspace, tmp_path, monkeypatch):
 	(tmp_path / "elsewhere").mkdir()
-	(workspace / "VE/common").symlink_to(tmp_path / "elsewhere", target_is_directory=True)
-	# Windows would remove the link; lstat tells it from a folder there.
+	link_folder(workspace / "VE/common", tmp_path / "elsewhere")
+	# Windows would remove the link; lstat tells it from a folder there, and Linux has to pretend.
 	lstat, removed = os.lstat, []
 	rmdir = os.rmdir
 
@@ -574,7 +592,8 @@ def test_undoing_leaves_a_link_to_an_empty_folder(imported, start, workspace, tm
 	imported(PACKAGE)
 	refuse(monkeypatch, workspace / "VE/VE/gone.py")
 	refuse(monkeypatch, workspace / "_import/1/files.json", operation="remove")
-	monkeypatch.setattr(os, "lstat", windows_lstat)
+	if os.name != "nt":
+		monkeypatch.setattr(os, "lstat", windows_lstat)
 	monkeypatch.setattr(
 		os,
 		"rmdir",
@@ -582,7 +601,7 @@ def test_undoing_leaves_a_link_to_an_empty_folder(imported, start, workspace, tm
 	)
 	assert start() == ([("VE.zip", [])], set())
 	assert workspace / "VE/common" not in removed
-	assert (workspace / "VE/common").is_symlink()
+	assert (workspace / "VE/common").resolve() == (tmp_path / "elsewhere").resolve()
 
 
 def test_an_engine_that_cannot_be_restored_is_reported(imported, start, workspace, log, monkeypatch):
@@ -676,7 +695,7 @@ def test_an_import_waits_for_an_earlier_one_of_the_same_folder_only(
 	assert log.lines[1] == ("warning", "voice.zip waits for an earlier import.")
 
 	assert start() == ([], set())
-	assert contents(workspace)["ve/voices/new.dat"] == "new"
+	assert (workspace / "ve/voices/new.dat").read_text(encoding="utf-8") == "new"
 
 
 def test_an_engine_that_is_too_new_waits_and_the_log_says_so(imported, start, workspace, log):
