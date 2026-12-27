@@ -4,6 +4,8 @@ What a start of NVDA does depends only on the files on the disk. So the search t
 the disk that an interrupted start can leave, and interrupts a start there at each of its steps,
 until no new state turns up. In each state it also damages the lists of the imports.
 
+A second, random test imports several archives, with disturbed starts in between.
+
 The test suite searches with a small package and two kinds of trouble, in some seconds. With the
 environment variable ARCHIVE_IMPORT_SEARCH=full there are two more kinds, and a second search with a
 larger package, data and two imports (about a minute).
@@ -12,9 +14,10 @@ larger package, data and two imports (about a minute).
 import errno
 import os
 import shutil
+from random import Random
 
 import pytest
-from archive_import_harness import Log, engine_files, load_archive_import, make_zip, write
+from archive_import_harness import Log, contents, engine_files, load_archive_import, make_zip, write
 
 SMALL = (
 	{"VE/VE/__init__.py": "old", "VE/VE/a/__init__.py": "old", "VE/VE/user.dic": "mine"},
@@ -49,22 +52,24 @@ class PowerLoss(BaseException):
 
 
 # (what goes wrong, whether everything after it goes wrong too)
-TROUBLES = {
+ALL_TROUBLES = {
 	"power loss": (PowerLoss(), False),
 	"in use from now on": (PermissionError(errno.EACCES, "in use"), True),
+	"one error": (OSError(errno.EIO, "error"), False),
+	"errors from now on": (OSError(errno.EIO, "error"), True),
 }
+TROUBLES = ("power loss", "in use from now on")
 SEARCHES = [SMALL]
 if os.environ.get("ARCHIVE_IMPORT_SEARCH") == "full":
 	SEARCHES.append(FULL)
-	TROUBLES["one error"] = (OSError(errno.EIO, "error"), False)
-	TROUBLES["errors from now on"] = (OSError(errno.EIO, "error"), True)
+	TROUBLES = tuple(ALL_TROUBLES)
 
 
 class Interrupted:
 	"""Patches os so that the change with the given number, from 1, goes wrong."""
 
 	def __init__(self, monkeypatch, number, trouble):
-		self.patch, self.number, (self.error, self.lasting) = monkeypatch, number, TROUBLES[trouble]
+		self.patch, self.number, (self.error, self.lasting) = monkeypatch, number, ALL_TROUBLES[trouble]
 		self.changes = 0
 
 	def __enter__(self):
@@ -107,11 +112,9 @@ def restore(root, state):
 
 def updated(files, archive):
 	"""files after the import of archive has been put in place."""
-	package = "VE/VE/__init__.py" in archive
+	packages = tuple(f"{name}/{name}/" for name in ("VE", "IBM") if f"{name}/{name}/__init__.py" in archive)
 	kept = {
-		name: text
-		for name, text in files.items()
-		if not (package and name.startswith("VE/VE/") and name.endswith(".py"))
+		name: text for name, text in files.items() if not (name.startswith(packages) and name.endswith(".py"))
 	}
 	return {**kept, **archive}
 
@@ -235,3 +238,80 @@ def test_unpacking_can_be_interrupted_anywhere(search, monkeypatch):
 			assert not (workspace / "_import").exists()
 			if interrupted.changes < number:
 				break
+
+
+# The files an archive may have.
+FILES = {
+	"VE": [
+		"VE/VE/__init__.py",
+		"VE/VE/a.py",
+		"VE/VE/x.dll",
+		"VE/VE/user.dic",
+		"VE/lib/ve.dll",
+		"VE/voices/v.dat",
+	],
+	"IBM": ["IBM/IBM/__init__.py", "IBM/IBM/b.py", "IBM/IBM/driver/enu.syn", "IBM/data.dat"],
+}
+
+
+def of_engine(files, engine):
+	return {name: text for name, text in files.items() if name.startswith(engine + "/")}
+
+
+def disturbed_start(module, workspace, monkeypatch, random):
+	"""A start with a file in use all the time, or with trouble from one step on; the engines not to load."""
+	with monkeypatch.context() as patch:
+		if random.random() < 0.7:
+			held = workspace / random.choice(FILES["VE"])
+			replace = os.replace
+
+			def refuse(source, target):
+				if source == held:
+					raise PermissionError(errno.EACCES, "in use", str(source))
+				replace(source, target)
+
+			patch.setattr(os, "replace", refuse)
+			return module.place_imports(workspace, lambda root, files: [], Log())[1]
+		with Interrupted(patch, random.randint(1, 25), random.choice(sorted(ALL_TROUBLES))):
+			try:
+				return module.place_imports(workspace, lambda root, files: [], Log())[1]
+			except PowerLoss:
+				return {"ve", "ibm"}  # nothing is loaded after it
+
+
+@pytest.mark.parametrize("seed", range(100))
+def test_any_order_of_imports_and_disturbed_starts_gives_what_the_archives_say(
+	module,
+	tmp_path,
+	monkeypatch,
+	seed,
+):
+	"""An engine is always as after its first imports, one after the other, and in the end as after all.
+
+	So nothing that was imported is lost unless a later archive replaces it.
+	"""
+	random = Random(seed)
+	workspace = tmp_path / "workspace"
+	installed = {name: "old" for name in (*FILES["VE"], *FILES["IBM"]) if random.random() < 0.7}
+	write(workspace, installed)
+	versions = [installed]
+	archives = []
+	unfinished = set()  # as the last start said
+	for number in range(random.randint(4, 8)):
+		if random.random() < 0.7:
+			if archives and random.random() < 0.6:
+				archive = random.choice(archives)
+			else:
+				names = FILES["VE"] + (FILES["IBM"] if random.random() < 0.3 else [])
+				names = random.sample(names, random.randint(1, 4))
+				archives.append(archive := {name: f"import {number}" for name in names})
+			module.unpack(make_zip(tmp_path / f"{number}.zip", archive), workspace)
+			versions.append(updated(versions[-1], archive))
+		else:
+			unfinished = disturbed_start(module, workspace, monkeypatch, random)
+		for engine in FILES:
+			if engine.casefold() not in unfinished:
+				now = of_engine(engine_files(workspace), engine)
+				assert now in [of_engine(version, engine) for version in versions], (number, engine)
+	assert module.place_imports(workspace, lambda root, files: [], Log()) == ([], set())
+	assert contents(workspace) == versions[-1]
