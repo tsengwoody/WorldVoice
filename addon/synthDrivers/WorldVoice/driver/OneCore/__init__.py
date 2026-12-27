@@ -502,6 +502,8 @@ class SynthDriver(BaseOneCoreSynthDriver, SegmentHostSpeaker):
 		try:
 			super()._callback(audio, length, markers)
 			self._segmentHost.reach(record, AUDIO_FED)
+			if record.error is not None:
+				return  # A failed pause ended it; the worker completes it.
 			# The parent's callback schedules our worker instead of recursively
 			# running its queue. Preserve the parent's legacy queue-empty DONE.
 			with self._segmentCondition:
@@ -512,14 +514,19 @@ class SynthDriver(BaseOneCoreSynthDriver, SegmentHostSpeaker):
 					self._segmentCondition.wait_for(
 						lambda: not self._segmentPaused or self._wasCancelled or self._segmentTerminated,
 					)
-					empty = not self._queuedSpeech and not self._wasCancelled and not self._segmentTerminated
+					empty = (
+						not self._queuedSpeech
+						and not self._wasCancelled
+						and not self._segmentTerminated
+						and record.error is None
+					)
 				if empty:
 					self._player.idle()
 					with self._segmentCondition:
 						self._segmentCondition.wait_for(
 							lambda: not self._segmentPaused or self._wasCancelled or self._segmentTerminated,
 						)
-					if not self._wasCancelled and not self._segmentTerminated:
+					if not self._wasCancelled and not self._segmentTerminated and record.error is None:
 						synthDoneSpeaking.notify(synth=self)
 		except Exception as error:
 			# Fails only this sentence (engineControl's latch rule): the worker completes
@@ -576,19 +583,29 @@ class SynthDriver(BaseOneCoreSynthDriver, SegmentHostSpeaker):
 		# and delivered once the lock is released.
 		return self._controlFault.fail(error)
 
+	def _failSpeaking(self, error):
+		"""Fail only the sentence that plays: the stop resets the player for later speech."""
+		with self._stopGate.hold():
+			with self._segmentCondition:
+				record = self._segmentNative
+				self._segmentPaused = False
+			self._segmentHost.record_error(record, error)
+			try:
+				if self._player:
+					self._player.stop()
+			except Exception:
+				# The lease has latched it.
+				log.error("OneCore pause failure cleanup failed", exc_info=True)
+
 	def _maybeInitPlayer(self, wav):
 		with self._controlFault.deferred(), self._segmentPauseLock:
 			with self._segmentCondition:
 				self._checkSegmentAdmission()
-			# A failed replacement fails only the record whose callback raised it
-			# (engineControl's latch rule); a failed pause of the new player latches.
+			# A failed replacement, or a failed pause of the new player, fails only the
+			# record whose callback raised it (engineControl's latch rule).
 			super()._maybeInitPlayer(wav)
 			if self._segmentPaused and self._stopGate.clear:
-				try:
-					self._player.pause(True)
-				except Exception as error:
-					self._failSegmentControl(error)
-					raise
+				self._player.pause(True)
 
 	def cancel(self):
 		host = self._segmentHost
@@ -617,7 +634,11 @@ class SynthDriver(BaseOneCoreSynthDriver, SegmentHostSpeaker):
 					with self._controlFault.deferred(), self._segmentPauseLock:
 						if self._player:
 							if host.control_error is None:
-								self._player.pause(False)
+								try:
+									self._player.pause(False)
+								except Exception:
+									# The stop below resets the player.
+									log.error("OneCore resume in cancel failed", exc_info=True)
 							self._player.stop()
 			except Exception as error:
 				self._failSegmentControl(error)
@@ -647,7 +668,7 @@ class SynthDriver(BaseOneCoreSynthDriver, SegmentHostSpeaker):
 						self._segmentPaused = False
 						self._segmentCondition.notify_all()
 			except Exception as error:
-				self._failSegmentControl(error)
+				self._failSpeaking(error)
 				raise
 
 	def terminate(self):

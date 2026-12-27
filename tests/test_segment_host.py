@@ -494,6 +494,55 @@ def test_leased_player_stop_failure_latches_a_control_error(env):
 	assert env.host.control_error is real.stop_error
 
 
+def test_leased_player_drops_what_a_failed_record_still_feeds(env):
+	real = FakePlayer()
+	player = env.module.LeasedPlayer(env.host, real)
+	record = env.host.new_record()
+	env.host.begin(record)
+	env.host.record_error(record, OSError("pause failed"))
+	player.feed(b"pcm")
+	assert real.fed == []
+
+
+def pausing_player(env, *errors):
+	"""A leased player whose pause() raises errors in turn, and the switches it was called with."""
+	real, errors, switches = FakePlayer(), list(errors), []
+
+	def pause(switch):
+		switches.append(switch)
+		if errors and (error := errors.pop(0)) is not None:
+			raise error
+
+	real.pause = pause
+	return env.module.LeasedPlayer(env.host, real), switches
+
+
+def already_playing():
+	"""What ctypes raises for AUDCLNT_E_NOT_STOPPED (0x88890005)."""
+	error = OSError("already playing")
+	error.winerror = -2004287483
+	return error
+
+
+def test_leased_player_resumes_a_player_that_is_already_playing(env):
+	player, switches = pausing_player(env, already_playing())
+	player.pause(False)
+	assert switches == [False, True, False]
+
+
+@pytest.mark.parametrize(
+	"switch, error",
+	[(True, already_playing()), (True, OSError("other")), (False, OSError("other"))],
+)
+def test_leased_player_raises_any_other_pause_failure_and_latches_nothing(env, switch, error):
+	player, switches = pausing_player(env, error)
+	with pytest.raises(OSError) as raised:
+		player.pause(switch)
+	assert raised.value is error
+	assert switches == [switch]
+	assert env.host.control_error is None
+
+
 class DrainingStrategy(FakeStrategy):
 	"""A strategy whose playback barrier is reached by drain() on the lifecycle thread."""
 

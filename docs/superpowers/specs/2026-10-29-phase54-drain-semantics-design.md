@@ -89,7 +89,7 @@ Yes for the case described. The failed VE segment's request fails; NVDA pushes t
 
 ### Error handling
 
-A raised engine pause/resume keeps P53's rule (control failures latch, `runtime/engineControl.py`), re-raises to NVDA, and leaves the scheduler's pause state as NVDA's.
+A raised engine pause/resume keeps P53's rule (~~control failures latch~~ it fails at most the record that plays, corrected by `fix/pause-failure-all-engines`; `runtime/engineControl.py`), re-raises to NVDA, and leaves the scheduler's pause state as NVDA's.
 
 ### Tests
 

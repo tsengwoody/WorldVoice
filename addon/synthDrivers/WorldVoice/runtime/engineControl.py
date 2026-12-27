@@ -8,9 +8,9 @@ constructor built.
 The latch rule, for every engine:
 
 - Control failures latch. A failure of an operation whose job is to put the
-  player or engine back into a known state (stop, purge, pause/resume, the
-  inner engine's cancel, releasing a native resource, or a native call whose
-  callbacks cannot be proven finished) latches the engine's control error:
+  player or engine back into a known state (stop, purge, the inner engine's
+  cancel, releasing a native resource, or a native call whose callbacks
+  cannot be proven finished) latches the engine's control error:
   nothing else can reset that state, so no later speech may run on it until
   the core is reloaded.
 - Progress failures fail only their record. A failure while a record makes or
@@ -20,8 +20,9 @@ The latch rule, for every engine:
   it; only a failed stop latches, by the first rule.
 - Exception: SAPI5 latches a failed ordinary request, because its single COM
   stream cannot attribute a callback after the purge to the next request.
-- Exception: a failed pause/resume of VE and Cerence fails only the record that
-  plays. The stop that follows it resets the player; only a failed stop latches.
+- A failed pause or resume never latches, because a stop resets the player. It
+  fails at most the record that plays, and the wrapper then stops the player;
+  only that stop's failure latches.
 
 A wrapper with its own native queue latches only through its ControlFaultPolicy.
 eSpeak, whose queue is NVDA's, latches through LeasedPlayer's default stop hook.

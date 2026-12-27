@@ -63,9 +63,6 @@ _BOOST_SPEEDS = (0.5, 6.0)
 # cancelled through cancel() (the host), never by the request's token.
 _ORDINARY_BARRIERS = frozenset({AUDIO_FED, ENGINE_DONE, PLAYED_OUT})
 
-# AUDCLNT_E_NOT_STOPPED (0x88890005) as the winerror of the OSError that ctypes raises.
-_ALREADY_PLAYING = -2004287483
-
 
 def _stripBytesRepr(text):
 	"""Turn a bytes repr like "b'English'" into its text, keeping every letter."""
@@ -138,7 +135,7 @@ class _ThreadState(threading.local):
 
 class _IdleRoutingPlayer:
 	"""Routes only the inner DoneSpeaking idle to `_idlePlayer`, passing the rest to the real player;
-	the wrapper's own feeds and stops go through `_CallbackPlayer`.
+	the wrapper's own feeds, pauses and stops go through `_CallbackPlayer`.
 
 	A DoneSpeaking keeps the player the inner speak() gave it: _enqueue makes that one bound to
 	the record being submitted, so the final idle names its record instead of asking which runs.
@@ -161,7 +158,7 @@ class _IdleRoutingPlayer:
 
 
 class _CallbackPlayer(LeasedPlayer):
-	"""The real player's lease: the native callback's feeds and every wrapper stop.
+	"""The real player's lease: the native callback's feeds and every wrapper pause and stop.
 
 	A feed is admitted for the current record, which is the one the callback already
 	holds; a feed that returns after a cancel is stopped again before the callback
@@ -909,17 +906,6 @@ class SynthDriver(BaseSynthDriver, SegmentHostSpeaker):
 			return
 		return super()._onIndexReached(index)
 
-	def _pausePlayer(self, switch):
-		try:
-			super().pause(switch)
-		except OSError as error:
-			if switch or getattr(error, "winerror", None) != _ALREADY_PLAYING:
-				raise
-			# NVDA's player ignores a pause while no audio plays, and the next feed starts it, so a
-			# resume finds it playing. Pause it now and resume it: then its own state is right too.
-			super().pause(True)
-			super().pause(False)
-
 	def pause(self, switch):
 		host = self._segmentHost
 		with self._speechStateLock:
@@ -939,7 +925,7 @@ class SynthDriver(BaseSynthDriver, SegmentHostSpeaker):
 					revision, target = self._pauseRevision, self._paused
 				# Cancel can stop immediately while this player operation runs.
 				# Reapply a newer intent if an old pause took effect after stop.
-				self._pausePlayer(target)
+				self._leasedPlayer.pause(target)
 				with self._speechStateLock:
 					if revision == self._pauseRevision:
 						break

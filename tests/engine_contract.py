@@ -162,6 +162,37 @@ def test_segment_after_player_stop_failure_fails(engine):
 	assert engine.native_call_count() == native_calls
 
 
+@pytest.mark.parametrize("switch", [True, False])
+def test_segment_after_a_failed_pause_or_resume_drains(engine, switch):
+	if not switch:
+		engine.core.pause(True)
+	error = OSError("player pause failed")
+	engine.fail_next_pause(error)
+	with pytest.raises(OSError) as raised:
+		engine.core.pause(switch)
+	assert raised.value is error
+	# The user goes on with a key: NVDA cancels.
+	engine.core.cancel()
+	events = Events(engine)
+	caller, errors = _start_speak(engine, engine.new_token(), engine.PlaybackContext(object(), 27), events)
+	caller.join(WAIT_TIMEOUT)
+	engine.complete()
+
+	assert events.wait_one().kind is engine.EventKind.SEGMENT_DRAINED
+	assert errors == []
+
+
+def test_a_resume_that_finds_the_player_playing_succeeds(engine):
+	# NVDA's player ignores a pause before the first audio, so the resume finds it playing:
+	# AUDCLNT_E_NOT_STOPPED (0x88890005).
+	engine.core.pause(True)
+	error = OSError("already playing")
+	error.winerror = -2004287483
+	switches = engine.fail_next_pause(error)
+	engine.core.pause(False)
+	assert switches == [False, True, False]
+
+
 def test_segment_after_ordinary_speech_drains(engine):
 	# A direct caller may speak ordinary speech and then a segment on one core; every engine runs
 	# the segment after it. Production never mixes the two on one core: the engine adapter's

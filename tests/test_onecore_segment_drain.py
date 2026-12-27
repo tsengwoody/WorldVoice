@@ -782,13 +782,14 @@ def test_speech_after_a_cancelled_pause_is_not_paused_again(env):
 
 @pytest.mark.parametrize("mode", ["segment", "legacy"])
 @pytest.mark.parametrize("switch", [False, True])
-def test_pause_or_resume_error_resolves_work_and_blocks_new_admission(env, mode, switch):
+def test_pause_or_resume_error_fails_only_the_sentence_that_plays(env, mode, switch):
 	context, events = start_controlled_playback(env, mode)
 	if not switch:
 		env.driver.pause(True)
 	call = in_thread(lambda: env.native.respond(markers=""))
 	assert env.player.sync_entered.wait(WAIT_TIMEOUT)
 	error = OSError("player control failed")
+	original_pause = env.player.pause
 
 	def failed_control(switch):
 		raise error
@@ -797,7 +798,8 @@ def test_pause_or_resume_error_resolves_work_and_blocks_new_admission(env, mode,
 	with pytest.raises(OSError) as raised:
 		env.driver.pause(switch)
 	assert raised.value is error
-	env.player.sync_release.set()
+	# The stop after the failure ends the wait for the audio.
+	assert env.player.stops >= 1
 	finish(call)
 	if mode == "segment":
 		wait_events(events)
@@ -807,25 +809,96 @@ def test_pause_or_resume_error_resolves_work_and_blocks_new_admission(env, mode,
 		assert events[0].source_id is context.source_id
 		assert events[0].segment_id == context.segment_id
 	else:
+		eventually(lambda: env.dones, message="Legacy failure did not release its wait")
+		eventually(lambda: native_call(env.driver) is None)
 		assert env.dones == [env.driver], "Legacy failure did not release its wait exactly once"
-	calls = len(env.native.calls)
+	assert segment_host(env.driver).control_error is None
+	assert segment_paused(env.driver) is False
+	env.player.pause = original_pause
+	_, _, following = speak(env, segment=18)
+	env.native.wait_calls(2)
+	env.player.sync_release.set()
+	env.native.respond(markers="")
+	wait_events(following)
+	assert [event.kind for event in following] == [env.rt.models.EventKind.SEGMENT_DRAINED]
+
+
+@pytest.mark.parametrize("mode", ["segment", "legacy"])
+def test_a_sentence_whose_pause_failed_plays_nothing_more(env, mode):
+	_, events = start_controlled_playback(env, mode)
+
+	def failed_pause(switch):
+		raise OSError("pause failed")
+
+	env.player.pause = failed_pause
+	with pytest.raises(OSError):
+		env.driver.pause(True)
+	# Its audio arrives only after the stop.
+	env.native.respond()
+	if mode == "segment":
+		wait_events(events)
+		assert [event.kind for event in events] == [env.rt.models.EventKind.SEGMENT_FAILED]
+	else:
+		eventually(lambda: native_call(env.driver) is None)
+		assert env.dones == [env.driver]
+	assert env.player.fed == []
+	assert env.indexes == []
+
+
+def test_a_failed_stop_after_a_failed_pause_blocks_later_speech(env):
+	speak(env)
+	env.native.wait_calls(1)
+	pause_error, stop_error = OSError("pause failed"), OSError("stop failed")
+	original_stop = env.player.stop
+
+	def failed_pause(switch):
+		raise pause_error
+
+	def failed_stop():
+		raise stop_error
+
+	env.player.pause, env.player.stop = failed_pause, failed_stop
+	try:
+		with pytest.raises(OSError) as raised:
+			env.driver.pause(True)
+	finally:
+		env.player.stop = original_stop
+	assert raised.value is pause_error
+	assert segment_host(env.driver).control_error is stop_error
+	assert stop_gate_clear(env.driver)
 	_, _, rejected = speak(env, segment=18)
 	wait_events(rejected)
-	assert len(rejected) == 1
-	assert rejected[0].kind is env.rt.models.EventKind.SEGMENT_FAILED
-	assert rejected[0].error is error
-	with pytest.raises(OSError) as rejected_legacy:
-		env.driver.speak(("uncertain player",))
-	assert rejected_legacy.value is error
-	assert len(env.native.calls) == calls
+	assert [event.error for event in rejected] == [stop_error]
 
 
-def test_pause_error_on_new_player_latches_before_following_segment(env):
+def test_a_resume_that_fails_in_cancel_spares_later_speech(env):
+	speak(env)
+	env.native.wait_calls(1)
+	original_pause = env.player.pause
+
+	def failed_resume(switch):
+		raise OSError("resume failed")
+
+	env.player.pause = failed_resume
+	env.driver.cancel()
+	env.player.pause = original_pause
+	assert segment_host(env.driver).control_error is None
+	env.native.respond(failure=True)
+	_, _, following = speak(env, segment=18)
+	env.native.wait_calls(2)
+	env.player.sync_release.set()
+	env.native.respond(markers="")
+	wait_events(following)
+	assert [event.kind for event in following] == [env.rt.models.EventKind.SEGMENT_DRAINED]
+
+
+def test_pause_error_on_new_player_fails_only_its_segment(env):
 	env.driver._player = None
 	_, _, events = speak(env)
 	env.native.wait_calls(1)
 	env.driver.pause(True)
 	error = OSError("new player pause failed")
+	original_pause = env.player.pause
 
 	def failed_pause(switch):
 		raise error
@@ -834,10 +907,14 @@ def test_pause_error_on_new_player_latches_before_following_segment(env):
 	env.native.respond(markers="")
 	wait_events(events)
 	assert len(events) == 1 and events[0].error is error
-	_, _, rejected = speak(env, segment=18)
-	wait_events(rejected)
-	assert len(rejected) == 1 and rejected[0].error is error
-	assert len(env.native.calls) == 1
+	env.player.pause = original_pause
+	env.driver.pause(False)
+	_, _, following = speak(env, segment=18)
+	env.native.wait_calls(2)
+	env.player.sync_release.set()
+	env.native.respond(markers="")
+	wait_events(following)
+	assert [event.kind for event in following] == [env.rt.models.EventKind.SEGMENT_DRAINED]
 
 
 def test_control_error_fails_queued_contexts_and_allows_reentrant_cancel(env):
@@ -853,16 +930,11 @@ def test_control_error_fails_queued_contexts_and_allows_reentrant_cancel(env):
 	env.driver.speak_segment(("active",), token, context=context, on_event=failure_sink)
 	env.native.wait_calls(1)
 	_, queued_context, queued_events = speak(env, segment=18)
-	error = OSError("pause failed with queued work")
-
-	def failed_pause(switch):
-		raise error
-
-	env.player.pause = failed_pause
-	pause = in_thread(lambda: env.driver.pause(True))
-	assert pause.done.wait(WAIT_TIMEOUT), "Failure sink deadlocked while cancelling"
-	pause.thread.join(1)
-	assert pause.errors == [error]
+	error = OSError("stop failed with queued work")
+	failing = in_thread(lambda: env.driver._failSegmentControl(error))
+	assert failing.done.wait(WAIT_TIMEOUT), "Failure sink deadlocked while cancelling"
+	failing.thread.join(1)
+	assert failing.errors == []
 	env.native.respond(failure=True)
 	assert failed.wait(WAIT_TIMEOUT)
 	assert len(events) == 1 and events[0].error is error
@@ -935,14 +1007,8 @@ def test_cancel_releases_a_segment_queued_behind_ordinary_speech(env):
 
 def test_control_error_fails_a_segment_queued_behind_ordinary_speech(env):
 	queued = queue_segment_behind_ordinary_speech(env)
-	error = OSError("pause failed behind ordinary speech")
-
-	def failed_pause(switch):
-		raise error
-
-	env.player.pause = failed_pause
-	with pytest.raises(OSError):
-		env.driver.pause(True)
+	error = OSError("stop failed behind ordinary speech")
+	env.driver._failSegmentControl(error)
 	wait_events(queued)
 	assert len(queued) == 1
 	assert queued[0].kind is env.rt.models.EventKind.SEGMENT_FAILED

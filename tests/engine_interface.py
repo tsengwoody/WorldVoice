@@ -94,6 +94,7 @@ INTERFACE = {
 				"_stop_failed": "(self, error)",
 				"feed": "(self, data, size=None, onDone=None)",
 				"idle": "(self)",
+				"pause": "(self, switch)",
 				"stop": "(self)",
 			},
 		),

@@ -68,6 +68,10 @@ class EngineAdapter:
 	def _player(self):
 		return self.env.player
 
+	def _wave_player(self):
+		"""NVDA's WavePlayer, when _player gives something around it."""
+		return self._player()
+
 	def fail_next_stop(self):
 		"""Make the engine's real player fail its next stop() once."""
 		player = self._player()
@@ -80,6 +84,21 @@ class EngineAdapter:
 			return original(*args, **kwargs)
 
 		player.stop = stop
+
+	def fail_next_pause(self, error):
+		"""Make the engine's real player raise error once from pause(); return the switches it gets."""
+		player = self._wave_player()
+		original = player.pause
+		failures, switches = [error], []
+
+		def pause(switch):
+			switches.append(switch)
+			if failures:
+				raise failures.pop()
+			return original(switch)
+
+		player.pause = pause
+		return switches
 
 
 class EspeakAdapter(EngineAdapter):

@@ -703,6 +703,10 @@ class SegmentHost:
 				record.cancelled = True
 
 
+# AUDCLNT_E_NOT_STOPPED (0x88890005) as the winerror of the OSError that ctypes raises.
+_ALREADY_PLAYING = -2004287483
+
+
 class LeasedPlayer:
 	"""Admit every feed/idle as a consumer of the current record.
 
@@ -726,6 +730,9 @@ class LeasedPlayer:
 
 	def _feed_admitted(self, record: NativeRecord, data, size, on_done):
 		"""Feed while ``record`` is admitted; subclasses choose which record to admit."""
+		if record.error is not None:
+			# It failed and its player was stopped: the rest would start the player again.
+			return None
 		# Pass on only what the caller passed: VE's inner feeds the bare data.
 		args = (data,) if size is None else (data, size)
 		kwargs = {} if on_done is None else {"onDone": self._callback(record, on_done)}
@@ -775,6 +782,17 @@ class LeasedPlayer:
 			if self._idle_barrier is not None:
 				host.reach(record, self._idle_barrier)
 			return result
+
+	def pause(self, switch):
+		try:
+			return self._player.pause(switch)
+		except OSError as error:
+			if switch or getattr(error, "winerror", None) != _ALREADY_PLAYING:
+				raise
+			# NVDA's player ignores a pause while no audio plays, and the next feed starts it, so a
+			# resume finds it playing. Pause it now and resume it: then its own state is right too.
+			self._player.pause(True)
+			return self._player.pause(False)
 
 	def stop(self):
 		try:
