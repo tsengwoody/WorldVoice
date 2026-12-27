@@ -10,7 +10,6 @@ import pytest
 from addon_loader import alias_package
 from archive_import_harness import Log, load_archive_import, make_zip, write
 from hypothesis import HealthCheck, given, settings, strategies as st
-from source_rules import ENGINES_KEPT_ELSEWHERE
 
 WORLDVOICE = Path(__file__).resolve().parents[1] / "addon" / "synthDrivers" / "WorldVoice"
 PACKAGE = "discovery_test_worldvoice"
@@ -629,9 +628,10 @@ def test_no_workspace_folder_replaces_an_engine_of_worldvoices_own(discovery, tm
 	]
 
 
-def test_own_engines_are_those_that_are_not_kept_elsewhere(discovery):
+def test_the_add_on_has_only_its_own_engines(discovery):
+	# Every other engine is a package for the workspace. A copy here would be listed and loaded beside it.
 	bundled = {path.parent.name for path in (WORLDVOICE / "driver").glob("*/manifest.json")}
-	assert bundled - ENGINES_KEPT_ELSEWHERE == discovery.OWN_ENGINES
+	assert bundled == discovery.OWN_ENGINES
 
 
 def deny(monkeypatch, method, denied):

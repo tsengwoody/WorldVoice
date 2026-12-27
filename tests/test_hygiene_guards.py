@@ -9,13 +9,11 @@ from pathlib import Path
 
 import pytest
 from source_rules import (
-	ENGINES_KEPT_ELSEWHERE,
 	addon_files,
 	blind_excepts_without_reason,
 	engine_stops,
 	marked_handlers,
 	voice_stops,
-	without_engines,
 	without_vendored,
 )
 
@@ -23,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _sources():
-	return without_engines(without_vendored(addon_files()), ENGINES_KEPT_ELSEWHERE)
+	return without_vendored(addon_files())
 
 
 def test_every_blind_except_says_where_the_error_goes():

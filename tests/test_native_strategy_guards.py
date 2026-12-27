@@ -9,13 +9,11 @@ from addon_loader import REF
 from engine_source_contract import *
 from engine_source_contract import EngineSource, barrier_imports, lease_bypasses
 from source_rules import (
-	ENGINES_KEPT_ELSEWHERE,
 	addon_files,
 	class_constant,
 	own_names,
 	token_names,
 	token_uses,
-	without_engines,
 )
 
 ROOT = Path(__file__).resolve().parents[1] / "addon/synthDrivers/WorldVoice"
@@ -45,8 +43,7 @@ def _driver_packages():
 
 def test_every_driver_package_is_an_engine_or_listed():
 	# A new wrapper gets a row in SOURCES, a helper package is named on purpose.
-	assert set(SOURCES) <= set(_driver_packages())
-	assert set(_driver_packages()) - set(SOURCES) - ENGINES_KEPT_ELSEWHERE == NON_ENGINE_PACKAGES
+	assert set(_driver_packages()) == {*SOURCES, *NON_ENGINE_PACKAGES}
 
 
 def test_espeak_touches_nvda_privates_only_through_its_port():
@@ -281,7 +278,7 @@ def test_no_add_on_code_names_the_request_token():
 	# Every core is stopped through cancel(); plain speak passes no token and no Voice declares
 	# one (fix/ve-drop-cancellation-token). This keeps the keyword and the trait from coming back
 	# in any add-on source, vendored inner drivers included.
-	assert token_uses(without_engines(addon_files(), ENGINES_KEPT_ELSEWHERE)) == []
+	assert token_uses(addon_files()) == []
 
 
 def test_onecore_feeds_and_stops_only_through_the_lease():

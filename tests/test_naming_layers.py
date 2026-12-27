@@ -45,7 +45,7 @@ from addon_loader import REF, WORLDVOICE
 from mutation_support import running_under_mutmut
 from nvda_stubs import worldvoice_conf
 from pipeline_harness import load_synth
-from source_rules import ENGINES_KEPT_ELSEWHERE, SYNTH, Index, addon_files, layer, violations, without_engines
+from source_rules import SYNTH, Index, addon_files, layer, violations
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -86,7 +86,7 @@ def _listed(*tables: dict) -> set[tuple[str, str]]:
 
 @pytest.fixture(scope="module")
 def addon_violations():
-	return violations(Index.of_files(without_engines(addon_files(), ENGINES_KEPT_ELSEWHERE)))
+	return violations(Index.of_files(addon_files()))
 
 
 def test_every_add_on_module_has_a_layer():

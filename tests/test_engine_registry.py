@@ -197,7 +197,7 @@ def test_nothing_is_put_in_place_when_nvda_may_not_write(load, tmp_path):
 
 
 def test_engines_that_are_half_in_place_are_left_out_but_never_worldvoices_own(load, tmp_path):
-	workspace = tmp_path / "WorldVoice-workspace"
+	workspace = write(tmp_path / "WorldVoice-workspace", package_of("VE"))
 	module = load().module
 	before = [spec.name for spec in module.ENGINE_SPECS]
 	names = ("ve", EXTERNAL.upper(), "OneCore", "Espeak", "SAPI5")

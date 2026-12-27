@@ -8,14 +8,11 @@ from pathlib import Path
 
 from addon_loader import ADDON
 
-# Rules over many modules take them as {path below addon/: file}, so that a package kept elsewhere can be
-# checked under the path it has in the add-on.
+# Rules over many modules take them as {path below addon/: file}, so that WorldVoice-engines can check its
+# packages with them, as if they lay in driver/.
 Files = dict[str, Path]
 
 SYNTH = "synthDrivers/WorldVoice/"
-# Engines that the WorldVoice-engines repository keeps and checks with these rules. Their packages may lie in
-# driver/ or not: RHVoice, VE and Cerence ship with the add-on as copies.
-ENGINES_KEPT_ELSEWHERE = frozenset({"Cerence", "IBM", "Neural", "RHVoice", "VE"})
 
 
 def addon_files() -> Files:
