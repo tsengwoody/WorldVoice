@@ -4,12 +4,10 @@ import ast
 from types import SimpleNamespace
 
 import pytest
-from addon_loader import ADDON, load_definitions
-from detector_harness import load_language_detection
-from ui_harness import BoxSizerHelper, CheckBox, Choice, Sizer
+from addon_loader import ADDON
+from ui_harness import build_panel, dialog_conf, load_settings_dialog
 
 PLUGIN = ADDON / "globalPlugins/WorldVoice"
-PANEL = PLUGIN / "panels/detection.py"
 
 
 class Synth:
@@ -36,53 +34,37 @@ class Switching(dict):
 		super().__setitem__(key, value)
 
 
-class NoConfig:
-	"""The panel reaches the detection keys only through the settings service."""
+class Built:
+	"""The open panel; switching is the section of the configuration active now."""
 
-	def __getitem__(self, key):
-		raise AssertionError(f"the panel read config[{key!r}] directly")
+	def __init__(self, env, languages):
+		self.env = env
+		manager = SimpleNamespace(
+			languages=languages,
+			locales_to_names_map={locale: f"<{locale}>" for locale in languages},
+			catalog=SimpleNamespace(readable_name=lambda locale: f"name of {locale}"),
+		)
+		self.synth = env.current[0] = Synth(manager)
+		self.written = []
+		self.switching = Switching(self.switching, self.written)
+		self.panel, sizer = build_panel(env, "UnicodeDetectionSettingsPanel")
+		self.added = sizer.controls()
+
+	@property
+	def switching(self):
+		return self.env.conf["WorldVoice"]["autoLanguageSwitching"]
+
+	@switching.setter
+	def switching(self, section):
+		self.env.conf["WorldVoice"]["autoLanguageSwitching"] = section
 
 
 def build(env, languages, stored, table=None):
-	written = []
-	stored = {
-		"latinCharactersLanguage": "en",
-		"cjkCharactersLanguage": "zh",
-		"arabicCharactersLanguage": "ar",
-		"cyrillicCharactersLanguage": "ru",
-		"devanagariCharactersLanguage": "hi",
-		"detectLanguageTiming": "after",
-		"sharedCharactersMode": "follow",
-		**stored,
-	}
-	built = SimpleNamespace(switching=Switching(stored, written), written=written)
-	# built.switching is the section of the configuration active now, built.running the synthesizer.
-	conf = lambda: {"WorldVoice": {"autoLanguageSwitching": built.switching}}
-	service = env.settings_module.DetectionSettingsService(conf)
-	manager = SimpleNamespace(
-		languages=languages,
-		locales_to_names_map={locale: f"<{locale}>" for locale in languages},
-		catalog=SimpleNamespace(readable_name=lambda locale: f"name of {locale}"),
-	)
-	built.synth = built.running = Synth(manager)
-	environment = {
-		"SettingsPanel": object,
-		"_": lambda text: text,
-		"wx": SimpleNamespace(Choice=Choice, CheckBox=CheckBox),
-		"guiHelper": SimpleNamespace(BoxSizerHelper=BoxSizerHelper),
-		"config": SimpleNamespace(conf=NoConfig()),
-		"worldvoice_synth": lambda: built.running,
-		"DETECTION_SCRIPTS": table if table is not None else env.script_languages.DETECTION_SCRIPTS,
-		"SCRIPT_LANGUAGES": env.script_languages.SCRIPT_LANGUAGES,
-		"SHARED_CHARACTERS_MODES": env.script_languages.SHARED_CHARACTERS_MODES,
-		"detection_settings": service,
-	}
-	load_definitions(PANEL, ["UnicodeDetectionSettingsPanel"], environment)
-	panel = object.__new__(environment["UnicodeDetectionSettingsPanel"])
-	sizer = Sizer()
-	panel.makeSettings(sizer)
-	built.panel, built.added = panel, sizer.controls()
-	return built
+	section = {"cjkCharactersLanguage": "zh", **stored}
+	env.conf["WorldVoice"] = dialog_conf(autoLanguageSwitching=section)["WorldVoice"]
+	if table is not None:
+		env.panels.detection.DETECTION_SCRIPTS = table
+	return Built(env, languages)
 
 
 LANGUAGES = ["en", "fr", "zh", "ja", "ar", "en_US", "uk", "ru", "ru_RU", "mr", "hi"]
@@ -137,7 +119,7 @@ def test_changes_are_stored_while_another_synthesizer_speaks(env):
 	built = build(env, LANGUAGES, STORED)
 	built.added[1].Select(0)
 	built.added[MODE].Select(1)
-	built.running = None
+	env.current[0] = None
 	built.panel.onSave()
 	assert built.switching["latinCharactersLanguage"] == "en"
 	assert built.switching["sharedCharactersMode"] == "main"
@@ -266,7 +248,7 @@ DEFAULT_LABELS = [
 
 
 def test_detection_panel_lists_every_table_script(env):
-	table = env.script_languages.DETECTION_SCRIPTS
+	table = env.panels.detection.DETECTION_SCRIPTS
 	built = build(env, LANGUAGES, STORED)
 	assert set(built.panel._script_labels()) == {row.script for row in table}
 	assert len(built.panel._script_labels()) == len(table)
@@ -311,6 +293,11 @@ def test_shared_characters_choice_is_enabled_without_shared_voices(env):
 	]
 
 
+def test_the_panel_reads_no_configuration_itself(env):
+	# It reaches the detection keys only through the settings service.
+	assert not hasattr(env.panels.detection, "config")
+
+
 def test_the_dialog_reads_the_tables_without_the_detector():
 	# The panel needs the script table and the settings service, not the detector module; no other
 	# module of the settings UI imports more of languageDetection.
@@ -331,5 +318,5 @@ def test_the_dialog_reads_the_tables_without_the_detector():
 
 
 @pytest.fixture
-def env(stub_modules, monkeypatch):
-	return load_language_detection(stub_modules, monkeypatch)
+def env(monkeypatch):
+	return load_settings_dialog(monkeypatch)

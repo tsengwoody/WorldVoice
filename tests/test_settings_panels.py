@@ -17,22 +17,13 @@ from settings_list import SETTINGS
 from ui_harness import (
 	CategoryEvent,
 	Choice,
-	Sizer,
 	StaticText,
 	TextCtrl,
+	build_panel,
 	dialog_conf,
 	fire,
 	load_settings_dialog,
-	make_panel,
 )
-
-
-def build(env, name):
-	panel = make_panel(getattr(env.module, name))
-	sizer = Sizer()
-	panel.makeSettings(sizer)
-	return panel, sizer
-
 
 # SpeechPipelinePanel
 
@@ -64,7 +55,7 @@ def choose_value(control, setting, value):
 
 def test_pipeline_panel_shows_the_stored_settings(monkeypatch):
 	env = pipeline_env(monkeypatch, **{setting.stored_key: setting.other for setting in PANEL_SETTINGS})
-	panel, sizer = build(env, "SpeechPipelinePanel")
+	panel, sizer = build_panel(env, "SpeechPipelinePanel")
 	controls = sizer.controls()
 
 	assert [control.label for control in controls] == [
@@ -89,14 +80,14 @@ def is_spacer(entry):
 def test_pipeline_panel_rows_are_spaced_as_nvda_spaces_them(monkeypatch):
 	# One BoxSizerHelper for the panel: NVDA adds a spacer before every row but the first.
 	env = pipeline_env(monkeypatch)
-	_panel, sizer = build(env, "SpeechPipelinePanel")
+	_panel, sizer = build_panel(env, "SpeechPipelinePanel")
 	assert [is_spacer(entry) for entry in sizer.items] == [False, *[True, False] * (len(PANEL_SETTINGS) - 1)]
 
 
 def test_pipeline_panel_shows_an_unknown_stored_value_as_its_normal_form(monkeypatch):
 	# An unknown scope selects the first choice; an unknown mode reads as "value", not "off".
 	env = pipeline_env(monkeypatch, scope="nowhere", numberMode="roman")
-	panel, _sizer = build(env, "SpeechPipelinePanel")
+	panel, _sizer = build_panel(env, "SpeechPipelinePanel")
 	assert panel._scope_choice.selection == 0
 	assert panel._number_mode_choice.selection == 1
 
@@ -107,7 +98,7 @@ def group_size_enabled(panel):
 
 def test_pipeline_panel_group_size_stays_enabled_after_every_mode_choice(monkeypatch):
 	env = pipeline_env(monkeypatch, numberMode="value")
-	panel, _sizer = build(env, "SpeechPipelinePanel")
+	panel, _sizer = build_panel(env, "SpeechPipelinePanel")
 	choice = panel._number_mode_choice
 	spec = sys.modules[type(env.pipeline_settings).__module__].PIPELINE_SETTING_BY_KEY["number_mode"]
 	assert choice.choices == [label for _value, label in spec.choices] == ["off", "value", "number"]
@@ -140,7 +131,7 @@ def test_pipeline_panel_keeps_the_stored_choice_when_nothing_is_selected(
 	for stored in values:
 		with monkeypatch.context() as patch:
 			env = pipeline_env(patch, **{stored_key: stored})
-			panel, _sizer = build(env, "SpeechPipelinePanel")
+			panel, _sizer = build_panel(env, "SpeechPipelinePanel")
 			getattr(panel, attribute).Select(-1)
 			panel._number_wait_factor_slider.SetValue(33)
 
@@ -157,7 +148,7 @@ def test_pipeline_panel_never_saves_an_entry_pipeline_config_does_not_store(monk
 		replace(spec, pipeline_config=False) if spec.key == "number_wait_factor" else spec
 		for spec in env.settings.PIPELINE_SETTINGS
 	)
-	panel, _sizer = build(env, "SpeechPipelinePanel")
+	panel, _sizer = build_panel(env, "SpeechPipelinePanel")
 	panel._number_wait_factor_slider.SetValue(33)
 	panel._group_size_spin.SetValue(6)
 
@@ -172,7 +163,7 @@ def test_pipeline_panel_reads_and_saves_an_off_grid_global_wait_on_the_grid(monk
 	# untouched writes the value it shows, 50 (never 570); the setting read back is unchanged.
 	# Changed by fix/uniform-settings-save (user, 2026-10-22): the raw 57 was left as is.
 	env = pipeline_env(monkeypatch, globalWaitFactor=57)
-	panel, _sizer = build(env, "SpeechPipelinePanel")
+	panel, _sizer = build_panel(env, "SpeechPipelinePanel")
 	assert panel._global_wait_factor_slider.value == 5
 
 	panel.onSave()
@@ -187,7 +178,7 @@ def test_pipeline_panel_reads_and_saves_an_off_grid_global_wait_on_the_grid(monk
 )
 def test_pipeline_panel_saves_an_out_of_range_group_size_as_the_default(monkeypatch, typed, saved):
 	env = pipeline_env(monkeypatch)
-	panel, _sizer = build(env, "SpeechPipelinePanel")
+	panel, _sizer = build_panel(env, "SpeechPipelinePanel")
 	panel._group_size_spin.SetValue(typed)
 
 	panel.onSave()
@@ -201,7 +192,7 @@ def test_pipeline_panel_saves_an_out_of_range_group_size_as_the_default(monkeypa
 )
 def test_pipeline_panel_shows_an_out_of_range_stored_size_as_the_default(monkeypatch, stored, shown):
 	env = pipeline_env(monkeypatch, groupSize=stored)
-	panel, _sizer = build(env, "SpeechPipelinePanel")
+	panel, _sizer = build_panel(env, "SpeechPipelinePanel")
 	assert panel._group_size_spin.GetValue() == shown
 
 
@@ -220,7 +211,7 @@ def test_pipeline_panel_save_fixes_a_refused_stored_size(monkeypatch):
 	env = pipeline_env(monkeypatch, groupSize=-1, numberWaitFactor=40)
 	error = sys.modules["configobj.validate"].VdtValueTooSmallError(-1)
 	section = nvda_pipeline_section(env, {"groupSize": error})
-	panel, _sizer = build(env, "SpeechPipelinePanel")
+	panel, _sizer = build_panel(env, "SpeechPipelinePanel")
 	assert panel._group_size_spin.GetValue() == 0
 
 	panel.onSave()
@@ -239,7 +230,7 @@ def test_pipeline_panel_save_passes_every_value_it_shows(monkeypatch):
 		"update",
 		lambda **values: passed.append(values) or update(**values),
 	)
-	panel, _sizer = build(env, "SpeechPipelinePanel")
+	panel, _sizer = build_panel(env, "SpeechPipelinePanel")
 	panel.onSave()
 	(values,) = passed
 	assert sorted(values) == sorted(env.settings.PIPELINE_CONFIG_KEYS)
@@ -256,13 +247,13 @@ def pause_controls_enabled(panel):
 @pytest.mark.parametrize(("pause", "remove"), [(False, True), (True, False)])
 def test_pipeline_panel_enables_pause_controls_from_the_stored_switch(monkeypatch, pause, remove):
 	env = pipeline_env(monkeypatch, punctuationPauseEnabled=pause, removePunctuationCharacters=remove)
-	panel, _sizer = build(env, "SpeechPipelinePanel")
+	panel, _sizer = build_panel(env, "SpeechPipelinePanel")
 	assert pause_controls_enabled(panel) == (pause, pause, pause)
 
 
 def test_pipeline_panel_pause_controls_follow_the_switch_only(monkeypatch):
 	env = pipeline_env(monkeypatch, punctuationPauseEnabled=False, removePunctuationCharacters=False)
-	panel, _sizer = build(env, "SpeechPipelinePanel")
+	panel, _sizer = build_panel(env, "SpeechPipelinePanel")
 	pause = panel._punctuation_pause_enabled_checkbox
 	remove = panel._remove_punctuation_characters_checkbox
 
@@ -283,7 +274,7 @@ def test_pipeline_panel_pause_controls_follow_the_switch_only(monkeypatch):
 
 def test_pipeline_panel_saves_the_disabled_pause_controls(monkeypatch):
 	env = pipeline_env(monkeypatch, punctuationPauseEnabled=False)
-	panel, _sizer = build(env, "SpeechPipelinePanel")
+	panel, _sizer = build_panel(env, "SpeechPipelinePanel")
 	panel._remove_punctuation_characters_checkbox.SetValue(True)
 	panel._punctuation_wait_factor_slider.SetValue(30)
 	panel._punctuation_pause_characters_edit.SetValue("。")
@@ -299,7 +290,7 @@ def test_pipeline_panel_stores_every_edited_control_in_one_update(monkeypatch):
 	env = pipeline_env(monkeypatch)
 	updates = []
 	env.pipeline_settings.subscribe(updates.append)
-	panel, sizer = build(env, "SpeechPipelinePanel")
+	panel, sizer = build_panel(env, "SpeechPipelinePanel")
 	for control, setting in zip(sizer.controls(), PANEL_SETTINGS, strict=True):
 		choose_value(control, setting, setting.other)
 
@@ -315,13 +306,13 @@ def test_pipeline_panel_stores_every_edited_control_in_one_update(monkeypatch):
 def test_pipeline_panel_saves_a_space_as_the_characters(monkeypatch, characters):
 	# Decided by the user (2026-10-23): a space alone is a valid list; saving keeps it.
 	env = pipeline_env(monkeypatch)
-	panel, _sizer = build(env, "SpeechPipelinePanel")
+	panel, _sizer = build_panel(env, "SpeechPipelinePanel")
 	panel._punctuation_pause_characters_edit.SetValue(characters)
 
 	panel.onSave()
 
 	assert env.conf["WorldVoice"]["pipeline"]["punctuationPauseCharacters"] == characters
-	panel, _sizer = build(env, "SpeechPipelinePanel")
+	panel, _sizer = build_panel(env, "SpeechPipelinePanel")
 	assert panel._punctuation_pause_characters_edit.value == characters
 
 
@@ -329,7 +320,7 @@ def test_pipeline_panel_saved_unchanged_keeps_the_stored_settings(monkeypatch):
 	env = pipeline_env(monkeypatch, numberWaitFactor=33)
 	section = nvda_pipeline_section(env)
 	before = dict(section)
-	panel, _sizer = build(env, "SpeechPipelinePanel")
+	panel, _sizer = build_panel(env, "SpeechPipelinePanel")
 	panel.onSave()
 	assert section.written == []
 	assert dict(section) == before
@@ -356,7 +347,7 @@ def engine_env(monkeypatch, stored, answers=None, unavailable=(), too_new=None, 
 
 def test_engine_panel_lists_every_engine_with_its_stored_flag(monkeypatch):
 	env = engine_env(monkeypatch, {"SAPI5": True, "VE": "False"})
-	panel, sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, sizer = build_panel(env, "SpeechEngineSettingsPanel")
 
 	info, group = sizer.items[0].item, sizer.items[1].item
 	assert isinstance(info, TextCtrl) and info.value == "Please select one or more speech engines to enable."
@@ -383,7 +374,7 @@ def test_engine_panel_shows_and_stores_the_normal_configuration(monkeypatch):
 	base, word = with_engines(OneCore="True", VE="True"), with_engines(OneCore="False", SAPI5="True")
 	conf = profiled_conf(base, word)
 	env = engine_env(monkeypatch, conf, answers=[NO])
-	panel, sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, sizer = build_panel(env, "SpeechEngineSettingsPanel")
 	assert [box.value for box in sizer.items[1].item.controls()] == [True, False, True]
 	assert panel._storedEngines() == {"OneCore", "VE"}
 
@@ -401,7 +392,7 @@ def test_engine_panel_saves_into_the_configuration_loaded_after_a_reset(monkeypa
 	old, new = with_engines(SAPI5="True"), with_engines(SAPI5="False")
 	conf = profiled_conf(old, {})
 	env = engine_env(monkeypatch, conf, answers=[YES])
-	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, _sizer = build_panel(env, "SpeechEngineSettingsPanel")
 	conf.load(new)
 	conf.activate(*names)
 
@@ -414,7 +405,7 @@ def test_engine_panel_saves_into_the_configuration_loaded_after_a_reset(monkeypa
 
 def test_engine_panel_refuses_to_save_with_no_engine_enabled(monkeypatch):
 	env = engine_env(monkeypatch, {})
-	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, _sizer = build_panel(env, "SpeechEngineSettingsPanel")
 	panel._checkBoxes["OneCore"].SetValue(False)
 
 	assert panel.isValid() is False
@@ -428,7 +419,7 @@ def test_engine_panel_refuses_to_save_with_no_engine_enabled(monkeypatch):
 
 def test_engine_panel_unchanged_engines_save_without_asking(monkeypatch):
 	env = engine_env(monkeypatch, {})
-	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, _sizer = build_panel(env, "SpeechEngineSettingsPanel")
 	assert panel.isValid() is True
 	panel.onSave()
 	assert env.shown == []
@@ -438,7 +429,7 @@ def test_engine_panel_unchanged_engines_save_without_asking(monkeypatch):
 
 def test_engine_panel_change_cancelled_keeps_the_dialog_open(monkeypatch):
 	env = engine_env(monkeypatch, {}, answers=[0x10])  # wx.CANCEL
-	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, _sizer = build_panel(env, "SpeechEngineSettingsPanel")
 	panel._checkBoxes["VE"].SetValue(True)
 	assert panel.isValid() is False
 	assert [caption for _message, caption, _style in env.shown] == ["Speech Engine Change"]
@@ -446,7 +437,7 @@ def test_engine_panel_change_cancelled_keeps_the_dialog_open(monkeypatch):
 
 def test_engine_panel_change_confirmed_restarts_after_every_panel_has_saved(monkeypatch):
 	env = engine_env(monkeypatch, {}, answers=[YES])
-	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, _sizer = build_panel(env, "SpeechEngineSettingsPanel")
 	panel._checkBoxes["VE"].SetValue(True)
 	assert panel.isValid() is True
 
@@ -466,7 +457,7 @@ def test_engine_panel_change_confirmed_restarts_after_every_panel_has_saved(monk
 def test_the_restart_waits_until_no_question_is_open(monkeypatch):
 	# The same OK can also export the log. NVDA refuses to restart while the dialogs of the export are open.
 	env = engine_env(monkeypatch, {}, answers=[YES])
-	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, _sizer = build_panel(env, "SpeechEngineSettingsPanel")
 	panel._checkBoxes["VE"].SetValue(True)
 	assert press_ok_or_apply(panel)
 	((_queue, restart),) = env.queued
@@ -482,7 +473,7 @@ def test_the_restart_waits_until_no_question_is_open(monkeypatch):
 
 def test_the_restart_does_not_wait_without_a_question(monkeypatch):
 	env = engine_env(monkeypatch, {}, answers=[YES])
-	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, _sizer = build_panel(env, "SpeechEngineSettingsPanel")
 	panel._checkBoxes["VE"].SetValue(True)
 	assert press_ok_or_apply(panel)
 	((_queue, restart),) = env.queued
@@ -503,7 +494,7 @@ def press_ok_or_apply(panel, *, later_panel_fails=False):
 
 def test_engine_panel_asks_once_when_the_restart_is_declined(monkeypatch):
 	env = engine_env(monkeypatch, {}, answers=[NO, NO])
-	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, _sizer = build_panel(env, "SpeechEngineSettingsPanel")
 	panel._checkBoxes["VE"].SetValue(True)
 	assert press_ok_or_apply(panel)
 	assert press_ok_or_apply(panel)
@@ -520,7 +511,7 @@ def test_engine_panel_asks_once_when_the_restart_is_declined(monkeypatch):
 
 def test_engine_panel_restarts_after_the_next_save_when_another_panel_failed(monkeypatch):
 	env = engine_env(monkeypatch, {}, answers=[YES])
-	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, _sizer = build_panel(env, "SpeechEngineSettingsPanel")
 	panel._checkBoxes["VE"].SetValue(True)
 	assert not press_ok_or_apply(panel, later_panel_fails=True)
 	assert env.queued == []
@@ -534,7 +525,7 @@ def test_engine_panel_restarts_after_the_next_save_when_another_panel_failed(mon
 
 def test_engine_panel_taking_the_change_back_with_no_also_takes_back_the_restart(monkeypatch):
 	env = engine_env(monkeypatch, {}, answers=[YES, NO])
-	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, _sizer = build_panel(env, "SpeechEngineSettingsPanel")
 	panel._checkBoxes["VE"].SetValue(True)
 	assert not press_ok_or_apply(panel, later_panel_fails=True)
 	panel._checkBoxes["VE"].SetValue(False)
@@ -545,7 +536,7 @@ def test_engine_panel_taking_the_change_back_with_no_also_takes_back_the_restart
 
 def test_engine_panel_does_not_restart_for_a_change_that_was_never_saved(monkeypatch):
 	env = engine_env(monkeypatch, {}, answers=[YES])
-	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, _sizer = build_panel(env, "SpeechEngineSettingsPanel")
 	panel._checkBoxes["VE"].SetValue(True)
 	assert panel.isValid() is True  # Then another panel's isValid blocks the save.
 	panel._checkBoxes["VE"].SetValue(False)
@@ -559,7 +550,7 @@ def test_engine_panel_does_not_restart_for_a_change_that_was_never_saved(monkeyp
 
 def test_engine_panel_hides_an_unavailable_engine(monkeypatch):
 	env = engine_env(monkeypatch, {"VE": True}, unavailable={"VE"})
-	panel, sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, sizer = build_panel(env, "SpeechEngineSettingsPanel")
 	assert [box.label for box in sizer.items[1].item.controls()] == ["OneCore voices", "SAPI5 voices"]
 	assert list(panel._checkBoxes) == ["OneCore", "SAPI5"]
 	# Still on in the stored config, but hidden: not counted, so OK alone never asks to restart.
@@ -569,7 +560,7 @@ def test_engine_panel_hides_an_unavailable_engine(monkeypatch):
 def test_engine_panel_keeps_a_hidden_engine_flag_on_save(monkeypatch):
 	# Stored as a string: a write of the hidden engine's flag would turn it into True.
 	env = engine_env(monkeypatch, {"VE": "True"}, answers=[0x2], unavailable={"VE"})  # wx.YES
-	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, _sizer = build_panel(env, "SpeechEngineSettingsPanel")
 	assert panel.isValid() is True
 	panel.onSave()
 	assert env.shown == []
@@ -587,7 +578,7 @@ def test_engine_panel_keeps_a_hidden_engine_flag_on_save(monkeypatch):
 
 def test_engine_panel_refuses_when_only_a_hidden_engine_is_enabled(monkeypatch):
 	env = engine_env(monkeypatch, {"VE": True}, unavailable={"VE"})
-	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, _sizer = build_panel(env, "SpeechEngineSettingsPanel")
 	panel._checkBoxes["OneCore"].SetValue(False)
 	assert panel.isValid() is False
 	assert [caption for _message, caption, _style in env.shown] == ["No Speech Engine Enabled"]
@@ -595,7 +586,7 @@ def test_engine_panel_refuses_when_only_a_hidden_engine_is_enabled(monkeypatch):
 
 def test_engine_panel_without_available_engines_saves_without_asking(monkeypatch):
 	env = engine_env(monkeypatch, {"VE": True}, unavailable={"OneCore", "SAPI5", "VE"})
-	panel, sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, sizer = build_panel(env, "SpeechEngineSettingsPanel")
 	assert sizer.items[1].item.controls() == []
 	assert panel.isValid() is True
 	panel.onSave()
@@ -607,7 +598,7 @@ def test_engine_panel_without_available_engines_saves_without_asking(monkeypatch
 def test_engine_panel_says_which_engines_need_a_newer_worldvoice(monkeypatch):
 	# Spec 2026-12-26-engine-interface: NVDA reads a panel's description when the focus enters the panel.
 	env = engine_env(monkeypatch, {"VE": False}, too_new={"SAPI5": "7.3", "VE": "8.0"})
-	panel, sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, sizer = build_panel(env, "SpeechEngineSettingsPanel")
 
 	notice = (
 		"The SAPI5 voices speech engine needs WorldVoice 7.3 or later, but this is version 7.2. "
@@ -627,7 +618,7 @@ def test_engine_panel_names_the_imports_that_are_not_in_use_yet(monkeypatch):
 	# Spec 2026-12-26-import-files-in-use: also true for one that only waits for an earlier import.
 	waiting = [("VE.zip", []), ("a.zip", [("New", "7.5")]), ("voice.zip", [])]
 	env = engine_env(monkeypatch, {}, too_new={"VE": "7.3"}, waiting=waiting)
-	panel, sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, sizer = build_panel(env, "SpeechEngineSettingsPanel")
 	too_new = (
 		"The {} speech engine needs WorldVoice {} or later, but this is version 7.2. "
 		"Update WorldVoice to use this engine."
@@ -647,14 +638,14 @@ def test_engine_panel_names_the_imports_that_are_not_in_use_yet(monkeypatch):
 
 def test_engine_panel_shows_a_waiting_import_by_itself(monkeypatch):
 	env = engine_env(monkeypatch, {}, waiting=[("VE.zip", [])])
-	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, _sizer = build_panel(env, "SpeechEngineSettingsPanel")
 	assert panel.panelDescription.startswith("The imported file VE.zip")
 	assert "\n" not in panel.panelDescription
 
 
 def test_engine_panel_without_such_an_engine_has_no_notice(monkeypatch):
 	env = engine_env(monkeypatch, {}, unavailable={"VE"})
-	panel, sizer = build(env, "SpeechEngineSettingsPanel")
+	panel, sizer = build_panel(env, "SpeechEngineSettingsPanel")
 	assert len(sizer.items) == 2
 	assert panel.panelDescription == ""
 
@@ -677,7 +668,7 @@ def log_env(monkeypatch, *, enabled, word=None, **stored):
 
 def test_log_panel_shows_one_switch_per_stage_from_config(monkeypatch):
 	env = log_env(monkeypatch, enabled="True", numberMode="True", speechViewer=True)
-	panel, sizer = build(env, "LogSettingsPanel")
+	panel, sizer = build_panel(env, "LogSettingsPanel")
 
 	assert sizer.items[0].item is panel._enableCheckbox
 	assert panel._enableCheckbox.value is True
@@ -695,7 +686,7 @@ def test_log_panel_shows_one_switch_per_stage_from_config(monkeypatch):
 def test_log_panel_shows_and_stores_the_normal_configuration(monkeypatch):
 	word = with_log(enable="False", numberMode="False", speechViewer="True")
 	env = log_env(monkeypatch, enabled="True", numberMode="True", word=word)
-	panel, _sizer = build(env, "LogSettingsPanel")
+	panel, _sizer = build_panel(env, "LogSettingsPanel")
 	assert panel._enableCheckbox.value is True
 	assert [key for key, box in panel._checkBoxes.items() if box.value] == ["numberMode"]
 
@@ -716,7 +707,7 @@ def test_log_panel_save_fixes_an_invalid_switch(monkeypatch):
 	# The panel writes every switch, and NVDA compares the old value unvalidated, so saving it
 	# untouched writes the shown False over the refused "maybe" (Q3).
 	env = log_env(monkeypatch, enabled=True, numberMode="maybe", speechViewer=True)
-	panel, _sizer = build(env, "LogSettingsPanel")
+	panel, _sizer = build_panel(env, "LogSettingsPanel")
 	# NVDA refuses a stored "maybe" for a boolean on read; the panel still opens, showing it unticked.
 	assert panel._checkBoxes["numberMode"].value is False
 	assert panel._checkBoxes["speechViewer"].value is True
@@ -728,7 +719,7 @@ def test_log_panel_save_fixes_an_invalid_switch(monkeypatch):
 
 def test_log_panel_stage_switches_follow_the_enable_checkbox(monkeypatch):
 	env = log_env(monkeypatch, enabled=False)
-	panel, sizer = build(env, "LogSettingsPanel")
+	panel, sizer = build_panel(env, "LogSettingsPanel")
 	boxes = sizer.items[1].item.controls()
 	assert not any(box.enabled for box in boxes)
 
@@ -741,7 +732,7 @@ def test_log_panel_stage_switches_follow_the_enable_checkbox(monkeypatch):
 def test_log_panel_cancelled_enable_is_unticked_and_blocks_the_save(monkeypatch):
 	env = log_env(monkeypatch, enabled=False)
 	env.confirm_answer[0] = env.wx.CANCEL
-	panel, sizer = build(env, "LogSettingsPanel")
+	panel, sizer = build_panel(env, "LogSettingsPanel")
 	panel._enableCheckbox.SetValue(True)
 	fire(panel._enableCheckbox, "EVT_CHECKBOX", panel=panel)
 
@@ -754,7 +745,7 @@ def test_log_panel_cancelled_enable_is_unticked_and_blocks_the_save(monkeypatch)
 
 def test_log_panel_enabling_turns_logging_on_and_saves_the_switches(monkeypatch):
 	env = log_env(monkeypatch, enabled=False, itemWaitFactor="True")
-	panel, _sizer = build(env, "LogSettingsPanel")
+	panel, _sizer = build_panel(env, "LogSettingsPanel")
 	panel._enableCheckbox.SetValue(True)
 	panel._checkBoxes["numberMode"].SetValue(True)
 	panel._checkBoxes["itemWaitFactor"].SetValue(False)
@@ -770,7 +761,7 @@ def test_log_panel_enabling_turns_logging_on_and_saves_the_switches(monkeypatch)
 def test_log_panel_disabling_offers_to_export_the_log(monkeypatch, export):
 	env = log_env(monkeypatch, enabled=True)
 	env.export_answer[0] = export
-	panel, _sizer = build(env, "LogSettingsPanel")
+	panel, _sizer = build_panel(env, "LogSettingsPanel")
 	panel._enableCheckbox.SetValue(False)
 
 	assert panel.isValid() is True
@@ -784,7 +775,7 @@ def test_log_panel_disabling_offers_to_export_the_log(monkeypatch, export):
 def test_log_panel_stores_everything_before_it_asks_about_the_export(monkeypatch):
 	# The question waits for the user, and logging goes on meanwhile by what is stored.
 	env = log_env(monkeypatch, enabled=True)
-	panel, _sizer = build(env, "LogSettingsPanel")
+	panel, _sizer = build_panel(env, "LogSettingsPanel")
 	panel._enableCheckbox.SetValue(False)
 	panel._checkBoxes["numberMode"].SetValue(True)
 	at_the_question = []
@@ -797,7 +788,7 @@ def test_log_panel_stores_everything_before_it_asks_about_the_export(monkeypatch
 
 def test_log_panel_asks_nothing_when_the_switches_were_not_stored(monkeypatch):
 	env = log_env(monkeypatch, enabled=True)
-	panel, _sizer = build(env, "LogSettingsPanel")
+	panel, _sizer = build_panel(env, "LogSettingsPanel")
 	panel._enableCheckbox.SetValue(False)
 
 	def fail(values):
@@ -816,7 +807,7 @@ def test_log_panel_unchanged_logging_writes_the_flag_without_prompts(monkeypatch
 	# Decided by the user (2026-10-22, fix/uniform-settings-save): every save writes the checkbox,
 	# like the stage switches; NVDA skips an unchanged value. Nothing is confirmed or exported.
 	env = log_env(monkeypatch, enabled=str(enabled))
-	panel, _sizer = build(env, "LogSettingsPanel")
+	panel, _sizer = build_panel(env, "LogSettingsPanel")
 	panel._checkBoxes["speechViewer"].SetValue(True)
 
 	assert panel.isValid() is True
@@ -832,7 +823,7 @@ def test_log_panel_save_fixes_an_invalid_enable_flag(monkeypatch, ticked):
 	# until a save writes a valid boolean over it: the save writes the checkbox, and NVDA compares
 	# it with the stored value unvalidated (fix/uniform-settings-save).
 	env = log_env(monkeypatch, enabled="maybe")
-	panel, _sizer = build(env, "LogSettingsPanel")
+	panel, _sizer = build_panel(env, "LogSettingsPanel")
 	assert panel._enableCheckbox.value is False
 	panel._enableCheckbox.SetValue(ticked)
 
@@ -845,7 +836,7 @@ def test_log_panel_save_fixes_an_invalid_enable_flag(monkeypatch, ticked):
 def test_log_panel_declined_enable_never_stores_logging_on(monkeypatch):
 	env = log_env(monkeypatch, enabled="maybe")
 	env.confirm_answer[0] = env.wx.NO
-	panel, _sizer = build(env, "LogSettingsPanel")
+	panel, _sizer = build_panel(env, "LogSettingsPanel")
 	panel._enableCheckbox.SetValue(True)
 
 	assert panel.isValid() is True
@@ -866,7 +857,7 @@ AFTER = {
 def test_panels_for_another_synth_show_the_same_read_only_notice(monkeypatch, name):
 	env = load_settings_dialog(monkeypatch, synth=SimpleNamespace(name="espeak"))
 	wx = env.wx
-	panel, sizer = build(env, name)
+	panel, sizer = build_panel(env, name)
 	# detection_settings is None in this harness: saving must not reach it.
 	for method in AFTER[name]:
 		getattr(panel, method)()

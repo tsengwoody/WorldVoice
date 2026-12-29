@@ -1007,7 +1007,11 @@ def load_settings_dialog(
 		"synthDrivers.WorldVoice.languageDetection.scriptLanguages",
 		WORLDVOICE / "languageDetection/scriptLanguages.py",
 	)
-	stubs.module("synthDrivers.WorldVoice.languageDetection.settings", detection_settings=None)
+	env.detection_settings = load_source(
+		monkeypatch,
+		"synthDrivers.WorldVoice.languageDetection.settings",
+		WORLDVOICE / "languageDetection/settings.py",
+	).detection_settings
 	env.engine_specs = tuple(
 		SimpleNamespace(
 			name=name,
@@ -1081,6 +1085,14 @@ def make_panel(cls):
 	panel = cls.__new__(cls)
 	SettingsPanel.__init__(panel)
 	return panel
+
+
+def build_panel(env, name):
+	"""Open the settings panel whose class env.module calls name; return it and its sizer."""
+	panel = make_panel(getattr(env.module, name))
+	sizer = Sizer()
+	panel.makeSettings(sizer)
+	return panel, sizer
 
 
 def load_voice_panel(monkeypatch, *, conf=None):
