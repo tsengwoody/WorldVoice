@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 from addon_loader import WORLDVOICE, load_source
-from nvda_stubs import StubModules
+from nvda_stubs import StubModules, configobj_stub
 from runtime_harness import worker_alive
 from waiting import HOLD_TIMEOUT, WAIT_TIMEOUT
 from worldvoice_harness import (
@@ -622,7 +622,9 @@ def test_completion_selection_failure_closes_opened_core(composition):
 def test_entry_point_imports_real_ledger_and_completion_policy(monkeypatch, nvda_commands):
 	"""Execute the entire addon module, including its real relative imports."""
 	package = "worldvoice_entrypoint_import_test"
-	stub = StubModules(monkeypatch).module
+	stubs = StubModules(monkeypatch)
+	configobj_stub(stubs)
+	stub = stubs.module
 
 	stub("addonHandler", initTranslation=lambda: None)
 	stub("autoSettingsUtils", __path__=[])

@@ -1,10 +1,13 @@
 import importlib
 import sys
 import types
+from collections.abc import Callable, Mapping
+from typing import Any
 
 import pytest
-from addon_loader import WORLDVOICE, load_source
-from nvda_stubs import worldvoice_conf
+from addon_loader import WORLDVOICE, load_definitions, load_source
+from nvda_profiles import Profile, ProfiledConf
+from nvda_stubs import ValidateError, is_boolean, worldvoice_conf
 from worldvoice_harness import (
 	init_policies,
 	load_synth_class,
@@ -16,6 +19,22 @@ from worldvoice_harness import (
 def _bringup():
 	module = load_source(None, "lifecycle_bringup", WORLDVOICE / "bringup.py", register=False)
 	return {name: getattr(module, name) for name in ("Teardown", "timed", "patch_attribute")}
+
+
+def _global_switches(config, log):
+	"""The real engine switches and the report of the switches left in profiles, over config.conf."""
+	names = ["GlobalSwitches", "engine_switches", "log_switches", "report_profile_switches"]
+	namespace = {
+		"config": config,
+		"log": log,
+		"ValidateError": ValidateError,
+		"is_boolean": is_boolean,
+		"Callable": Callable,
+		"Mapping": Mapping,
+		"Any": Any,
+	}
+	module = load_definitions(WORLDVOICE / "globalSwitches.py", names, namespace)
+	return {name: module[name] for name in ("engine_switches", "report_profile_switches")}
 
 
 def _construction_environment(failure, changes, close_error=None):
@@ -138,6 +157,12 @@ def _construction_environment(failure, changes, close_error=None):
 		pass
 
 	logged = []
+	config = types.SimpleNamespace(conf=worldvoice_conf())
+	engine_configs = []
+
+	def ready_engine_classes(engine_config):
+		engine_configs.append(dict(engine_config.items()))
+		return {"A": object}
 
 	def unavailable_synth():
 		# NVDA's setSynth clears its current synth before constructing the next one.
@@ -169,14 +194,18 @@ def _construction_environment(failure, changes, close_error=None):
 		"VoiceManager": VoiceManager,
 		"CompletionPolicy": lambda **options: types.SimpleNamespace(select=lambda voice_class, core: None),
 		"versionInfo": types.SimpleNamespace(version="test"),
-		"ready_engine_classes": lambda engine_config: {"A": object},
+		"ready_engine_classes": ready_engine_classes,
+		**_global_switches(
+			config,
+			types.SimpleNamespace(info=lambda message: logged.append(("info", message))),
+		),
 		"IndexLedger": Ledger,
 		"NvdaEventBridge": Bridge,
 		"ConfigVoiceSettingsRepository": lambda *args, **kwargs: (
 			repositories.append((args, kwargs)) or object()
 		),
 		"VoiceSettingsStore": lambda repository: object(),
-		"config": types.SimpleNamespace(conf=worldvoice_conf()),
+		"config": config,
 		"getSynth": unavailable_synth,
 		"languageHandler": types.SimpleNamespace(
 			getLanguage=lambda: "en",
@@ -209,6 +238,8 @@ def _construction_environment(failure, changes, close_error=None):
 		repositories=repositories,
 		logged=logged,
 		detectors=detectors,
+		config=config,
+		engine_configs=engine_configs,
 	)
 
 
@@ -363,6 +394,28 @@ def test_the_driver_gives_the_voice_settings_repository_a_conf_provider_and_nvda
 	assert provider() is config.conf
 	config.conf = worldvoice_conf()
 	assert provider() is config.conf
+
+
+@pytest.mark.parametrize("enabled", ["True", "False"])
+def test_the_engines_of_the_normal_configuration_are_loaded(enabled):
+	built = _construction_environment(None, [])
+	other = {"True": "False", "False": "True"}[enabled]
+	base = {"WorldVoice": {"engine": {"VE": enabled}}}
+	word = {"WorldVoice": {"engine": {"VE": other, "SAPI5": other}}}
+	built.config.conf = ProfiledConf(base, word=Profile(word, "word"))
+	built.config.conf.activate("word")
+	load_synth_class(built.environment)()
+	assert built.engine_configs == [{"VE": enabled}]
+
+
+def test_switches_left_in_a_profile_are_reported_when_worldvoice_starts():
+	built = _construction_environment(None, [])
+	word = Profile({"WorldVoice": {"log": {"enable": "True"}}}, "word")
+	built.config.conf = ProfiledConf({}, word=word)
+	built.config.conf.activate("word")
+	load_synth_class(built.environment)()
+	((level, message),) = built.logged
+	assert level == "info" and message.endswith(": word")
 
 
 def test_stages_register_after_the_detector():

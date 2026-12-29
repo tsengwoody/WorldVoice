@@ -36,6 +36,7 @@ from .bridge.nvdaEvents import NvdaEventBridge
 from .bringup import Teardown, patch_attribute, timed
 from .confspec import installConfspec
 from .engineRegistry import ready_engine_classes
+from .globalSwitches import engine_switches, report_profile_switches
 from .languageDetection.detector import LanguageDetector
 from .languageDetection.settings import detection_settings
 from .numberLanguage import FOLLOW
@@ -244,6 +245,7 @@ class SynthDriver(BaseSynthDriver):
 				self._teardown.add("task manager shutdown", shutdownTasks)
 				self._eventBridge.start(tasks.on_event, batchHandler=tasks.on_events)
 
+			report_profile_switches()
 			with timed(nvdaLog, "VoiceManager"):
 				self._completionPolicy = CompletionPolicy(nvdaVersion=versionInfo.version, logger=nvdaLog)
 				self._voiceManager = VoiceManager(
@@ -252,7 +254,7 @@ class SynthDriver(BaseSynthDriver):
 					bridge=self._eventBridge,
 					index_ledger=self._indexLedger,
 					completion_for=self._completionPolicy.select,
-					engine_classes=ready_engine_classes(config.conf["WorldVoice"]["engine"]),
+					engine_classes=ready_engine_classes(engine_switches.stored()),
 					conf_provider=lambda: config.conf,
 					get_language=languageHandler.getLanguage,
 					get_windows_language=languageHandler.getWindowsLanguage,
