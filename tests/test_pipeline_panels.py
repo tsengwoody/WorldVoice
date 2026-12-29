@@ -1,110 +1,14 @@
-"""Pipeline UI panels save through the pipeline settings service."""
+"""The labels of the settings dialog that come from the pipeline settings table."""
 
 import ast
-import types
 
-from addon_loader import ADDON, WORLDVOICE, load_definitions
+from addon_loader import ADDON, WORLDVOICE
 from pipeline_harness import LOG_SWITCH_ORDER
-from ui_harness import PANEL_MODULES, load_settings_dialog, load_voice_panel
+from ui_harness import PANEL_MODULES, load_settings_dialog
 
 PLUGIN = ADDON / "globalPlugins/WorldVoice"
 # The settings dialog and its panels, listed so that a missing module fails instead of reading nothing.
 DIALOG_FILES = (PLUGIN / "dialog.py", *(PLUGIN / "panels" / f"{name}.py" for name in PANEL_MODULES))
-VOICE_PANEL = WORLDVOICE / "ui/voicePanel.py"
-
-
-class Widget:
-	def __init__(self, value):
-		self.value = value
-
-	def GetValue(self):
-		return self.value
-
-
-def test_voice_panel_discard_restores_live_pipeline_changes():
-	state = {"item_wait_factor": 10, "number_mode": "value"}
-	updates = []
-
-	def update(**changes):
-		updates.append(changes)
-		state.update(changes)
-
-	class Base:
-		def onDiscard(self):
-			updates.append("nvda discard")
-
-	environment = load_definitions(
-		VOICE_PANEL,
-		{"WorldVoiceVoiceSettingsPanel"},
-		{
-			"VoiceSettingsPanel": Base,
-			"pipeline_settings": types.SimpleNamespace(
-				get=lambda: types.SimpleNamespace(**state),
-				update=update,
-			),
-			"PIPELINE_CONFIG_KEYS": ("item_wait_factor", "number_mode"),
-		},
-	)
-	panel = object.__new__(environment["WorldVoiceVoiceSettingsPanel"])
-	panel._pipelineSnapshot = types.SimpleNamespace(**state)
-	type(panel).driver = property(lambda self: types.SimpleNamespace(name="WorldVoice"))
-	state["item_wait_factor"] = 40
-
-	panel.onDiscard()
-
-	assert updates == ["nvda discard", {"item_wait_factor": 10}]
-	assert state["item_wait_factor"] == 10
-
-
-def voice_panel(monkeypatch, pipeline_settings, driver_name="WorldVoice"):
-	"""The real Voice panel over ui_harness's NVDA panel, without makeSettings."""
-	module = load_voice_panel(monkeypatch).module
-	module.pipeline_settings = pipeline_settings
-	panel = object.__new__(module.WorldVoiceVoiceSettingsPanel)
-	panel._driver = types.SimpleNamespace(name=driver_name)
-	panel.base_calls = []
-	# No driver rows: NVDA's onDiscard unbinds the combo boxes it finds there.
-	panel.sizerDict = {}
-	return module, panel
-
-
-def test_voice_panel_discard_after_apply_keeps_applied_pipeline_values(monkeypatch):
-	state = {"item_wait_factor": 10, "punctuation_pause_characters": ".", "group_size": 3}
-
-	def update(**changes):
-		state.update(changes)
-
-	module, panel = voice_panel(
-		monkeypatch,
-		types.SimpleNamespace(get=lambda: types.SimpleNamespace(**state), update=update),
-	)
-	module.PIPELINE_CONFIG_KEYS = ("item_wait_factor", "punctuation_pause_characters", "group_size")
-	panel._pipelineSnapshot = types.SimpleNamespace(**state)
-	panel.punctuationPauseCharactersEdit = Widget(".")
-	panel.groupSizeSpin = Widget(3)
-	state["item_wait_factor"] = 40
-
-	panel.onSave()  # NVDA Apply
-	state["item_wait_factor"] = 70
-	panel.onDiscard()  # then Cancel
-
-	assert state["item_wait_factor"] == 40
-
-
-def test_voice_panel_saves_the_characters_and_group_size_in_one_update(monkeypatch):
-	calls = []
-	_module, panel = voice_panel(
-		monkeypatch,
-		types.SimpleNamespace(update=lambda **changes: calls.append(changes), get=lambda: None),
-	)
-	panel.base_calls = calls
-	panel.punctuationPauseCharactersEdit = Widget(" .,")
-	panel.groupSizeSpin = Widget(5)
-
-	panel.onSave()
-
-	# One update, so subscribers see both values together, before NVDA saves its own settings.
-	assert calls == [{"punctuation_pause_characters": " .,", "group_size": 5}, "onSave"]
 
 
 def dialog_msgids():

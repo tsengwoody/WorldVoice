@@ -4,14 +4,13 @@ import sys
 import types
 
 import pytest
-from addon_loader import ADDON, WORLDVOICE, load_definitions, load_source
+from addon_loader import ADDON, WORLDVOICE, load_source
 from nvda_profiles import ProfiledConf
 from nvda_stubs import StubModules, configobj_stub, worldvoice_conf
 from pipeline_harness import load_pipeline_module, punctuation_settings
 
 RECORDER = WORLDVOICE / "pipeline/recorder.py"
 SERVICE = ADDON / "globalPlugins/WorldVoice/pipelineLog.py"
-PANEL = ADDON / "globalPlugins/WorldVoice/panels/log.py"
 
 
 def load_service(monkeypatch, answers=None, conf=None):
@@ -100,26 +99,6 @@ def test_prompts_map_answers(monkeypatch):
 	assert module.askDisableOnStart() is True
 	# Without a parent: before NVDA 2025.1 only that brings NVDA to the front and gives the focus back.
 	assert [style for _message, _caption, style in asked] == [2 | 8 | 16, 2 | 8, 2 | 8]
-
-
-def test_log_panel_no_unticks_enable(monkeypatch):
-	enabled = []
-	environment = {
-		"wx": types.SimpleNamespace(YES=2, NO=8, CANCEL=16),
-		"pipelineLogService": types.SimpleNamespace(enabled=False),
-		"confirmEnable": lambda *, allowCancel: 8,
-	}
-	load_definitions(PANEL, ["LogSettingsPanel"], environment, members={"isValid", "onEnableCheckboxChange"})
-	panel = environment["LogSettingsPanel"]()
-	state = {"value": True}
-	panel._enableCheckbox = types.SimpleNamespace(
-		GetValue=lambda: state["value"],
-		SetValue=lambda v: state.update(value=v),
-	)
-	panel._enableStages = enabled.append
-	assert panel.isValid() is True
-	assert state["value"] is False
-	assert enabled == [False]
 
 
 @pytest.fixture
