@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from addon_loader import REF, load_definitions
-from nvda_stubs import CONFSPEC_SOURCE
+from nvda_stubs import CONFSPEC_SOURCE, is_boolean, worldvoice_conf
 
 NVDA_SOURCE = REF / "nvda/source"
 NORMAL = "normal configuration"
@@ -30,7 +30,7 @@ class _Validator:
 	def check(self, spec, value):
 		kind, arguments = self._parse(spec)
 		if kind == "boolean":
-			return str(value).lower() == "true"
+			return is_boolean(value)
 		if kind == "integer":
 			assert int(arguments.get("min", 0)) <= int(value) <= int(arguments.get("max", 100)), (spec, value)
 			return int(value)
@@ -57,11 +57,12 @@ def _spec():
 			},
 		},
 	}
+	log_switches = tuple(key for key in worldvoice_conf()["WorldVoice"]["log"] if key != "enable")
 	# The detection and pipeline keys play no part here; an empty table leaves their defaults to the add-on.
 	owners = {
 		"DETECTION_CONFSPEC": {},
 		"PIPELINE_CONFSPEC": {},
-		"LOG_SWITCHES": (),
+		"LOG_SWITCHES": log_switches,
 		"VOICE_CONFSPEC": {"rate": number},
 	}
 	load_definitions(CONFSPEC_SOURCE, ["installConfspec"], owners)["installConfspec"](
@@ -70,16 +71,26 @@ def _spec():
 	return spec
 
 
+class Profile(dict):
+	"""One of the configurations in NVDA's config.conf.profiles; the normal one has no name."""
+
+	def __init__(self, values=(), name=None):
+		super().__init__(values)
+		self.name = name
+
+
 class ProfiledConf:
-	"""A stand-in for NVDA's ConfigManager: the normal configuration and named profiles.
+	"""A stand-in for NVDA's ConfigManager: the normal configuration and the named profiles.
 
 	``conf`` reads and writes like config.conf, through NVDA's AggregatedSection. ``activate``
-	switches the profiles, the last one on top; like NVDA, it only replaces the root section and
-	leaves telling the synth to the caller. ``dirty`` names the configurations written to.
+	switches the profiles, the last one on top; like NVDA, it only replaces ``profiles``, the list of
+	the active ones after the normal configuration, and the root section, and leaves telling the synth
+	to the caller. ``load`` takes another normal configuration, as a reset does. ``dirty`` names the
+	configurations written to.
 	"""
 
-	def __init__(self, base, **profiles):
-		self.base, self.profiles = base, profiles
+	def __init__(self, base, **named):
+		self.base, self.named = base, named
 		self.dirty = set()
 		self.spec = _spec()
 		self.validator = _Validator()
@@ -97,18 +108,21 @@ class ProfiledConf:
 
 	def activate(self, *names):
 		self._active = names[-1] if names else NORMAL
-		self.rootSection = self._section(
-			self,
-			(),
-			self.spec,
-			[self.base, *(self.profiles[name] for name in names)],
-		)
+		self.profiles = [self.base, *(self.named[name] for name in names)]
+		self.rootSection = self._section(self, (), self.spec, self.profiles)
+
+	def load(self, base):
+		self.base = base
+		self.activate()
 
 	def _markWriteProfileDirty(self):
 		self.dirty.add(self._active)
 
 	def __getitem__(self, key):
 		return self.rootSection[key]
+
+	def __contains__(self, key):
+		return key in self.rootSection
 
 	@property
 	def conf(self):

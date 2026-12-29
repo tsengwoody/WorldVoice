@@ -36,6 +36,16 @@ class StubModules:
 		self._monkeypatch.setattr(builtins, "_", lambda text: text, raising=False)
 
 
+class NormalConf(dict):
+	"""NVDA's config.conf while only the normal configuration is active: that is its one profile."""
+
+	name = None
+
+	@property
+	def profiles(self):
+		return [self]
+
+
 def worldvoice_conf(**sections):
 	"""A WorldVoice config stub holding the defaults the add-on's confspec declares.
 
@@ -53,7 +63,7 @@ def worldvoice_conf(**sections):
 		if conf[name] and unknown:
 			raise KeyError(f"The WorldVoice confspec's {name!r} section has no {unknown}")
 		conf[name].update(values)
-	return {"WorldVoice": conf}
+	return NormalConf(WorldVoice=conf)
 
 
 @functools.cache
@@ -213,31 +223,45 @@ def _confspec_default(validator):
 	raise ValueError(f"Unexpected confspec check: {validator}")
 
 
+class ValidateError(Exception):
+	"""configobj.validate's errors, with configobj's messages, which quote the stored value."""
+
+
+class VdtTypeError(ValidateError):
+	def __init__(self, value):
+		super().__init__(f'the value "{value}" is of the wrong type.')
+
+
+class VdtValueError(ValidateError):
+	def __init__(self, value):
+		super().__init__(f'the value "{value}" is unacceptable.')
+
+
+class VdtValueTooSmallError(VdtValueError):
+	def __init__(self, value):
+		ValidateError.__init__(self, f'the value "{value}" is too small.')
+
+
+class VdtValueTooBigError(VdtValueError):
+	def __init__(self, value):
+		ValidateError.__init__(self, f'the value "{value}" is too big.')
+
+
+def is_boolean(value):
+	"""configobj.validate.is_boolean: these words in any case, and what equals True or False."""
+	if isinstance(value, str):
+		words = {"true": True, "on": True, "1": True, "yes": True}
+		words |= {"false": False, "off": False, "0": False, "no": False}
+		if value.lower() not in words:
+			raise VdtTypeError(value)
+		return words[value.lower()]
+	if value not in (True, False):
+		raise VdtTypeError(value)
+	return bool(value)
+
+
 def configobj_stub(stubs):
-	"""Register configobj.validate with the errors NVDA's config raises on read; return that module.
-
-	The messages are configobj's own, which quote the stored value.
-	"""
-
-	class ValidateError(Exception):
-		pass
-
-	class VdtTypeError(ValidateError):
-		def __init__(self, value):
-			super().__init__(f'the value "{value}" is of the wrong type.')
-
-	class VdtValueError(ValidateError):
-		def __init__(self, value):
-			super().__init__(f'the value "{value}" is unacceptable.')
-
-	class VdtValueTooSmallError(VdtValueError):
-		def __init__(self, value):
-			ValidateError.__init__(self, f'the value "{value}" is too small.')
-
-	class VdtValueTooBigError(VdtValueError):
-		def __init__(self, value):
-			ValidateError.__init__(self, f'the value "{value}" is too big.')
-
+	"""Register configobj.validate with what the add-on and NVDA's config use of it; return that module."""
 	package = stubs.module("configobj")
 	package.__path__ = []
 	validate = stubs.module(
@@ -247,6 +271,7 @@ def configobj_stub(stubs):
 		VdtValueError=VdtValueError,
 		VdtValueTooSmallError=VdtValueTooSmallError,
 		VdtValueTooBigError=VdtValueTooBigError,
+		is_boolean=is_boolean,
 	)
 	package.validate = validate
 	return validate

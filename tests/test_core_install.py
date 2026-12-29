@@ -16,39 +16,17 @@ import pytest
 from addon_loader import ADDON, WORLDVOICE, alias_package, load_source
 from archive_import_harness import Log, contents, load_archive_import, make_zip
 from nvda_profiles import ProfiledConf
-from nvda_stubs import StubModules
+from nvda_stubs import NormalConf, StubModules
 
 
-class BaseConf(dict):
-	"""NVDA's config.conf while only the base configuration is active."""
-
-	@property
-	def profiles(self):
-		return [self]
-
-
-class ActiveProfiles:
-	"""NVDA's config.conf before WorldVoice has ever run: the base and active profiles, the last on top.
-
-	Reading and writing go through NVDA's own AggregatedSection.
-	"""
-
-	def __init__(self, base, *profiles):
-		names = [f"profile {number}" for number in range(len(profiles))]
-		self._conf = ProfiledConf(base, **dict(zip(names, profiles, strict=True)))
-		# WorldVoice adds its section when it is loaded.
-		del self._conf.spec["WorldVoice"]
-		self._conf.activate(*names)
-
-	@property
-	def profiles(self):
-		return self._conf.rootSection.profiles
-
-	def __getitem__(self, key):
-		return self._conf[key]
-
-	def __contains__(self, key):
-		return key in self._conf.rootSection
+def active_profiles(base, *profiles):
+	"""NVDA's config.conf before WorldVoice has ever run: the base and active profiles, the last on top."""
+	names = [f"profile {number}" for number in range(len(profiles))]
+	conf = ProfiledConf(base, **dict(zip(names, profiles, strict=True)))
+	# WorldVoice adds its section when it is loaded.
+	del conf.spec["WorldVoice"]
+	conf.activate(*names)
+	return conf
 
 
 @pytest.fixture
@@ -63,7 +41,7 @@ def install(monkeypatch, tmp_path):
 		shutil.copy(ADDON / relative, addon / relative)
 	config_path = tmp_path / "config"
 	config_path.mkdir()
-	conf = BaseConf(WorldVoice={}, speech={"autoLanguageSwitching": True})
+	conf = NormalConf(WorldVoice={}, speech={"autoLanguageSwitching": True})
 	stubs = StubModules(monkeypatch)
 	stubs.module("config", conf=conf)
 	stubs.module("globalVars", appArgs=SimpleNamespace(configPath=str(config_path)))
@@ -113,7 +91,7 @@ def test_first_install_turns_nvdas_automatic_language_switching_off(install):
 def test_a_first_install_with_a_profile_active_changes_only_the_base(install, base, profiles):
 	# The add-on may be opened from a program with a profile of its own, such as the file manager.
 	before = copy.deepcopy((base, profiles))
-	install.module.config.conf = ActiveProfiles(base, *profiles)
+	install.module.config.conf = active_profiles(base, *profiles)
 	install.module.onInstall()
 	assert base == {**before[0], "speech": {**before[0].get("speech", {}), "autoLanguageSwitching": False}}
 	assert profiles == before[1]
