@@ -470,7 +470,7 @@ def test_worked_examples_through_every_stage(monkeypatch, sequence, options, sta
 	assert shape(sequence) == (stage if full == "same" else full)
 
 
-def run_handlers(monkeypatch, sequence, options, ctx_of):
+def run_filter(monkeypatch, sequence, options, ctx_of):
 	"""Every stage, as NVDA's filter runs them, in the context *ctx_of(module)* gives."""
 	options = dict(options)
 	settings = make_settings(**options)
@@ -488,7 +488,7 @@ def run_handlers(monkeypatch, sequence, options, ctx_of):
 )
 def test_other_synths_get_marked_edge_breaks(monkeypatch, sequence, numlan):
 	# Spec D3: another synth gets plain breaks, and the WorldVoice language command is dropped.
-	result = run_handlers(monkeypatch, sequence, {}, lambda module: context(module, numlan, roles=False))
+	result = run_filter(monkeypatch, sequence, {}, lambda module: context(module, numlan, roles=False))
 	assert result == ["第", ("B*", 10), "3", ("B*", 10), "章"]
 
 
@@ -502,7 +502,7 @@ def test_other_synths_get_marked_edge_breaks(monkeypatch, sequence, numlan):
 )
 def test_other_synths_get_edge_breaks_across_items(monkeypatch, sequence, item, expected):
 	# The item stage tells an edge break at an item's start or end apart on a plain break too.
-	result = run_handlers(monkeypatch, sequence, {"item": item}, lambda module: context(module, roles=False))
+	result = run_filter(monkeypatch, sequence, {"item": item}, lambda module: context(module, roles=False))
 	assert result == expected
 
 
@@ -574,13 +574,13 @@ def test_a_long_sequence_of_number_items_stays_linear(monkeypatch):
 	],
 	ids=["total", "3-comma-remove"],
 )
-def test_other_synths_keep_the_punctuation_pause_through_the_handlers(
+def test_other_synths_keep_the_punctuation_pause_through_the_filter(
 	monkeypatch,
 	sequence,
 	options,
 	expected,
 ):
-	result = run_handlers(monkeypatch, sequence, options, lambda module: context(module, roles=False))
+	result = run_filter(monkeypatch, sequence, options, lambda module: context(module, roles=False))
 	assert result == expected
 
 

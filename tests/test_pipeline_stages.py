@@ -80,6 +80,37 @@ def test_a_number_switch_logs_its_number_stages(monkeypatch, on, pairs):
 	assert writes == [("number_mode", "before"), ("number_mode", "after")] * pairs
 
 
+def test_the_log_shows_each_stage_before_and_after(monkeypatch):
+	module, _ = load_pipeline_module(monkeypatch, punctuation_settings(0))
+	conf = sys.modules["config"].conf
+	conf["general"]["loggingLevel"] = "DEBUG"
+	conf["WorldVoice"]["log"] = {"enable": True, "speechViewer": True}
+	rows, lines = [], []
+	monkeypatch.setattr(module.registry, "pl", SimpleNamespace(write=lambda *row: rows.append(row)))
+	monkeypatch.setattr(module.registry, "log", SimpleNamespace(debug=lines.append))
+	stages = [
+		module.Stage("speech_viewer", lambda sequence, s, ctx: [item.upper() for item in sequence]),
+		module.Stage("speech_viewer", lambda sequence, s, ctx: [*sequence, "end"]),
+	]
+	speech_filter = registered_pipeline(monkeypatch, module, stages)
+	lines.clear()
+	speech_filter.apply(["a"])
+	first, second = rows[0][0], rows[2][0]
+	assert first and second and first != second, "one id for the two rows of a stage"
+	assert rows == [
+		(first, "speech_viewer", "before", ["a"]),
+		(first, "speech_viewer", "after", ["A"]),
+		(second, "speech_viewer", "before", ["A"]),
+		(second, "speech_viewer", "after", ["A", "end"]),
+	]
+	assert lines == [
+		"speech sequence before speech_viewer pipeline: ['a']",
+		"speech sequence after speech_viewer pipeline: ['A']",
+		"speech sequence before speech_viewer pipeline: ['A']",
+		"speech sequence after speech_viewer pipeline: ['A', 'end']",
+	]
+
+
 def test_one_handler_in_front_of_another_add_ons(monkeypatch):
 	module, _ = load_pipeline_module(monkeypatch, punctuation_settings(0))
 	installs = []
@@ -139,19 +170,15 @@ def test_a_failing_log_write_neither_silences_the_stage_nor_floods_the_log(monke
 			# A full disk, or a command whose repr cannot be encoded.
 			raise failing[0]
 
-	errors = []
+	errors = recorded_errors(monkeypatch, module)
 	monkeypatch.setattr(module.registry, "pl", SimpleNamespace(write=write))
-	monkeypatch.setattr(
-		module.registry,
-		"log",
-		SimpleNamespace(error=lambda *a, **k: errors.append(a), debug=print),
-	)
 	monkeypatch.setattr(module.registry, "current_context", lambda: module.GENERIC_CONTEXT)
 	stage = module.Stage("speech_viewer", lambda sequence, s, ctx: [item.upper() for item in sequence])
 	speech_filter = registered_pipeline(monkeypatch, module, [stage])
 	assert speech_filter.apply(iter(["a"])) == ["A"]
 	assert speech_filter.apply(iter(["b"])) == ["B"]
-	assert len(errors) == 1, "every failed write of one outage was logged"
+	message = "WorldVoice could not write its pipeline log"
+	assert errors == [((message,), {"exc_info": True})], "every failed write of one outage was logged"
 	failing[0] = None
 	assert speech_filter.apply(iter(["c"])) == ["C"]
 	failing[0] = UnicodeEncodeError("utf-8", "\ud800", 0, 1, "surrogates not allowed")
@@ -233,8 +260,8 @@ def test_a_failing_stage_is_skipped(monkeypatch, name, after_first_item, roles):
 	if name != "speech_viewer":
 		assert without != spoken(stages), "the stage had nothing to do"
 	assert spoken([*before, module.Stage(stage.log_key, failing), *after]) == without
-	((message, *arguments), options) = errors[0]
-	assert len(errors) == 1 and name in message % tuple(arguments) and options == {"exc_info": True}
+	message = "WorldVoice: pipeline stage %s failed and was skipped"
+	assert errors == [((message, name), {"exc_info": True})]
 
 
 def record_stages(monkeypatch, module):
