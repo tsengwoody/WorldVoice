@@ -1,6 +1,6 @@
 # Phase 64: one filter handler for the speech pipeline
 
-Date: 2026-12-29. Base: `phase64-pipeline-handler` at `5979af91` (tip of phase 63). Roadmap 11, item 10 (core review R1). Ships in 7.2 with phases 62 to 66.
+Date: 2026-12-29. Base: `phase64-pipeline-handler` at `5979af91` (tip of phase 63); implemented on `de1c0494`, which adds the fixes after its final review. Roadmap 11, item 10 (core review R1). Ships in 7.2 with phases 62 to 66.
 
 Paths: `W:` is `addon/synthDrivers/WorldVoice/`, `G:` is `addon/globalPlugins/WorldVoice/`, `N:` is `ref/nvda/source/` at `84756356c`. Line numbers are those of the base.
 
@@ -32,16 +32,16 @@ These must stay as they are:
 
 Affected: the shared core (`W:pipeline/registry.py`, `W:__init__.py`, `W:languageDetection/settings.py`) and one comment in `G:panels/detection.py`. No engine package, inner driver, `runtime/` module, name of `docs/engine-interface.md`, stored setting, panel or string changes, so all engines are affected alike and each stays installable on its own.
 
-Each of these is: **Decided by orchestrator with the recommended default; user may override before merge.**
+Each of these but D1 is: **Decided by orchestrator with the recommended default; user may override before merge.**
 
 | | Decision | Section |
 |---|---|---|
-| D1 | The detection filter keeps the place it gets when WorldVoice starts. It no longer moves to the end when detection is switched on later | §7.2 |
+| D1 | **Decided by the user (2026-12-29).** The detection filter keeps the place it gets when WorldVoice starts. It no longer moves to the end when detection is switched on later | §7.2 |
 | D2 | If the settings or the context cannot be read, NVDA's log gets one entry per outage that names the pipeline, not nine entries that each name a stage | §6 |
 | D3 | The pauses are still made plain after every stage, not once at the end | §5.2 |
 | D4 | The log level and the log switches are still read per stage | §5.4 |
 | D5 | The change events of the detection settings, which lose their only listener, are removed in a commit of their own | §5.5 |
-| D6 | No readme line, as nothing changes for users in normal use | §11 |
+| D6 | No readme line for the one handler, as nothing changes for users in normal use | §11 |
 | D7 | The comparison with the old code is run once and recorded, not kept as a test | §9.1 |
 
 ## 3. What the code does today
@@ -98,7 +98,7 @@ Detection (`W:__init__.py:287-297`, `:391-398`, `:540-564`):
 - From NVDA 2025.2 on, NVDA has a filter of its own, `getSpeechSequenceWithLangs`, which adds the name of the language where the text's language changes (`N:speech/languageHandling.py:15-52`). `speech.initialize` registers it after it has started the synthesizer (`N:speech/__init__.py:164`, `:172`). Before 2025.2 there is no such call.
 - The code of `apply`, `register` and `moveToEnd` was compared in 2024.1 and the present source: only the formatting and type hints differ.
 
-**Found, not part of this phase:** NVDA 2024.1 has no `filter_speechSequence` at all. It came with 2024.2 (`66f01611e`), and `git grep filter_speechSequence release-2024.1` finds nothing. `W:__init__.py:23` and `W:pipeline/registry.py:18` import the name when they load, so by reading, WorldVoice cannot load on 2024.1, although `buildVars.py:39` names 2024.1 as the minimum. This was not tried on that version. See §12, Q2.
+**Found, not part of this phase:** NVDA 2024.1 has no `filter_speechSequence` at all. It came with 2024.2 (`66f01611e`), and `git grep filter_speechSequence release-2024.1` finds nothing. `W:__init__.py:23` and `W:pipeline/registry.py:18` import the name when they load, so by reading, WorldVoice cannot load on 2024.1, although `buildVars.py:39` names 2024.1 as the minimum. This was not tried on that version. See §15.
 
 ### 3.5 What depends on the number, names or order of the handlers
 
@@ -338,7 +338,7 @@ Tests that would only restate the implementation, and go:
 
 ## 11. Tasks
 
-Five tasks, so one batch and only the final review. Each is one commit or more, with the tests in the same commit.
+First comes task 0, the minimum NVDA version (§15), in commits of its own. With it there are six tasks, so one batch and only the final review. Each is one commit or more, with the tests in the same commit.
 
 1. **Tests through NVDA's filter.** The helper and the five pipeline test files. No product code changes, and the suite is green.
 2. **One handler.** `_Outage`, `Stage`, `run_stages`, `pipeline_filter`, registration; tests 2, 4 and 5 of §9.2 red first. The tests of task 1 must pass without an edit. Then the pipeline comparison (§9.1).
@@ -346,14 +346,14 @@ Five tasks, so one batch and only the final review. Each is one commit or more, 
 4. **Remove the change events of the detection settings** (D5), and correct the comment in the detection panel.
 5. **Verification.** `DEVELOPMENT_WORKFLOW.md` §7, mutmut on `registry.py`, both comparisons on the final code with new seeds, the module docstring of `registry.py` and other comments that speak of nine handlers. Results into the ledger.
 
-Tasks 1 and 2 are complete without 3 and 4. No readme line (D6), string or translation is needed.
+Tasks 1 and 2 are complete without 3 and 4. They need no readme line (D6), string or translation.
 
 ## 12. Questions for the user
 
-- **Q1 (D1).** Is it acceptable that detection keeps its place from the start of the synthesizer (§7.2)? Recommended: yes. If not, tasks 3 and 4 are dropped.
-- **Q2, outside this phase.** WorldVoice names NVDA 2024.1 as its minimum but needs a filter that came with 2024.2 (§3.4). Recommended: raise the minimum to 2024.2 before 7.2 ships. The other way is a fallback without the pipeline on 2024.1.
+Both were **decided by the user (2026-12-29)**.
 
-Neither has to be answered before work starts.
+- **Q1 (D1).** Is it acceptable that detection keeps its place from the start of the synthesizer (§7.2)? Yes; tasks 3 and 4 are done.
+- **Q2.** WorldVoice named NVDA 2024.1 as its minimum but needs a filter that came with 2024.2 (§3.4). The minimum becomes 2024.2, in this phase (§15).
 
 ## 13. Left out, and why
 
@@ -377,3 +377,15 @@ Neither has to be answered before work starts.
 4. "Revert to saved configuration" and a change to another synthesizer and back.
 5. The pipeline log with every switch on: one pair of rows per stage, in the usual order.
 6. For D1: NVDA's language report on, detection switched to "before" during the session, a page in another language.
+
+## 15. The minimum NVDA version becomes 2024.2
+
+**Decided by the user (2026-12-29).** `speech.extensions.filter_speechSequence` is imported when WorldVoice loads, and NVDA has it from 2024.2 on (§3.4). A manifest that names 2024.1 lets NVDA install an add-on that cannot load.
+
+- `addon_minimumNVDAVersion` in `buildVars.py` is "2024.2". Nothing else there changes.
+- The tests that treat 2024.1 as a supported release start at 2024.2. Comments that name 2024.1 as the oldest version are corrected. Finished specs and plans stay as they are.
+- **New guard.** `test_nvda_release_names.py` covered only the names the three bundled engines list, which is why nobody noticed. A new test looks up every NVDA module and name that the add-on imports when it is loaded in the source of the oldest supported release. It fails with 2024.1 as the minimum.
+- `readme.md` for zh_TW gets one line in the 7.2 section: this version needs NVDA 2024.2 or later.
+- Code that exists only for 2024.1 stays; the report of this phase lists it.
+
+NVDA checks the minimum when an add-on is installed and when it starts, so on 2024.1 WorldVoice is reported as incompatible instead of failing with an error. This is by reading; Windows was not used.
