@@ -397,6 +397,10 @@ class SynthDriver(BaseSynthDriver):
 	def patchedSpeakSpelling(self, text, locale=None, useCharacterDescriptions=False, priority=None):
 		# NVDA says "blank" for a text that is empty or None; detection has no part to give for it.
 		if text and self.uwv and config.conf["speech"]["trustVoiceLanguage"]:
+			# NVDA's own rule for blanks at the end (getSpellingSpeech). It sees only the parts, and would
+			# name the blanks when they are a part of their own.
+			if not text.isspace():
+				text = text.rstrip()
 			for part, loc in self._languageDetector.process_for_spelling(text, locale):
 				self._realSpellingFunc(part, loc, useCharacterDescriptions, priority=priority)
 		else:

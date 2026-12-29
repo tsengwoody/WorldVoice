@@ -39,10 +39,8 @@ def test_spelling_passes_through_otherwise():
 		assert calls == [(("ab", "fr", False), {"priority": 1})]
 
 
-@pytest.mark.parametrize("text", ["", None, " "])
-def test_text_without_characters_is_spelled_by_nvda_once(stub_modules, monkeypatch, text):
-	# NVDA says "blank" for an empty text, and passes None for a focus without a name. The real
-	# detector yields nothing for the one and raises for the other.
+def _detecting_synth(stub_modules, monkeypatch):
+	"""A synth that spells with the real detector, and the calls of NVDA's function."""
 	detection = load_language_detection(stub_modules, monkeypatch)
 	synth, calls = _spelling_synth(uwv=True, trust_voice_language=True)
 	synth._languageDetector = detection.module.LanguageDetector(
@@ -52,8 +50,28 @@ def test_text_without_characters_is_spelled_by_nvda_once(stub_modules, monkeypat
 		number_language=lambda: "default",
 		is_internal_break=detection.breaks.is_internal_break,
 	)
+	return synth, calls
+
+
+@pytest.mark.parametrize("text", ["", None, " ", " \r\n"])
+def test_text_without_characters_is_spelled_by_nvda_once(stub_modules, monkeypatch, text):
+	# NVDA says "blank" for an empty text, and passes None for a focus without a name. The real
+	# detector yields nothing for the one and raises for the other. Blanks alone NVDA names in full.
+	synth, calls = _detecting_synth(stub_modules, monkeypatch)
 	synth.patchedSpeakSpelling(text, "fr", priority=1)
 	assert calls == [((text, "fr", False), {"priority": 1})]
+
+
+@pytest.mark.parametrize(
+	("text", "parts"),
+	[("中文 ab \r\n", [("中文 ", "zh"), ("ab", "en")]), ("ab\n", [("ab", "en")])],
+)
+def test_blanks_at_the_end_are_not_spelled(stub_modules, monkeypatch, text, parts):
+	# NVDA drops them from a text that has more, but it sees only the parts: blanks take the main
+	# language, so after another language they would be a part of their own, which NVDA names.
+	synth, calls = _detecting_synth(stub_modules, monkeypatch)
+	synth.patchedSpeakSpelling(text, "zh", priority=1)
+	assert calls == [((part, locale, False), {"priority": 1}) for part, locale in parts]
 
 
 def _context_module(stub_modules, synth, get_synth=None):
