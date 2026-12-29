@@ -20,7 +20,7 @@ import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any, NamedTuple
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 FOLDER = "_import"
 LIST = "files.json"
@@ -170,6 +170,10 @@ def _extract(archive_path: str | os.PathLike[str], new: Path) -> list[Path]:
 			name = path.relative_to(new)
 			if member.is_dir():
 				continue
+			if not stat.S_ISREG(os.lstat(path).st_mode):
+				# Windows writes a file named NUL into the device of that name, and there is nothing to put
+				# in place later. Which names it reserves depends on its version, so the system is asked.
+				raise BadZipFile(f"{member.filename!r} cannot be stored as a file on Windows")
 			if name.parts[0].casefold() == FOLDER:
 				# Somebody's waiting import. Only files that will be put in place may stay in new.
 				path.unlink()

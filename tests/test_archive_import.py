@@ -11,6 +11,7 @@ import io
 import json
 import os
 import shutil
+import stat
 import zipfile
 from pathlib import Path
 
@@ -206,6 +207,69 @@ def test_an_archive_that_cannot_be_read_leaves_nothing(module, imported, workspa
 		module.unpack(tmp_path / "bad.zip", workspace)
 	assert contents(workspace) == before
 	assert numbers(workspace) == ["1"]
+
+
+def device(path):
+	"""What Windows reports for a file named NUL: its content went into the device."""
+	return os.stat_result((stat.S_IFCHR, *[0] * 9))
+
+
+def gone(path):
+	"""A virus scanner has taken the file away."""
+	raise FileNotFoundError(errno.ENOENT, "gone", str(path))
+
+
+@pytest.mark.parametrize(
+	("report", "error", "message"),
+	[
+		(device, zipfile.BadZipFile, "^'X/X/NUL' cannot be stored as a file on Windows$"),
+		(gone, FileNotFoundError, "gone"),
+	],
+)
+def test_a_file_that_was_not_stored_fails_the_import(
+	imported,
+	workspace,
+	monkeypatch,
+	report,
+	error,
+	message,
+):
+	# Listed as unpacked, it could be put in place at no start, and the import would wait for ever.
+	lstat = os.lstat
+
+	def windows_lstat(path, **options):
+		return report(path) if Path(path).name == "NUL" else lstat(path, **options)
+
+	monkeypatch.setattr(os, "lstat", windows_lstat)
+	files = {"X/X/__init__.py": "new", "X/X/NUL": "lost", "X/X/last.py": "new"}
+	with pytest.raises(error, match=message):
+		imported(files, "X.zip")
+	assert contents(workspace) == INSTALLED
+	assert not (workspace / "_import").exists()
+
+	imported(PACKAGE)
+	before = contents(workspace)
+	with pytest.raises(error, match=message):
+		imported(files, "X.zip")
+	assert contents(workspace) == before
+	assert numbers(workspace) == ["1"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="NUL is an ordinary file name except on Windows")
+def test_windows_stores_no_file_named_nul(imported, workspace):
+	for name in ("NUL", "nul", "NUL ", "NUL."):
+		with pytest.raises(zipfile.BadZipFile, match="cannot be stored as a file on Windows"):
+			imported({"X/X/__init__.py": "new", f"X/X/{name}": "lost"})
+		assert contents(workspace) == INSTALLED, name
+		assert not (workspace / "_import").exists(), name
+
+
+def test_names_that_only_look_reserved_are_put_in_place(imported, start, workspace):
+	# On Windows as current versions have it; older ones reserve more names.
+	files = {"X/X/__init__.py": "new", "X/X/con.py": "1", "X/X/NUL.txt": "2"}
+	imported(files)
+	assert start() == ([], set())
+	assert engine_files(workspace) == {**INSTALLED, **files}
 
 
 @pytest.mark.parametrize("name", ["ve.dll", "files.part"])
