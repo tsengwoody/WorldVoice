@@ -456,6 +456,48 @@ def test_saving_writes_the_characters_and_keeps_them_after_a_later_cancel(monkey
 	assert panel.base_calls == ["makeSettings", "onSave", "onDiscard"]
 
 
+def record_updates(monkeypatch, env):
+	"""Put each update of the pipeline settings, as its changes, among the calls NVDA's panel got."""
+	update = env.pipeline_settings.update
+	monkeypatch.setattr(
+		env.pipeline_settings,
+		"update",
+		lambda **changes: env.panel.base_calls.append(changes) or update(**changes),
+	)
+
+
+def test_saving_stores_the_characters_and_the_sizes_in_one_update_before_nvda_saves(monkeypatch):
+	env = open_panel(monkeypatch, Driver(ALL))
+	panel = env.panel
+	panel.punctuationPauseCharactersEdit.SetValue(" .,")
+	panel.groupSizeSpin.SetValue(5)
+	panel.segmentLengthSpin.SetValue(60)
+	record_updates(monkeypatch, env)
+
+	panel.onSave()
+
+	# One update, so subscribers see every value together.
+	changes = {"punctuation_pause_characters": " .,", "group_size": 5, "segment_length": 60}
+	assert panel.base_calls == ["makeSettings", changes, "onSave"]
+
+
+def test_cancel_restores_what_the_settings_ring_changed_since_the_last_save(monkeypatch):
+	env = open_panel(monkeypatch, Driver(ALL), itemWaitFactor=10)
+	panel, pipeline = env.panel, env.conf["WorldVoice"]["pipeline"]
+	env.pipeline_settings.update(item_wait_factor=40)
+	record_updates(monkeypatch, env)
+	panel.onDiscard()
+	# Only what differs, and after NVDA has restored its own settings.
+	assert panel.base_calls == ["makeSettings", "onDiscard", {"item_wait_factor": 10}]
+	assert pipeline["itemWaitFactor"] == 10
+
+	env.pipeline_settings.update(item_wait_factor=40)
+	panel.onSave()  # NVDA's Apply
+	env.pipeline_settings.update(item_wait_factor=70)
+	panel.onDiscard()
+	assert pipeline["itemWaitFactor"] == 40
+
+
 def test_cancel_without_save_keeps_the_stored_group_size(monkeypatch):
 	env = open_panel(monkeypatch, Driver(ALL), groupSize=4)
 	panel = env.panel

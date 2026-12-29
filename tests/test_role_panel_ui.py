@@ -902,3 +902,16 @@ def test_cancel_after_worldvoice_ended_raises_nothing(ui, change_synth):
 	ui.panel.onDiscard()
 	# WorldVoice undid the open edit itself when it ended, and refuses to do so again.
 	assert (ui.env.shown, ui.presenter.calls, ui.panel._edited) == ([], [], False)
+
+
+def test_only_the_end_of_the_panel_itself_closes_the_presenter(ui):
+	# The destruction of a child control reaches the panel too.
+	skipped = []
+	for source, closed in ((ui.panel._localesChoice, []), (ui.panel, [("close",)])):
+		event = SimpleNamespace(
+			GetEventObject=lambda source=source: source,
+			Skip=lambda: skipped.append(True),
+		)
+		ui.panel._onDestroy(event)
+		assert ui.presenter.calls == closed
+	assert skipped == [True, True]

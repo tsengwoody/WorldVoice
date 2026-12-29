@@ -523,6 +523,24 @@ def test_engine_panel_restarts_after_the_next_save_when_another_panel_failed(mon
 	)
 
 
+def test_engine_panel_does_not_restart_when_the_switches_were_not_stored(monkeypatch):
+	env = engine_env(monkeypatch, {}, answers=[YES])
+	panel, _sizer = build_panel(env, "SpeechEngineSettingsPanel")
+	panel._checkBoxes["VE"].SetValue(True)
+	logged = []
+	log = SimpleNamespace(error=lambda *args, **kwargs: logged.append((args, kwargs)))
+	monkeypatch.setattr(env.panels.base, "log", log)
+
+	def fail(values):
+		raise OSError("disk")
+
+	monkeypatch.setattr(env.panels.engine.engine_switches, "store", fail)
+	assert press_ok_or_apply(panel)
+	assert (env.conf["WorldVoice"]["engine"], env.popped, env.queued) == ({}, [], [])
+	assert logged == [(("WorldVoice: failed to save %s settings", "engine"), {"exc_info": True})]
+	assert len(env.beeps) == 1
+
+
 def test_engine_panel_taking_the_change_back_with_no_also_takes_back_the_restart(monkeypatch):
 	env = engine_env(monkeypatch, {}, answers=[YES, NO])
 	panel, _sizer = build_panel(env, "SpeechEngineSettingsPanel")
@@ -838,8 +856,12 @@ def test_log_panel_declined_enable_never_stores_logging_on(monkeypatch):
 	env.confirm_answer[0] = env.wx.NO
 	panel, _sizer = build_panel(env, "LogSettingsPanel")
 	panel._enableCheckbox.SetValue(True)
+	fire(panel._enableCheckbox, "EVT_CHECKBOX", panel=panel)
+	assert all(box.enabled for box in panel._checkBoxes.values())
 
 	assert panel.isValid() is True
+	assert panel._enableCheckbox.value is False
+	assert not any(box.enabled for box in panel._checkBoxes.values())
 	panel.onSave()
 
 	assert env.log["enable"] is False
@@ -858,7 +880,7 @@ def test_panels_for_another_synth_show_the_same_read_only_notice(monkeypatch, na
 	env = load_settings_dialog(monkeypatch, synth=SimpleNamespace(name="espeak"))
 	wx = env.wx
 	panel, sizer = build_panel(env, name)
-	# detection_settings is None in this harness: saving must not reach it.
+	monkeypatch.setattr(env.detection_settings, "update", lambda **changes: pytest.fail("stored"))
 	for method in AFTER[name]:
 		getattr(panel, method)()
 	(item,) = sizer.items
