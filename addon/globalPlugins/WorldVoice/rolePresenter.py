@@ -94,24 +94,15 @@ class RolePanelPresenter:
 
 	def setParameterConsistency(self, enabled: bool) -> None:
 		if enabled and not self.keepParameters:
-			settings = self._manager.settings
-			self._beforeParameterPreview = {
-				key: {parameter: settings.state(key).get(parameter) for parameter in PARAMETER_NAMES}
-				for key in settings.names()
-			}
+			self._beforeParameterPreview = self._manager.settings.remember(PARAMETER_NAMES)
 			self.keepParameters = True
 			self._manager.preview_voice_parameter_consistent(self._manager.default_voice_instance)
 		elif not enabled and self.keepParameters:
 			self.keepParameters = False
 			# Undo only this dialog's preview, keeping other edits made before it.
 			# A voice first loaded during the preview goes back to its loaded values.
-			record = self._beforeParameterPreview
-			if record is not None:
-				settings = self._manager.settings
-				for key in settings.names():
-					state = settings.state(key)
-					values = record.get(key) or {p: state.baseline(p) for p in PARAMETER_NAMES}
-					state.update(**values)
+			if self._beforeParameterPreview is not None:
+				self._manager.settings.restore(self._beforeParameterPreview, PARAMETER_NAMES)
 			self._beforeParameterPreview = None
 
 	# Transaction

@@ -1,6 +1,6 @@
 """Thread-safe pending voice settings, independent of persistence and engines."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from threading import RLock
 from typing import Protocol
 
@@ -157,6 +157,28 @@ class VoiceSettingsStore:
 
 	def snapshot(self, key: str) -> VoiceSnapshot:
 		return self.state(key).snapshot()
+
+	def remember(self, names: Iterable[str]) -> dict[str, dict[str, SettingValue]]:
+		"""The current values of the settings in names, for every voice with a state."""
+		names = tuple(names)
+		record = {}
+		for key in self.names():
+			state = self.state(key)
+			with state._lock:
+				record[key] = {name: state.get(name) for name in names}
+		return record
+
+	def restore(self, record: Mapping[str, Mapping[str, SettingValue]], names: Iterable[str]) -> None:
+		"""Set the settings in names back to the values in record.
+
+		A voice that was loaded after remember is not in record; it goes back to its baseline.
+		"""
+		names = tuple(names)
+		for key in self.names():
+			state = self.state(key)
+			with state._lock:
+				before = record[key].__getitem__ if key in record else state.baseline
+				state.update(**{name: before(name) for name in names})
 
 	def commit(self, key: str, *, everything: bool = False) -> None:
 		"""Save the values changed since the voice was loaded or saved; with everything, all of them.

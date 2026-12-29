@@ -275,3 +275,45 @@ def test_no_thread_sees_a_state_before_it_inherits(store, repo):
 		assert first.result(WAIT_TIMEOUT) is second.result(WAIT_TIMEOUT)
 	assert second.result().get("rate") == 83
 	assert repo.loads == ["Fake:a"]
+
+
+NAMES = ("rate", "pitch")
+
+
+def test_restore_goes_back_to_what_was_remembered(store):
+	a, b = store.ensure(make_spec()), store.ensure(make_spec("Fake:b"))
+	a.update(rate=61)  # Pending, so neither the baseline nor the stored value.
+	record = store.remember(NAMES)
+	assert record == {"Fake:a": {"rate": 61, "pitch": 50}, "Fake:b": {"rate": 50, "pitch": 50}}
+	for state in (a, b):
+		state.update(rate=80, pitch=20)
+	assert record["Fake:a"] == {"rate": 61, "pitch": 50}
+	store.restore(record, NAMES)
+	assert store.remember(NAMES) == record
+
+
+def test_a_voice_loaded_after_remembering_goes_back_to_its_baseline(store, repo):
+	repo.values["Fake:b"] = {"rate": 33}
+	record = store.remember(NAMES)
+	assert record == {}
+	late = store.ensure(make_spec("Fake:b"))
+	late.update(rate=80, pitch=20)
+	store.restore(record, NAMES)
+	assert store.remember(NAMES) == {"Fake:b": {"rate": 33, "pitch": 50}}
+
+
+def test_restore_leaves_the_other_settings_alone(store):
+	known = store.ensure(make_spec())
+	record = store.remember((*NAMES, "volume"))
+	late = store.ensure(make_spec("Fake:b"))
+	for state in (known, late):
+		state.update(rate=80, volume=20, variant="bright", waitfactor=5)
+	store.restore(record, NAMES)
+	for state in (known, late):
+		snapshot = state.snapshot()
+		assert (snapshot.rate, snapshot.volume, snapshot.variant, snapshot.waitfactor) == (
+			50,
+			20,
+			"bright",
+			5,
+		)

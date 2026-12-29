@@ -32,6 +32,13 @@ def test_ui_uses_only_public_driver_hooks():
 		assert "._voiceManager" not in source and ".uwv =" not in source, str(path.relative_to(ADDON))
 
 
+def test_the_plugin_leaves_the_state_of_a_voice_to_the_store():
+	# The store reads and writes each voice in one step under its lock (remember and restore).
+	for path in PLUGIN.rglob("*.py"):
+		source = path.read_text(encoding="utf-8")
+		assert ".state(" not in source and ".baseline(" not in source, str(path.relative_to(ADDON))
+
+
 def called_names(node):
 	return {n.func.id for n in ast.walk(node) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
 
