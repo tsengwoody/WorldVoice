@@ -1582,3 +1582,7 @@ def test_cancel_during_a_paused_final_idle_publishes_no_done(env):
 	env.driver.cancel()
 	finish(call)
 	assert env.dones == []
+
+
+def test_onecore_names_only_settings_nvdas_driver_has(env):
+	assert env.outer.Voice.supportedSettings() == ["voice", "rate", "rateBoost", "pitch", "volume"]

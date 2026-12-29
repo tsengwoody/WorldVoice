@@ -724,4 +724,4 @@ class Voice(BaseVoice):
 
 	@classmethod
 	def supportedSettings(cls):
-		return ["voice", "rate", "rateBoost", "pitch", "volume", "useWasapi"]
+		return ["voice", "rate", "rateBoost", "pitch", "volume"]
