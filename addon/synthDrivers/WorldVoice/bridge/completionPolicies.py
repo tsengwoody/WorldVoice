@@ -94,11 +94,7 @@ class CompletionPolicy:
 		if not support.supported and not support.reason:
 			return unsupported("The wrapper has no supported adapter/native drain profile")
 		if support.supported and not self.forceUnverifiedDrain:
-			return DrainSupport(
-				False,
-				support.profile,
-				f"DRAIN is switched off by the setting legacyDone: {support.reason}",
-			)
+			return DrainSupport(False, support.profile, "DRAIN is switched off by the setting legacyDone")
 		return support
 
 	def contractFor(

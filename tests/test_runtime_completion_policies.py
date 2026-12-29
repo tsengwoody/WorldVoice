@@ -157,7 +157,7 @@ def test_an_unsupported_profile_names_the_module_of_the_engine(env):
 	assert (support.supported, support.profile) == (False, "IBM")
 
 
-def test_disabled_force_switch_reports_the_wrapper_reason(env):
+def test_the_setting_is_the_only_reason_reported_when_it_switches_drain_off(env):
 	pair = fake_voice(env, reason="DRAIN explicitly enabled; playback is unverified")
 	policy = policies_of(env).CompletionPolicy(forceUnverifiedDrain=False)
 	contract, support = policy.contractFor(
@@ -167,9 +167,7 @@ def test_disabled_force_switch_reports_the_wrapper_reason(env):
 		audioMode="default",
 	)
 	assert support.supported is False and support.profile == "test-profile"
-	assert support.reason == (
-		"DRAIN is switched off by the setting legacyDone: DRAIN explicitly enabled; playback is unverified"
-	)
+	assert support.reason == "DRAIN is switched off by the setting legacyDone"
 	assert contract.mode is env.models.CompletionMode.LEGACY_DONE
 	assert policies_of(env).CompletionPolicy().forceUnverifiedDrain is True
 
