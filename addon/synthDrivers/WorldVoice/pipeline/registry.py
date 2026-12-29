@@ -113,7 +113,7 @@ def _stage_handler(log_key, fn, switches):
 
 	The input and the result are read here, into lists: read lazily, a stage's exception would surface
 	in a later handler, and NVDA's Filter.apply would keep a generator that has nothing left to speak.
-	So a stage must not change the list it gets, which is spoken when the stage fails. The first
+	The stage gets a copy of the input, which is spoken as it was when the stage fails. The first
 	failure of an outage is logged; the next success of the same stage ends the outage.
 	"""
 	failing = False
@@ -124,7 +124,7 @@ def _stage_handler(log_key, fn, switches):
 		try:
 			ctx = current_context()
 			settings = pipeline_settings.effective(ctx.supports_roles)
-			result = _run_logged(log_key, fn, speech_sequence, settings, ctx, switches)
+			result = _run_logged(log_key, fn, list(speech_sequence), settings, ctx, switches)
 			# Only WorldVoice tells the pauses apart; another synth gets plain breaks.
 			result = list(result) if ctx.supports_roles else _plain_breaks(result)
 		except Exception:

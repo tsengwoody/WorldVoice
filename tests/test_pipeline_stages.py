@@ -249,6 +249,45 @@ def test_a_failing_stage_is_skipped(monkeypatch, name, after_first_item, roles):
 	assert len(errors) == 1 and name in message % tuple(arguments) and options == {"exc_info": True}
 
 
+def record_stages(monkeypatch, module):
+	"""Turn on the log of speech_viewer; return the rows written, without their id."""
+	sys.modules["config"].conf["WorldVoice"]["log"] = {"enable": True, "speechViewer": True}
+	rows = []
+	monkeypatch.setattr(module.registry, "pl", SimpleNamespace(write=lambda _id, *row: rows.append(row)))
+	return rows
+
+
+@pytest.mark.parametrize("recording", [False, True])
+def test_a_stage_that_changes_its_input_and_fails_changes_nothing(monkeypatch, recording):
+	module, _ = load_pipeline_module(monkeypatch, punctuation_settings(0))
+	recorded_errors(monkeypatch, module)
+	if recording:
+		record_stages(monkeypatch, module)
+	monkeypatch.setattr(module.registry, "current_context", lambda: module.GENERIC_CONTEXT)
+
+	def stage_function(sequence, settings, ctx):
+		sequence[0] = "changed"
+		sequence.pop()
+		raise RuntimeError("a bug in the stage")
+
+	assert module.Stage("speech_viewer", stage_function).handler(iter(["a", "b"])) == ["a", "b"]
+
+
+def test_a_stage_that_fails_while_its_log_is_recorded_is_skipped(monkeypatch):
+	module, _ = load_pipeline_module(monkeypatch, punctuation_settings(0))
+	errors = recorded_errors(monkeypatch, module)
+	rows = record_stages(monkeypatch, module)
+	monkeypatch.setattr(module.registry, "current_context", lambda: module.GENERIC_CONTEXT)
+
+	def stage_function(sequence, settings, ctx):
+		yield "changed"
+		raise RuntimeError("a bug in the stage")
+
+	assert module.Stage("speech_viewer", stage_function).handler(iter(["a", "b"])) == ["a", "b"]
+	assert rows == [("speech_viewer", "before", ["a", "b"])]
+	assert len(errors) == 1
+
+
 def test_a_failing_stage_is_logged_once_per_outage(monkeypatch):
 	module, _ = load_pipeline_module(monkeypatch, punctuation_settings(0))
 	errors = recorded_errors(monkeypatch, module)
