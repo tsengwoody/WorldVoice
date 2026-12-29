@@ -148,6 +148,15 @@ def test_unconfirmed_profile_falls_back_with_concrete_reason(env, failure, reaso
 	assert contract.mode is env.models.CompletionMode.LEGACY_DONE
 
 
+def test_an_unsupported_profile_names_the_module_of_the_engine(env):
+	# An engine package is a top-level module, not one below WorldVoice's driver package.
+	pair = fake_voice(env, engine="IBM")
+	pair.voice.__module__ = "IBM"
+	policy = policies_of(env).CompletionPolicy()
+	support = policy.drainSupport(pair.voice, object(), nvdaVersion="2026.1", audioMode="default")
+	assert (support.supported, support.profile) == (False, "IBM")
+
+
 def test_disabled_force_switch_reports_the_wrapper_reason(env):
 	pair = fake_voice(env, reason="DRAIN explicitly enabled; playback is unverified")
 	policy = policies_of(env).CompletionPolicy(forceUnverifiedDrain=False)

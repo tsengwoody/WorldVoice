@@ -72,7 +72,7 @@ class CompletionPolicy:
 		audioMode: str,
 	) -> DrainSupport:
 		"""Ask the opened core of a Voice that declares a drain profile."""
-		moduleName = __package__.rsplit(".", 1)[0] + ".driver." + voiceClass.engine
+		moduleName = voiceClass.__module__
 
 		def unsupported(reason):
 			return DrainSupport(False, moduleName, reason)
