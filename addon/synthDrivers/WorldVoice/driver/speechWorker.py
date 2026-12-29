@@ -58,7 +58,7 @@ class SpeechWorker:
 			if admitted is None:
 				return
 			with self._host.bound_callback(admitted):
-				while self._indexes:
+				while self._indexes and admitted.is_valid():
 					index = self._indexes.popleft()
 					synthIndexReached.notify(synth=self._core, index=index)
 					if index == upTo:
@@ -78,7 +78,7 @@ class SpeechWorker:
 		return current
 
 	def terminate(self, cancel: Callable[[], object]) -> bool:
-		"""End all speech through cancel(), the core's, and the worker; return False when that was done before.
+		"""End all speech through cancel(), the core's, and the worker; return False when it was done before.
 
 		Call it on NVDA's main thread. It waits for the worker without a limit, because the worker uses what
 		the engine releases next. So a cancel() that fails must still have stopped the native work.
@@ -104,9 +104,8 @@ class SpeechWorker:
 		host = self._host
 		with self.condition:
 			self.condition.wait_for(lambda: self.stopGate.clear)
-			self._queued.pop(id(record))
-			if record.closed:
-				# cancel() or a control error already abandoned this queued record.
+			if self._queued.pop(id(record)) is None:
+				# cancel() or a control error has taken it, and abandons it.
 				return
 			self._indexes = indexes
 			host.begin(record)
@@ -124,9 +123,7 @@ class SpeechWorker:
 		if host.retire(record) is None:
 			# A segment: its own event says that it has ended.
 			return
-		try:
-			# The host still marks the record at a cancel or terminate, until forget().
-			if not record.cancelled:
-				synthDoneSpeaking.notify(synth=self._core)
-		finally:
-			host.forget(record)
+		# The host still marks the record at a cancel or terminate, until forget().
+		if not record.cancelled:
+			synthDoneSpeaking.notify(synth=self._core)
+		host.forget(record)

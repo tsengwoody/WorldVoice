@@ -156,8 +156,8 @@ def test_every_strategy_feeds_and_plays_out_its_audio(engine_source):
 
 
 # The latch rule lives in runtime/engineControl.py. Wrappers with their own native queue latch
-# only through one ControlFaultPolicy, their own or that of a SpeechWorker; eSpeak, whose queue is NVDA's, only through
-# LeasedPlayer's default stop hook.
+# only through one ControlFaultPolicy, their own or that of a SpeechWorker; eSpeak, whose queue is
+# NVDA's, only through LeasedPlayer's default stop hook.
 def test_no_wrapper_calls_latch_control_error(engine_source):
 	offenders = [
 		node.lineno
