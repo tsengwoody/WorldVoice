@@ -104,17 +104,20 @@ class UnicodeDetectionSettingsPanel(SettingsPanel):
 		}
 
 	def _addScriptChoice(self, helper, script, label):
-		"""A choice of the available two-letter languages written in script."""
+		"""A choice of the available two-letter languages written in script, and of the stored one."""
 		candidates = set(SCRIPT_LANGUAGES[script])
-		locales = sorted(candidates & {locale for locale in self._locales if len(locale) == 2})
-		names = [self.localesToNames[locale] for locale in locales]
-		choice = helper.addLabeledControl(label, wx.Choice, choices=names)
+		offered = candidates & {locale for locale in self._locales if len(locale) == 2}
 		stored = self._detection.script_language[script]
-		try:
+		# Without the stored language in the list, saving the panel would replace it unasked.
+		locales = sorted(offered | {stored}) if offered else []
+		names = [
+			self.localesToNames[locale] if locale in offered else self._manager.catalog.readable_name(locale)
+			for locale in locales
+		]
+		choice = helper.addLabeledControl(label, wx.Choice, choices=names)
+		if locales:
 			choice.Select(locales.index(stored))
-		except ValueError:
-			choice.Select(0)
-		if not names:
+		else:
 			choice.Disable()
 		return choice, locales
 

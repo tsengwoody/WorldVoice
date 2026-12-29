@@ -52,6 +52,7 @@ def build(env, languages, stored, table=None):
 	manager = SimpleNamespace(
 		languages=languages,
 		locales_to_names_map={locale: f"<{locale}>" for locale in languages},
+		catalog=SimpleNamespace(readable_name=lambda locale: f"name of {locale}"),
 	)
 	synth = Synth(manager)
 	environment = {
@@ -127,9 +128,31 @@ def test_save_writes_each_enabled_choice(env):
 	) == ("en", "zh", "ar", "ru", "hi")
 
 
-def test_stored_language_not_offered_selects_the_first(env):
-	built = build(env, LANGUAGES, {"latinCharactersLanguage": "xx"})
-	assert built.added[1].selection == 0
+@pytest.mark.parametrize(
+	("stored", "choices", "selection"),
+	[
+		("de", ["name of de", "<en>", "<fr>"], 0),
+		("eu", ["<en>", "name of eu", "<fr>"], 1),
+		("xx", ["<en>", "<fr>", "name of xx"], 2),
+	],
+)
+def test_a_stored_language_that_is_not_offered_is_listed_and_kept(env, stored, choices, selection):
+	# For example another engine's language while engine consistency is on.
+	built = build(env, LANGUAGES, {"latinCharactersLanguage": stored})
+	latin = built.added[1]
+	assert (latin.choices, latin.selection, latin.enabled) == (choices, selection, True)
+	built.added[TIMING].Select(0)
+	built.panel.onSave()
+	assert built.switching["latinCharactersLanguage"] == stored
+	assert built.notified == [{"timing"}]
+
+
+def test_another_language_can_replace_one_that_is_not_offered(env):
+	built = build(env, LANGUAGES, {"latinCharactersLanguage": "eu"})
+	built.added[1].Select(2)
+	built.panel.onSave()
+	assert built.switching["latinCharactersLanguage"] == "fr"
+	assert built.notified == [{"script_language"}]
 
 
 def test_stored_timing_not_offered_selects_the_first(env):
@@ -205,7 +228,7 @@ def test_saving_the_shared_characters_choice(env):
 
 def test_saving_follow_keeps_an_unknown_stored_mode(env):
 	# An unknown stored mode reads as follow, so saving follow writes nothing and the value stays for
-	# a later version that knows it; unknown script and timing values are rewritten.
+	# a later version that knows it; an unknown timing is rewritten.
 	built = build(env, LANGUAGES, {"sharedCharactersMode": "nearest"})
 	built.panel.onSave()
 	assert built.switching["sharedCharactersMode"] == "nearest"
