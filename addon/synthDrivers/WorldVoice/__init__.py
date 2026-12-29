@@ -47,7 +47,7 @@ from .pipeline.languageCommands import (
 	lang_cmd_to_voice,
 )
 from .pipeline.numberStages import detect_with_number_language
-from .pipeline.registry import listable, order_move_to_start_register
+from .pipeline.registry import listable
 from .pipeline.scope import pipeline_scope
 from .pipeline.settings import (
 	NUMBER_LANGUAGE_CHOICES,
@@ -542,7 +542,7 @@ class SynthDriver(BaseSynthDriver):
 		return detection_settings.get().timing
 
 	def _onDetectionSettings(self, settings, changed):
-		# Only the timing decides the filter registration; refreshing also reorders NVDA's filters.
+		# Only the timing decides the filter registration.
 		if "timing" in changed:
 			self.refreshLanguageDetection()
 
@@ -550,13 +550,13 @@ class SynthDriver(BaseSynthDriver):
 		"""Register language detection as an NVDA filter only when it runs before NVDA's processing.
 
 		Called when uwv or the detection timing changes, and each time NVDA loads the settings, such as
-		on a profile switch. Repeating it changes nothing.
+		on a profile switch. Repeating it changes nothing. The pipeline stages run before it without
+		being moved here: a new filter goes last, and registering the stages moves them to the front.
 		"""
 		# Before the first load uwv has to be missing, not False: NVDA gives only a missing setting its
 		# default. loadSettings comes here also when it stops before it reaches uwv.
 		if getattr(self, "uwv", False) and self._detectLanguageTiming() == "before":
 			filter_speechSequence.register(self.addDetectedLanguageCommands)
-			order_move_to_start_register()
 		else:
 			filter_speechSequence.unregister(self.addDetectedLanguageCommands)
 

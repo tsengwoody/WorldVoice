@@ -172,7 +172,6 @@ def connect_detection(monkeypatch, synth, env):
 	unchanged = lambda sequence, *args: sequence
 	for name, value in {
 		"filter_speechSequence": speech_filter,
-		"order_move_to_start_register": lambda: None,
 		"detection_settings": SimpleNamespace(get=timing),
 		"inject_langchange_reorder": unchanged,
 		"deduplicate_language_command": unchanged,

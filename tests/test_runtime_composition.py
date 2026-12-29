@@ -675,7 +675,7 @@ def test_entry_point_imports_real_ledger_and_completion_policy(monkeypatch, nvda
 	stub(
 		package + ".pipeline.registry",
 		LOG_SWITCHES=(),
-		**{name: lambda *args: None for name in ("order_move_to_start_register", "listable")},
+		listable=lambda *args: None,
 	)
 	stub(
 		package + ".pipeline.settings",
