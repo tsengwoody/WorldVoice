@@ -24,7 +24,8 @@ def _construction_environment(failure, changes, close_error=None):
 	settings_dialogs = types.SimpleNamespace(VoiceSettingsPanel=panel)
 	speech_api = types.SimpleNamespace(speakSpelling=spelling)
 	gui = types.SimpleNamespace(settingsDialogs=settings_dialogs)
-	speech = types.SimpleNamespace(speech=speech_api)
+	# NVDA's package offers its module's function under a second name.
+	speech = types.SimpleNamespace(speech=speech_api, speakSpelling=spelling)
 	detectors = []
 
 	class TaskManager:
@@ -202,6 +203,7 @@ def _construction_environment(failure, changes, close_error=None):
 		environment=environment,
 		settings_dialogs=settings_dialogs,
 		panel=panel,
+		speech=speech,
 		speech_api=speech_api,
 		spelling=spelling,
 		repositories=repositories,
@@ -220,7 +222,7 @@ def test_failed_synth_construction_releases_acquired_resources(failure):
 		load_synth_class(environment)()
 
 	assert settings_dialogs.VoiceSettingsPanel is panel
-	assert speech_api.speakSpelling is spelling
+	assert speech_api.speakSpelling is built.speech.speakSpelling is spelling
 	assert "task stopped" in changes
 	assert "bridge stopped" in changes
 	assert changes.index("task stopped") < changes.index("bridge stopped")
@@ -242,13 +244,39 @@ def test_a_running_driver_replaces_the_panel_and_spelling_until_it_ends():
 	driver = load_synth_class(built.environment)()
 	assert built.settings_dialogs.VoiceSettingsPanel is built.environment["WorldVoiceVoiceSettingsPanel"]
 	assert built.speech_api.speakSpelling == driver.patchedSpeakSpelling
+	assert built.speech.speakSpelling is built.speech_api.speakSpelling
 	assert driver._voiceManager.waitfactor == 1
 	assert changes.count("pipeline started") == 1
 	assert "pipeline stopped" not in changes
 	driver.terminate()
 	assert built.settings_dialogs.VoiceSettingsPanel is built.panel
-	assert built.speech_api.speakSpelling is built.spelling
+	assert built.speech_api.speakSpelling is built.speech.speakSpelling is built.spelling
 	assert changes.count("pipeline stopped") == 1
+
+
+def test_a_package_spelling_function_of_another_add_on_is_left_alone():
+	built = _construction_environment(None, [])
+	foreign = built.speech.speakSpelling = object()
+	driver = load_synth_class(built.environment)()
+	assert built.speech.speakSpelling is foreign
+	assert built.speech_api.speakSpelling == driver.patchedSpeakSpelling
+	driver.terminate()
+	assert built.speech.speakSpelling is foreign
+	assert built.speech_api.speakSpelling is built.spelling
+
+
+def test_a_package_that_refuses_the_spelling_patch_leaves_nothing_patched():
+	built = _construction_environment(None, [])
+
+	class Package:
+		speech = built.speech_api
+		speakSpelling = property(lambda self: built.spelling)
+
+	built.environment["speech"] = Package()
+	built.environment["VoiceManager"].terminate = lambda self, *, commit=True: None
+	with pytest.raises(AttributeError, match="speakSpelling"):
+		load_synth_class(built.environment)()
+	assert built.speech_api.speakSpelling is built.spelling
 
 
 def test_detection_settings_unsubscribe_before_the_filter_unregisters():

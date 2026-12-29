@@ -272,11 +272,7 @@ class SynthDriver(BaseSynthDriver):
 			)
 
 			with timed(nvdaLog, "speakSpelling patch"):
-				self._realSpellingFunc = speech.speech.speakSpelling
-				self._teardown.add(
-					"spelling function restore",
-					patch_attribute(speech.speech, "speakSpelling", self.patchedSpeakSpelling),
-				)
+				self._patchSpelling()
 
 			with timed(nvdaLog, "LanguageDetector"):
 				self._languageDetector = LanguageDetector(
@@ -303,6 +299,27 @@ class SynthDriver(BaseSynthDriver):
 			with timed(nvdaLog, "pipeline register"):
 				self._teardown.add("pipeline cleanup", pipeline_scope.worldvoice_ended)
 				pipeline_scope.worldvoice_started()
+
+	def _patchSpelling(self):
+		"""Replace NVDA's speakSpelling under both of its names, until the synth ends.
+
+		speech.speech calls it for lines, words and typed characters; the commands that spell a title,
+		the focus, the selection and so on call the name the speech package offers.
+		"""
+		self._realSpellingFunc = speech.speech.speakSpelling
+		patched = self.patchedSpeakSpelling
+		restores = []
+
+		def restore():
+			for restoreOne in restores:
+				restoreOne()
+
+		# First, so a second patch that fails leaves nothing patched.
+		self._teardown.add("spelling function restore", restore)
+		restores.append(patch_attribute(speech.speech, "speakSpelling", patched))
+		# Another add-on's function under the package name stays: ours would bypass it or be called by it.
+		if speech.speakSpelling is self._realSpellingFunc:
+			restores.append(patch_attribute(speech, "speakSpelling", patched))
 
 	def terminate(self, *, commit=True):
 		if self._terminated:
@@ -378,7 +395,8 @@ class SynthDriver(BaseSynthDriver):
 		)
 
 	def patchedSpeakSpelling(self, text, locale=None, useCharacterDescriptions=False, priority=None):
-		if self.uwv and config.conf["speech"]["trustVoiceLanguage"]:
+		# NVDA says "blank" for a text that is empty or None; detection has no part to give for it.
+		if text and self.uwv and config.conf["speech"]["trustVoiceLanguage"]:
 			for part, loc in self._languageDetector.process_for_spelling(text, locale):
 				self._realSpellingFunc(part, loc, useCharacterDescriptions, priority=priority)
 		else:

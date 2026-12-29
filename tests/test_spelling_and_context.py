@@ -2,7 +2,9 @@
 
 import types
 
+import pytest
 from addon_loader import WORLDVOICE, load_definitions, load_source
+from detector_harness import load_language_detection
 
 
 def _driver_methods(*names, trust_voice_language=True):
@@ -35,6 +37,23 @@ def test_spelling_passes_through_otherwise():
 		synth, calls = _spelling_synth(uwv=uwv, trust_voice_language=trust)
 		synth.patchedSpeakSpelling("ab", "fr", False, priority=1)
 		assert calls == [(("ab", "fr", False), {"priority": 1})]
+
+
+@pytest.mark.parametrize("text", ["", None, " "])
+def test_text_without_characters_is_spelled_by_nvda_once(stub_modules, monkeypatch, text):
+	# NVDA says "blank" for an empty text, and passes None for a focus without a name. The real
+	# detector yields nothing for the one and raises for the other.
+	detection = load_language_detection(stub_modules, monkeypatch)
+	synth, calls = _spelling_synth(uwv=True, trust_voice_language=True)
+	synth._languageDetector = detection.module.LanguageDetector(
+		["en", "fr"],
+		settings=detection.settings,
+		language=lambda: "en",
+		number_language=lambda: "default",
+		is_internal_break=detection.breaks.is_internal_break,
+	)
+	synth.patchedSpeakSpelling(text, "fr", priority=1)
+	assert calls == [((text, "fr", False), {"priority": 1})]
 
 
 def _context_module(stub_modules, synth, get_synth=None):
