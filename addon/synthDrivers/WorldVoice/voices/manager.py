@@ -133,6 +133,8 @@ class VoiceManager:
 		for resource in self._resources.values():
 			resource.published = False
 		if commit:
+			# The Speech Role panel may be open. What the user has not confirmed there is not saved.
+			self.settings.end_edit()
 			for key in self.settings.names():
 				try:
 					self.settings.commit(key)

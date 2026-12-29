@@ -454,7 +454,7 @@ def test_voice_manager_logs_close_failures_under_the_published_engine_name(monke
 	manager.task_manager = object()
 	manager._terminated = False
 	manager._instance_cache = {}
-	manager.settings = types.SimpleNamespace(names=lambda: ())
+	manager.settings = types.SimpleNamespace(names=lambda: (), end_edit=lambda: None)
 	manager._bridge = types.SimpleNamespace(unbind=fail)
 	manager._resources = {
 		"published": module.EngineResource(

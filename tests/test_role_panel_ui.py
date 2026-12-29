@@ -898,6 +898,38 @@ def test_save_of_changes_to_an_ended_worldvoice_keeps_the_dialog_open_once(ui, c
 def test_cancel_after_worldvoice_ended_raises_nothing(ui, change_synth):
 	change_rate(ui)
 	change_synth(ui)
+	ui.presenter.calls.clear()
 	ui.panel.onDiscard()
-	assert ui.env.shown == []
-	assert ui.presenter.calls[-1] == ("discard",)
+	# WorldVoice undid the open edit itself when it ended, and refuses to do so again.
+	assert (ui.env.shown, ui.presenter.calls, ui.panel._edited) == ([], [], False)
+
+
+def destroy(panel):
+	panel._onDestroy(SimpleNamespace(GetEventObject=lambda: panel, Skip=lambda: None))
+
+
+def test_destroying_an_edited_panel_undoes_the_edit(ui):
+	# Without OK or Cancel, for example when NVDA exits: it ends its interface before the synthesizer.
+	change_rate(ui)
+	ui.presenter.calls.clear()
+	destroy(ui.panel)
+	assert ui.presenter.calls == [("discard",), ("close",)]
+
+
+@pytest.mark.parametrize("finish", ["onSave", "onDiscard", None])
+def test_destroying_a_panel_without_open_changes_undoes_nothing(ui, finish):
+	if finish:
+		change_rate(ui)
+		getattr(ui.panel, finish)()
+	ui.presenter.calls.clear()
+	destroy(ui.panel)
+	assert ui.presenter.calls == [("close",)]
+
+
+@pytest.mark.parametrize("change_synth", [rebuild, switch_away])
+def test_destroying_an_edited_panel_after_worldvoice_ended_only_closes_it(ui, change_synth):
+	change_rate(ui)
+	change_synth(ui)
+	ui.presenter.calls.clear()
+	destroy(ui.panel)
+	assert ui.presenter.calls == [("close",)]

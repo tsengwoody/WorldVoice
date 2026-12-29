@@ -277,6 +277,20 @@ def test_no_thread_sees_a_state_before_it_inherits(store, repo):
 	assert repo.loads == ["Fake:a"]
 
 
+def test_ending_an_edit_undoes_and_closes_it(store, repo):
+	store.end_edit()  # Without one it does nothing.
+	state = store.ensure(make_spec())
+	state.update(rate=61)
+	edit = store.begin_edit()
+	state.update(rate=81)
+	store.end_edit()
+	assert (state.get("rate"), repo.saves) == (61, [])
+	edit.close()
+	with pytest.raises(RuntimeError, match="closed"):
+		edit.discard()
+	store.begin_edit()
+
+
 NAMES = ("rate", "pitch")
 
 

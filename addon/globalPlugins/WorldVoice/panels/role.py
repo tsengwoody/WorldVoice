@@ -405,13 +405,16 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 	def onDiscard(self):
 		if self.disable or self._presenter is None:
 			return
-		self._presenter.discard()
+		# A WorldVoice that has ended undid the open edit itself.
+		if self._isCurrent():
+			self._presenter.discard()
 		self._edited = False
 
 	def _onDestroy(self, event):
 		# Child control destruction also bubbles through the panel.
 		if event.GetEventObject() is self:
-			self._closePresenter()
+			# Without OK or Cancel, for example when NVDA exits, the changes would be saved later on.
+			self._closePresenter(discard=self._edited and self._isCurrent())
 		event.Skip()
 
 	def onSave(self):

@@ -218,6 +218,13 @@ class VoiceSettingsStore:
 			self._edit = VoiceEditSession(self)
 			return self._edit
 
+	def end_edit(self) -> None:
+		"""Undo and close the open edit, if there is one: its values were only tried."""
+		with self._lock:
+			if self._edit is not None:
+				self._edit.discard()
+				self._edit.close()
+
 
 class VoiceEditSession:
 	"""A shared cancel baseline; the UI chooses apply or discard before close."""

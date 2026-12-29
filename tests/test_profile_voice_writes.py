@@ -419,6 +419,55 @@ def test_ok_in_the_speech_role_panel_with_nothing_changed_writes_nothing(
 	assert (voices_section(env.word), env.conf.dirty) == ({}, set())
 
 
+def test_ending_worldvoice_drops_values_that_were_only_tried(start):
+	word = {}
+	env = start(configuration({"VE:b": {"rate": "40"}}, voice="VE:a"), "word", word=word)
+	env.manager.get_voice_instance("VE:b")
+	env.conf.dirty.clear()
+	stored = copy.deepcopy((env.base, word))
+	panel = env.role_panel()
+	panel.setParameter("VE:b", "rate", 80)
+	panel.setVariant("VE:a", "bright")
+	env.manager.terminate()
+	assert ((env.base, word), env.conf.dirty) == (stored, set())
+	assert (env.store.snapshot("VE:b").rate, env.store.snapshot("VE:a").variant) == (40, "default")
+	panel.close()  # The panel may outlive WorldVoice.
+
+
+def test_values_changed_before_the_edit_are_still_stored(start):
+	env = start(configuration({}, voice="VE:a"))
+	env.manager.get_voice_instance("VE:b").rate = 61
+	panel = env.role_panel()
+	panel.setParameter("VE:b", "rate", 80)
+	panel.setParameter("VE:b", "pitch", 20)
+	env.manager.terminate()
+	assert voices_section(env.base) == {"VE:b": {"rate": 61}}
+
+
+@pytest.mark.parametrize("closed", [False, True])
+def test_ending_worldvoice_after_apply_keeps_the_applied_values(start, closed):
+	env = start(configuration({}, voice="VE:a"))
+	panel = env.role_panel()
+	panel.setParameter("VE:b", "rate", 80)
+	panel.apply()
+	if closed:
+		panel.close()
+	else:
+		panel.setParameter("VE:b", "rate", 90)  # Tried after Apply.
+	env.manager.terminate()
+	assert voices_section(env.base) == {"VE:b": {"rate": 80}}
+
+
+def test_a_ring_change_during_an_open_edit_is_kept_by_nvda(start):
+	env = start(configuration({}, voice="VE:a"))
+	panel = env.role_panel()
+	panel.setParameter("VE:b", "pitch", 80)
+	env.ring("rate", 70)
+	env.manager.terminate()
+	assert env.conf["speech"]["WorldVoice"]["rate"] == 70
+	assert voices_section(env.base) == {"VE:a": {"rate": 70}}
+
+
 def test_a_variant_chosen_in_the_speech_role_panel_survives_a_profile_switch(start):
 	base = configuration({"VE:a": {"variant": "old"}}, voice="VE:a", variant="old")
 	env = start(base, word={})
