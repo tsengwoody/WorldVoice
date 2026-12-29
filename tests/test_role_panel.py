@@ -140,9 +140,10 @@ def test_moving_a_slider_back_reaches_every_voice(real_panel):
 	real_panel.manager.get_voice_instance("VE:b")
 	panel._keepParameterConsistentCheckBox.SetValue(True)
 	fire(panel._keepParameterConsistentCheckBox, EVT_CHECKBOX, panel=panel)
-	before = store.snapshot("VE:a").rate
+	# The value at the start of the edit: the fixture has moved only the rate.
+	before = store.snapshot("VE:a").pitch
 	panel._edited = False
 	for value in (before + 7, before):
-		moveSlider(panel._sliders["rate"], value)
-		assert [store.snapshot(name).rate for name in ("VE:a", "VE:b")] == [value, value]
+		moveSlider(panel._sliders["pitch"], value)
+		assert [store.snapshot(name).pitch for name in ("VE:a", "VE:b")] == [value, value]
 		assert panel._edited is True
