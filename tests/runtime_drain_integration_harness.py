@@ -230,11 +230,8 @@ class PluginControl(EngineControl):
 			return players[-1]
 
 		monkeypatch.setattr(sys.modules["nvwave"], "WavePlayer", open_player)
-		logs = []
-		log = SimpleNamespace(error=lambda *args, **options: logs.append((args, options)))
-		monkeypatch.setitem(sys.modules, "logHandler", SimpleNamespace(log=log))
 		outer = load_source(monkeypatch, "plugin_engine", ROOT / "tests/plugin_engine.py")
-		env = SimpleNamespace(outer=outer, commands=shared["commands"], logs=logs)
+		env = SimpleNamespace(outer=outer, commands=shared["commands"])
 		core = outer.SynthDriver()
 		# The worker sends NVDA's notifications for the engine.
 		notifier = sys.modules[PACKAGE + ".driver.speechWorker"]

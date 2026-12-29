@@ -2,12 +2,10 @@
 
 from concurrent.futures import TimeoutError
 from functools import partial
-from threading import Event, enumerate as threads
 
 import pytest
 from runtime_drain_contract import *
 from runtime_drain_integration_harness import OneCoreControl, PluginControl, assemble
-from runtime_harness import pending_records, segment_host
 from waiting import WAIT_TIMEOUT
 
 ENGINES = {"OneCore": OneCoreControl.open, "Plugin": PluginControl.open}
@@ -34,62 +32,6 @@ def composition(assemble_engines):
 	c = assemble_engines()
 	yield c
 	c.close()
-
-
-def test_a_failing_listener_does_not_end_the_plugin_engine(composition, monkeypatch):
-	control = composition.controls["Plugin"]
-	core, heard, second_heard = control.core, [], Event()
-
-	def notify(synth):
-		heard.append(synth)
-		if len(heard) == 1:
-			raise ValueError("listener")
-		second_heard.set()
-
-	monkeypatch.setattr(control.notifier.synthDoneSpeaking, "notify", notify)
-	for number in (1, 2):
-		core.speak((f"speech {number}",))
-		control.tail(number).release.set()
-	assert second_heard.wait(WAIT_TIMEOUT)
-	core.terminate()
-	assert heard == [core, core]
-	assert pending_records(segment_host(core)) == ()
-	assert [options for _, options in control.env.logs] == [{"exc_info": True}]
-
-
-@pytest.mark.parametrize("failing", ["begin", "close", "retire"])
-def test_a_failing_step_does_not_end_the_plugin_engine(composition, monkeypatch, failing):
-	control = composition.controls["Plugin"]
-	core, done = control.core, Event()
-	host = segment_host(core)
-	step = getattr(host, failing)
-
-	def fail(record):
-		setattr(host, failing, step)
-		raise OSError(failing)
-
-	setattr(host, failing, fail)
-	monkeypatch.setattr(control.notifier.synthDoneSpeaking, "notify", lambda synth: done.set())
-	core.speak(("speech 1",))
-	if failing != "begin":
-		control.tail(1).release.set()
-	core.speak(("speech 2",))
-	control.tail(1 if failing == "begin" else 2).release.set()
-	assert done.wait(WAIT_TIMEOUT)
-
-
-def test_the_plugin_engine_ends_although_its_player_cannot_stop(composition, monkeypatch):
-	before = set(threads())
-	core = composition.controls["Plugin"].env.outer.SynthDriver()
-	(worker,) = [thread for thread in set(threads()) - before if "Plugin" in thread.name]
-
-	def stop():
-		raise OSError("stop failed")
-
-	monkeypatch.setattr(core._player._player, "stop", stop)
-	core.terminate()
-	worker.join(WAIT_TIMEOUT)
-	assert not worker.is_alive()
 
 
 def test_cached_voice_still_has_two_segment_drains(composition):

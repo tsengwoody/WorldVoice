@@ -74,6 +74,7 @@ class SynthDriver(BaseSynthDriver, SegmentHostSpeaker):
 
 	def cancel(self):
 		with self._segmentHost.admission():
+			# A real engine stops the synthesis of the record this returns.
 			self._worker.cancel()
 			self._player.stop()
 
