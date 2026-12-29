@@ -108,19 +108,12 @@ class _OneCorePlayer(LeasedPlayer):
 
 	def __init__(self, driver, player):
 		super().__init__(driver._segmentHost, player, idle_barrier=None)
-		self._driver = weakref.ref(driver)
 
 	def _callback(self, record, on_done):
 		# Indexes fire while the audio plays, after the callback closed and the
 		# worker retired the record. A segment's own callback checks its work;
 		# an ordinary one is NVDA's, as before.
 		return on_done
-
-	def _stop_failed(self, error):
-		driver = self._driver()
-		if driver is None:
-			return super()._stop_failed(error)
-		driver._failSegmentControl(error)
 
 
 @dataclass(eq=False)

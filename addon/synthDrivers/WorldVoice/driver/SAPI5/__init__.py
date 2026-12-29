@@ -228,12 +228,6 @@ class _SegmentPlayer(LeasedPlayer):
 			return super()._record_error(record, error)
 		driver._recordSegmentError(record, error)
 
-	def _stop_failed(self, error):
-		driver = self._driver()
-		if driver is None:
-			return super()._stop_failed(error)
-		driver._failSegmentControl(error)
-
 	def idle(self):
 		driver = self._driver()
 		if driver is None:
