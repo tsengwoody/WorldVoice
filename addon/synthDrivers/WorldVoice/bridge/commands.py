@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable, Iterator
 
-from speech.commands import BreakCommand, LangChangeCommand, SynthParamCommand
+from speech.commands import BreakCommand, IndexCommand, LangChangeCommand, SynthParamCommand
 
 from ..runtime.models import Pause, SelectVoice
 from ..speechCommands import WorldVoiceIndexCommand, WVLangChangeCommand
@@ -15,6 +15,19 @@ def _isTrackedParameter(command: object) -> bool:
 		command,
 		(LangChangeCommand, WVLangChangeCommand),
 	)
+
+
+def _isBlank(command: object) -> bool:
+	return isinstance(command, str) and not command.strip()
+
+
+def isSilent(command: object) -> bool:
+	"""Whether an engine says nothing for command, so that it needs no engine call of its own.
+
+	Blank text is the same here as in normalizeNvdaCommands, which yields the parameters of a segment
+	right before its first other text: so they always come together with that text.
+	"""
+	return isinstance(command, IndexCommand) or _isBlank(command)
 
 
 def normalizeNvdaCommands(sequence: Iterable[object]) -> Iterator[object]:
@@ -41,7 +54,7 @@ def normalizeNvdaCommands(sequence: Iterable[object]) -> Iterator[object]:
 				changed[type(command)] = command
 			if pending:
 				continue
-		elif isinstance(command, str) and command.strip() and pending:
+		elif pending and isinstance(command, str) and not _isBlank(command):
 			yield from changed.values()
 			pending = False
 		if isinstance(command, BreakCommand):

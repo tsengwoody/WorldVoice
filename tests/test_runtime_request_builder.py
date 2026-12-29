@@ -7,6 +7,7 @@ from threading import Event
 from types import SimpleNamespace
 
 import pytest
+from hypothesis import HealthCheck, given, settings, strategies as st
 from runtime_harness import (
 	FakePlayback,
 	RecordingOutput,
@@ -41,7 +42,7 @@ def builder(monkeypatch, rt):
 
 
 @pytest.fixture
-def recording_builder(builder):
+def recording_manager(builder):
 	class RecordingManager:
 		def __init__(self):
 			self.speech = []
@@ -71,10 +72,15 @@ def recording_builder(builder):
 			self.submit_count += 1
 			return True
 
-		def run(self, sequence, default="Fake:a"):
-			return builder.queue_speech_sequence(self, sequence, default, self.ports.get)
+		def run(self, sequence, default="Fake:a", **options):
+			return builder.queue_speech_sequence(self, sequence, default, self.ports.get, **options)
 
-	return RecordingManager()
+	return RecordingManager
+
+
+@pytest.fixture
+def recording_builder(recording_manager):
+	return recording_manager()
 
 
 def test_unavailable_segment_does_not_block_next_voice(recording_builder, rt):
@@ -426,3 +432,230 @@ def test_command_and_index_only_segments_are_preserved(recording_builder, rt):
 		("speech", "Fake:b", (index,)),
 	]
 	assert recording_builder.submit_count == 1
+
+
+# Commands that say nothing (2026-12-29-phase62-core-engine-fixes-design.md, 4). An index is a number here.
+
+
+def silent(command):
+	return isinstance(command, int) or (isinstance(command, str) and not command.strip())
+
+
+@pytest.fixture
+def segments(recording_manager, rt):
+	"""The segments and pauses of a sequence, written as they are expected: a voice is selected by "a:",
+	"b:" or "missing:", a pause is a float."""
+
+	def run(*sequence, default="a:"):
+		def command(item):
+			if isinstance(item, float):
+				return rt.models.Pause(item)
+			if item in ("a:", "b:", "missing:"):
+				return rt.models.SelectVoice(voice_key(item))
+			return item
+
+		recorder = recording_manager()
+		assert recorder.run(map(command, sequence), voice_key(default), is_silent=silent)
+		return [
+			task[1] if task[0] == "break" else (task[1].removeprefix("Fake:") + ":", *task[2])
+			for task in recorder.tasks
+		]
+
+	def voice_key(name):
+		return "Fake:" + name.removesuffix(":")
+
+	return run
+
+
+PARAMETER = object()
+
+
+@pytest.mark.parametrize(
+	("sequence", "expected"),
+	[
+		pytest.param(["A", "b:", 7], [("a:", "A", 7)], id="ends the text before it"),
+		pytest.param(["A", "b:", " ", 7, " "], [("a:", "A", " ", 7, " ")], id="blank text"),
+		pytest.param(["A", "b:", 7, "a:"], [("a:", "A", 7)], id="several voices"),
+		pytest.param(["A", "b:", 7, "B"], [("a:", "A"), ("b:", 7, "B")], id="starts the next text"),
+		pytest.param(["b:", 7, "B"], [("b:", 7, "B")], id="starts the first text"),
+		pytest.param([7, "b:", 8, "B"], [("b:", 7, 8, "B")], id="held over a voice change"),
+	],
+)
+def test_an_index_goes_with_the_text_beside_it(segments, sequence, expected):
+	assert segments(*sequence) == expected
+
+
+def test_parameters_stay_with_the_text_they_come_with(segments):
+	assert segments("A", "b:", 7, PARAMETER, "B", "a:", 8) == [("a:", "A"), ("b:", 7, PARAMETER, "B", 8)]
+
+
+@pytest.mark.parametrize(
+	("sequence", "expected"),
+	[
+		(["A", 0.5, 7], [("a:", "A"), 0.5, ("a:", 7)]),
+		(["A", 0.5, 7, 0.1, "B"], [("a:", "A"), 0.5, ("a:", 7), 0.1, ("a:", "B")]),
+		(["A", 0.5, 7, "b:", "B"], [("a:", "A"), 0.5, ("b:", 7, "B")]),
+		(["A", 0.5, "b:", 7], [("a:", "A"), 0.5, ("b:", 7)]),
+		(["A", "b:", 7, 0.5, "B"], [("a:", "A", 7), 0.5, ("b:", "B")]),
+	],
+	ids=["at the end", "between pauses", "before a voice", "after a voice", "before the pause"],
+)
+def test_an_index_stays_on_its_side_of_a_pause(segments, sequence, expected):
+	assert segments(*sequence) == expected
+
+
+@pytest.mark.parametrize(
+	("sequence", "expected"),
+	[([7], [("a:", 7)]), (["b:", 7], [("b:", 7)]), ([7, "b:"], [("b:", 7)])],
+)
+def test_a_request_of_only_an_index_has_one_segment(segments, sequence, expected):
+	assert segments(*sequence) == expected
+
+
+def test_an_unknown_command_opens_the_voice(segments):
+	assert segments("A", "b:", PARAMETER) == [("a:", "A"), ("b:", PARAMETER)]
+
+
+@pytest.mark.parametrize(
+	("sequence", "expected"),
+	[
+		(["A", "missing:", 7], [("a:", "A", 7)]),
+		([7, "missing:"], [("a:", 7)]),
+		([7, "missing:", "X"], [("a:", 7)]),
+		([7, "missing:", 0.5], [("a:", 7)]),
+		([7, "b:", 8, "missing:", "X"], [("b:", 7, 8)]),
+		([7, "missing:", 8, "b:", "B"], [("b:", 7, 8, "B")]),
+		# Its text is not spoken, so what follows it has no place.
+		([7, "missing:", "X", 8, "X", "b:", "B"], [("a:", 7), ("b:", "B")]),
+	],
+)
+def test_a_voice_without_playback_takes_no_index_from_another_voice(segments, sequence, expected):
+	# NVDA waits for every index it has sent.
+	assert segments(*sequence) == expected
+
+
+def test_a_default_voice_without_playback_leaves_the_index_to_the_next_voice(segments):
+	assert segments(7, "b:", "B", default="missing:") == [("b:", 7, "B")]
+
+
+@pytest.mark.parametrize("stop", ["cancel", "shutdown"])
+@pytest.mark.parametrize("then", ["end", "voice", "pause", "text"])
+def test_cancel_with_only_silent_commands_held_returns_false(builder, runtime, rt, stop, then):
+	def sequence():
+		yield rt.models.SelectVoice("Fake:b")
+		yield 7
+		getattr(runtime.manager, stop)()
+		if then == "voice":
+			yield rt.models.SelectVoice("Fake:a")
+		elif then == "pause":
+			yield rt.models.Pause(1)
+		elif then == "text":
+			yield "B"
+
+	resolve = lambda key: runtime.port
+	queue = builder.queue_speech_sequence
+	assert queue(runtime.manager, sequence(), "Fake:a", resolve, is_silent=silent) is False
+	(request,) = runtime.requests
+	assert request.state is runtime.scheduler.RequestState.CANCELLED
+	assert request.tasks == []
+	assert runtime.port.spoken == []
+
+
+# Every item is different, so that a test can tell them apart. "missing" has no playback.
+KINDS = ["text", "blank", "index", "parameter", "pause", "Fake:a", "Fake:b", "missing"]
+
+
+def items(rt, kinds):
+	make = {
+		"text": lambda number: f"text {number}",
+		"blank": lambda number: " " * (number + 1),
+		"index": lambda number: number,
+		"parameter": lambda number: object(),
+		"pause": lambda number: rt.models.Pause(number / 10),
+	}
+	return [
+		make[kind](number) if kind in make else rt.models.SelectVoice(kind)
+		for number, kind in enumerate(kinds)
+	]
+
+
+def with_voices(rt, sequence, default):
+	"""Each item but the voice changes, with the voice selected last."""
+	voice, result = default, []
+	for item in sequence:
+		if isinstance(item, rt.models.SelectVoice):
+			voice = item.voice_key
+		else:
+			result.append((voice, item))
+	return result
+
+
+def in_order(part, whole):
+	"""Whether part is whole with some items left out."""
+	rest = iter(whole)
+	return all(any(item is other for other in rest) for item in part)
+
+
+random_sequences = given(
+	kinds=st.lists(st.sampled_from(KINDS), max_size=14),
+	default=st.sampled_from(["Fake:a", "missing"]),
+)
+several_examples = settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
+
+
+@several_examples
+@random_sequences
+def test_random_sequences_keep_their_text_order_and_indexes(recording_manager, rt, kinds, default):
+	sequence = items(rt, kinds)
+	recorder = recording_manager()
+	assert recorder.run(sequence, default, is_silent=silent)
+	given_items = with_voices(rt, sequence, default)
+	playable = [(voice, item) for voice, item in given_items if voice != "missing"]
+	pauses = {item.seconds: item for _voice, item in given_items if isinstance(item, rt.models.Pause)}
+	segments = [([pauses[task[1]]] if task[0] == "break" else list(task[2])) for task in recorder.tasks]
+	spoken = [(task[1], item) for task in recorder.tasks if task[0] == "speech" for item in task[2]]
+
+	# What says something, and every pause, is where a voice that can play was selected.
+	assert [entry for entry in spoken if not silent(entry[1])] == [
+		(voice, item)
+		for voice, item in playable
+		if not silent(item) and not isinstance(item, rt.models.Pause)
+	]
+	assert recorder.breaks == [item.seconds for _voice, item in playable if isinstance(item, rt.models.Pause)]
+	# Nothing changes its place, and what a voice would have been given is not lost with another one.
+	heard = [item for segment in segments for item in segment]
+	assert in_order(heard, [item for _voice, item in given_items])
+	assert {id(item) for _voice, item in playable} <= set(map(id, heard))
+	# A segment that says nothing has a pause or an end of the request on both sides.
+	if "missing" not in (default, *kinds):
+		sides = [None, *(task[0] for task in recorder.tasks), None]
+		for number, task in enumerate(recorder.tasks):
+			if task[0] == "speech" and all(map(silent, task[2])):
+				assert "speech" not in (sides[number], sides[number + 2])
+
+
+@several_examples
+@random_sequences
+def test_without_is_silent_every_voice_change_ends_a_segment(recording_manager, rt, kinds, default):
+	sequence = items(rt, kinds)
+	recorder = recording_manager()
+	assert recorder.run(sequence, default)
+	expected, voice, chunks = [], default, []
+
+	def end():
+		if chunks and voice != "missing":
+			expected.append(("speech", voice, tuple(chunks)))
+		chunks.clear()
+
+	for item in sequence:
+		if isinstance(item, rt.models.SelectVoice):
+			end()
+			voice = item.voice_key
+		elif isinstance(item, rt.models.Pause):
+			end()
+			if voice != "missing":
+				expected.append(("break", item.seconds))
+		else:
+			chunks.append(item)
+	end()
+	assert recorder.tasks == expected

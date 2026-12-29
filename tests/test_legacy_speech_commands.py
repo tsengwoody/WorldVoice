@@ -163,6 +163,33 @@ def test_language_commands_are_not_tracked(legacy, rt, nvda_commands):
 	assert result[0] is nvda and result[1] is wv
 
 
+# What needs no engine call of its own (2026-12-29-phase62-core-engine-fixes-design.md, 4)
+
+
+@pytest.mark.parametrize(
+	("text", "is_blank"),
+	[
+		*((text, True) for text in ("", " ", "\u3000", "\u00a0", "\r\n\t")),
+		*((text, False) for text in ("a", ".", " 。 ", "\u200b")),
+	],
+)
+def test_what_is_silent_is_what_the_normalizer_takes_for_blank(legacy, rt, nvda_commands, text, is_blank):
+	# Otherwise the parameters of a text could end up in the segment of another voice.
+	Pitch, _ = param_classes(nvda_commands)
+	pitch = Pitch(30)
+	assert legacy.commands.isSilent(text) is is_blank
+	result = normalized(legacy, [rt.models.SelectVoice("Fake:b"), pitch, text])[1:]
+	assert result == ([text] if is_blank else [pitch, text])
+
+
+def test_only_indexes_and_blank_text_are_silent(legacy, rt, nvda_commands):
+	Pitch, CharMode = param_classes(nvda_commands)
+	isSilent = legacy.commands.isSilent
+	assert isSilent(nvda_commands.IndexCommand(1)) is True
+	others = [Pitch(30), Pitch(0), CharMode(True), legacy.BreakCommand(10), rt.models.Pause(1), object(), 7]
+	assert [isSilent(command) for command in others] == [False] * len(others)
+
+
 def tracked(state, command):
 	"""NVDA's ParamChangeTracker.update (ref/nvda/source/speech/manager.py:83-112)."""
 	if command.isDefault:
