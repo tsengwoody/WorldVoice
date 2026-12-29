@@ -13,29 +13,6 @@ from pipeline_harness import (
 )
 
 
-class OrderedFilter:
-	def __init__(self):
-		self.handlers = []
-
-	def register(self, handler):
-		if handler not in self.handlers:
-			self.handlers.append(handler)
-
-	def unregister(self, handler):
-		if handler in self.handlers:
-			self.handlers.remove(handler)
-
-	def moveToEnd(self, handler, last=False):
-		if handler not in self.handlers:
-			return False
-		self.handlers.remove(handler)
-		if last:
-			self.handlers.append(handler)
-		else:
-			self.handlers.insert(0, handler)
-		return True
-
-
 def test_stages_order_and_log_keys(monkeypatch):
 	module, _ = load_pipeline_module(monkeypatch, punctuation_settings(0))
 	assert [stage.log_key for stage in module.STAGES] == ORDER
@@ -103,41 +80,52 @@ def test_a_number_switch_logs_its_number_stages(monkeypatch, on, pairs):
 	assert writes == [("number_mode", "before"), ("number_mode", "after")] * pairs
 
 
-def test_register_puts_stages_first_in_order_and_unregister_removes_them(monkeypatch):
+def test_one_handler_in_front_of_another_add_ons(monkeypatch):
 	module, _ = load_pipeline_module(monkeypatch, punctuation_settings(0))
-	fake = OrderedFilter()
-	other = lambda sequence: sequence
-	fake.register(other)
-	monkeypatch.setattr(module.registry, "filter_speechSequence", fake)
 	installs = []
 	monkeypatch.setattr(module.speechDictionary, "install", lambda: installs.append("install"))
 	monkeypatch.setattr(module.speechDictionary, "uninstall", lambda: installs.append("uninstall"))
+	speech_filter = registered_pipeline(monkeypatch, module)
+	module.unregister_stages()
+	other = lambda sequence: sequence
+	speech_filter.register(other)
 
 	module.register_stages()
-	assert fake.handlers == [stage.handler for stage in module.STAGES] + [other]
+	assert list(speech_filter.handlers) == [module.registry.pipeline_filter, other]
 	module.unregister_stages()
-	assert fake.handlers == [other]
-	assert installs == ["install", "uninstall"]
+	assert list(speech_filter.handlers) == [other]
+	assert installs == ["install", "uninstall"] * 2
 
 
-def test_handler_asks_for_the_settings_of_the_contexts_synth(monkeypatch):
-	settings = punctuation_settings(0)
-	module, _ = load_pipeline_module(monkeypatch, settings)
-	asked = []
-	monkeypatch.setattr(
-		module.registry,
-		"pipeline_settings",
-		SimpleNamespace(effective=lambda roles: asked.append(roles) or settings),
-	)
-	seen = []
-	stage = module.Stage("speech_viewer", lambda sequence, s, ctx: seen.append((s, ctx)) or list(sequence))
-	speech_filter = registered_pipeline(monkeypatch, module, [stage])
-	roles = module.SpeechContext(supports_roles=True, language="en", number_language="default")
-	for ctx in [module.GENERIC_CONTEXT, roles]:
-		monkeypatch.setattr(module.registry, "current_context", lambda ctx=ctx: ctx)
+@pytest.mark.parametrize("roles", [True, False], ids=["worldvoice", "other"])
+def test_one_utterance_reads_the_context_and_settings_once(monkeypatch, roles):
+	module, _ = load_pipeline_module(monkeypatch, punctuation_settings(0))
+	contexts, settings, seen = [], [], []
+
+	def current_context():
+		contexts.append(module.SpeechContext(supports_roles=roles, language="en", number_language="main"))
+		return contexts[-1]
+
+	def effective(supports_roles):
+		assert supports_roles is roles
+		settings.append(punctuation_settings(0))
+		return settings[-1]
+
+	def stage_function(sequence, *given):
+		seen.append(given)
+		return sequence
+
+	monkeypatch.setattr(module.registry, "current_context", current_context)
+	monkeypatch.setattr(module.registry, "pipeline_settings", SimpleNamespace(effective=effective))
+	stages = [module.Stage(stage.log_key, stage_function) for stage in module.STAGES]
+	speech_filter = registered_pipeline(monkeypatch, module, stages)
+	# A setting changed between two utterances counts from the second one on.
+	for utterance in (1, 2):
+		seen.clear()
 		assert speech_filter.apply(["a"]) == ["a"]
-	assert asked == [False, True]
-	assert seen == [(settings, module.GENERIC_CONTEXT), (settings, roles)]
+		assert (len(contexts), len(settings)) == (utterance, utterance)
+		assert len(seen) == len(ORDER)
+		assert all(given[0] is settings[-1] and given[1] is contexts[-1] for given in seen)
 
 
 def test_a_failing_log_write_neither_silences_the_stage_nor_floods_the_log(monkeypatch):
@@ -319,15 +307,40 @@ def test_a_failing_stage_is_logged_once_per_outage(monkeypatch):
 	assert len(errors) == 3, "a new outage after a success was not logged"
 
 
-def test_unreadable_settings_leave_the_text_as_it_was(monkeypatch):
+@pytest.mark.parametrize("unreadable", ["settings", "context"])
+def test_unreadable_settings_are_logged_once_per_outage(monkeypatch, unreadable):
 	module, _ = load_pipeline_module(monkeypatch, punctuation_settings(0))
-	recorded_errors(monkeypatch, module)
+	errors = recorded_errors(monkeypatch, module)
+	broken = {"settings": False, "context": False, "stage": False}
 
-	def refuse(supports_roles):
-		raise KeyError("pipeline")
+	def read(what, value):
+		if broken[what]:
+			raise KeyError("pipeline")
+		return value
 
-	monkeypatch.setattr(module.registry, "pipeline_settings", SimpleNamespace(effective=refuse))
-	assert registered_pipeline(monkeypatch, module).apply(iter(["a", "b"])) == ["a", "b"]
+	def last_stage(sequence, settings, ctx):
+		return read("stage", [item.upper() for item in sequence])
+
+	effective = lambda supports_roles: read("settings", punctuation_settings(0))
+	monkeypatch.setattr(module.registry, "pipeline_settings", SimpleNamespace(effective=effective))
+	monkeypatch.setattr(module.registry, "current_context", lambda: read("context", module.GENERIC_CONTEXT))
+	stages = [*module.STAGES[:-1], module.Stage("speech_viewer", last_stage)]
+	speech_filter = registered_pipeline(monkeypatch, module, stages)
+	unread = "WorldVoice: the speech pipeline could not read its settings and was skipped"
+
+	for _outage in (1, 2):
+		errors.clear()
+		broken[unreadable] = True
+		assert [speech_filter.apply(iter(["a", "b"])) for _ in range(2)] == [["a", "b"]] * 2
+		assert errors == [((unread,), {"exc_info": True})]
+		broken[unreadable] = False
+		# The outage of the settings does not count as one of the stages.
+		broken["stage"] = True
+		assert speech_filter.apply(["a"]) == ["a"]
+		(_unread, ((message, *arguments), _options)) = errors
+		assert "last_stage" in message % tuple(arguments)
+		broken["stage"] = False
+		assert speech_filter.apply(["a"]) == ["A"]
 
 
 @pytest.mark.parametrize(
@@ -417,6 +430,31 @@ def test_other_synths_get_only_plain_breaks_from_the_stages(monkeypatch):
 	monkeypatch.setattr(module.registry, "current_context", lambda: module.GENERIC_CONTEXT)
 	result = registered_pipeline(monkeypatch, module).apply(["共 12 34 個. 5678 and 3"])
 	assert break_types(result) == {("BreakCommand", 10), ("BreakCommand", 20)}
+
+
+@pytest.mark.parametrize("roles", [True, False], ids=["worldvoice", "other"])
+def test_a_failing_stage_leaves_another_synth_only_plain_breaks(monkeypatch, roles):
+	module, BreakCommand = load_pipeline_module(monkeypatch, punctuation_settings(0))
+	recorded_errors(monkeypatch, module)
+	context = number_context(module, "main", roles=roles)
+	monkeypatch.setattr(module.registry, "current_context", lambda: context)
+	seen = []
+
+	def pausing(sequence, settings, ctx):
+		return [*sequence, module.NumberBreakCommand(10)]
+
+	def failing(sequence, settings, ctx):
+		raise RuntimeError("a bug in the stage")
+
+	def looking(sequence, settings, ctx):
+		seen.extend(sequence)
+		return sequence
+
+	stages = [module.Stage("speech_viewer", function) for function in (pausing, failing, looking)]
+	result = registered_pipeline(monkeypatch, module, stages).apply(["a"])
+	expected = module.NumberBreakCommand if roles else BreakCommand
+	# The stages after it, whose input the pipeline log shows, get the breaks the synth gets.
+	assert [type(item) for item in seen] == [type(item) for item in result] == [str, expected]
 
 
 # Which breaks language detection reads through: the pauses a stage puts inside one NVDA item

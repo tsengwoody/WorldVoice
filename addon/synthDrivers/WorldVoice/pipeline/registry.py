@@ -1,5 +1,5 @@
-"""The stage table: the filter stages in NVDA's order, each run with the settings and context of the
-synth that speaks and logged on request, and registered with NVDA's filter_speechSequence as one set.
+"""The stage table and the one handler that runs it in NVDA's filter_speechSequence: every stage in
+order, with one reading of the settings and context of the synth that speaks, and logged on request.
 
 Here too are the two stages too small for a module of their own (apply_speech_dictionaries and
 speech_viewer), and listable, with which the synth makes language detection a filter.
@@ -60,26 +60,41 @@ def apply_speech_dictionaries(speech_sequence, settings: "PipelineSettings", ctx
 			yield item
 
 
-class _LogWriter:
-	"""Write pipeline log rows without letting a failed write reach the stage's handler.
+class _Outage:
+	"""Tells the first failure of something from those that follow it before the next success."""
 
-	The handler skips a stage that raises, so a raised write would cost the utterance that stage's
-	effect. The first failure of an outage is logged; the next successful write ends the outage.
+	def __init__(self):
+		self._ongoing = False
+
+	def begins(self) -> bool:
+		"""Note a failure; whether it is the first since the last success."""
+		first, self._ongoing = not self._ongoing, True
+		return first
+
+	def ends(self) -> None:
+		"""Note a success."""
+		self._ongoing = False
+
+
+class _LogWriter:
+	"""Write pipeline log rows without letting a failed write reach the stage that is logged.
+
+	A stage that raises is skipped, so a raised write would cost the utterance that stage's effect.
+	The first failure of an outage is logged; the next successful write ends the outage.
 	"""
 
 	def __init__(self):
-		self._failing = False
+		self._outage = _Outage()
 
 	def write(self, *row):
 		try:
 			pl.write(*row)
 		except Exception:
 			# A full disk raises OSError; a command whose repr cannot be encoded, ValueError.
-			if not self._failing:
+			if self._outage.begins():
 				log.error("WorldVoice could not write its pipeline log", exc_info=True)
-			self._failing = True
 		else:
-			self._failing = False
+			self._outage.ends()
 
 
 _log_writer = _LogWriter()
@@ -107,44 +122,10 @@ def _run_logged(label, fn, speech_sequence, settings, ctx, switches=None):
 	return speech_sequence
 
 
-def _stage_handler(log_key, fn, switches):
-	"""The filter handler that runs fn, or skips it for an utterance fn fails on.
-
-	The input and the result are read here, into lists: read lazily, a stage's exception would surface
-	in a later handler, and NVDA's Filter.apply would keep a generator that has nothing left to speak.
-	The stage gets a copy of the input, which is spoken as it was when the stage fails. The first
-	failure of an outage is logged; the next success of the same stage ends the outage.
-	"""
-	failing = False
-
-	def handler(speech_sequence):
-		nonlocal failing
-		speech_sequence = list(speech_sequence)
-		try:
-			ctx = current_context()
-			settings = pipeline_settings.effective(ctx.supports_roles)
-			result = _run_logged(log_key, fn, list(speech_sequence), settings, ctx, switches)
-			# Only WorldVoice tells the pauses apart; another synth gets plain breaks.
-			result = list(result) if ctx.supports_roles else _plain_breaks(result)
-		except Exception:
-			if not failing:
-				# The function's name: two stages share a log key.
-				log.error("WorldVoice: pipeline stage %s failed and was skipped", fn.__name__, exc_info=True)
-			failing = True
-			return speech_sequence
-		failing = False
-		return result
-
-	# Not functools.wraps: NVDA binds filter values against inspect.signature,
-	# which would follow __wrapped__ to the three-argument stage function.
-	handler.__name__ = handler.__qualname__ = fn.__name__
-	handler.__doc__ = fn.__doc__
-	return handler
-
-
 @dataclass(frozen=True)
 class Stage:
-	"""One speech-sequence filter. Its handler is bound once, so NVDA's weak registry keeps it."""
+	"""One step of the pipeline: a function from a speech sequence, the settings and the context to a
+	speech sequence, and how it is logged."""
 
 	log_key: str
 	fn: Callable[..., Iterable[SpeechCmd]]
@@ -152,18 +133,16 @@ class Stage:
 	log_switch: bool = True
 	# The switches that also turn this stage's log on; its rows still carry its log key.
 	also_logged_by: tuple[str, ...] = ()
-	handler: Callable[[Iterable[SpeechCmd]], Iterable[SpeechCmd]] = field(
-		init=False,
-		repr=False,
-		compare=False,
-	)
+	# The stored keys of every switch that turns this stage's log on.
+	switches: tuple[str, ...] = field(init=False, repr=False, compare=False)
+	outage: _Outage = field(init=False, repr=False, compare=False, default_factory=_Outage)
 
 	def __post_init__(self):
 		switches = tuple(stored_key_for(key) for key in (*self.also_logged_by, self.log_key))
-		object.__setattr__(self, "handler", _stage_handler(self.log_key, self.fn, switches))
+		object.__setattr__(self, "switches", switches)
 
 
-# The order NVDA runs the filters in; register, reorder and the log switches derive from it.
+# The order the stages run in; the log switches derive from it.
 STAGES: tuple[Stage, ...] = (
 	Stage("apply_speech_dictionaries", apply_speech_dictionaries),
 	Stage("number_mode", remove_thousands_separators, log_switch=False),
@@ -189,22 +168,71 @@ def _log_switches(stages: Iterable[Stage]) -> tuple[str, ...]:
 LOG_SWITCHES: tuple[str, ...] = _log_switches(STAGES)
 
 
-def order_move_to_start_register():
-	# Move to the front in reverse, so STAGES runs first and in order.
-	for stage in reversed(STAGES):
-		filter_speechSequence.moveToEnd(stage.handler, False)
+def run_stages(
+	speech_sequence: Iterable[SpeechCmd],
+	settings: "PipelineSettings",
+	ctx: SpeechContext,
+	stages: Iterable[Stage],
+) -> list[SpeechCmd]:
+	"""The sequence after every stage; a stage that raises is left out.
+
+	Each stage gets a copy, so one that changes its input and then fails changes nothing. Its result is
+	read into a list here, because a generator raises only while it is read. The first failure of a
+	stage's outage is logged; its next success ends the outage.
+	"""
+	sequence = list(speech_sequence)
+	for stage in stages:
+		try:
+			result = _run_logged(stage.log_key, stage.fn, list(sequence), settings, ctx, stage.switches)
+			# Only WorldVoice tells the pauses apart; another synth gets plain breaks.
+			sequence = list(result) if ctx.supports_roles else _plain_breaks(result)
+		except Exception:
+			if stage.outage.begins():
+				# The function's name: two stages share a log key.
+				log.error(
+					"WorldVoice: pipeline stage %s failed and was skipped",
+					stage.fn.__name__,
+					exc_info=True,
+				)
+		else:
+			stage.outage.ends()
+	return sequence
+
+
+_settings_outage = _Outage()
+
+
+def pipeline_filter(speech_sequence: Iterable[SpeechCmd]) -> list[SpeechCmd]:
+	"""WorldVoice's handler in NVDA's speech filter: every stage, with one reading of the settings.
+
+	Without the settings or the context, the text is spoken as it came. NVDA keeps only a weak
+	reference to a handler and binds the sequence to its signature, so this is a module function with
+	one parameter.
+	"""
+	speech_sequence = list(speech_sequence)
+	try:
+		ctx = current_context()
+		settings = pipeline_settings.effective(ctx.supports_roles)
+	except Exception:
+		if _settings_outage.begins():
+			log.error(
+				"WorldVoice: the speech pipeline could not read its settings and was skipped",
+				exc_info=True,
+			)
+		return speech_sequence
+	_settings_outage.ends()
+	return run_stages(speech_sequence, settings, ctx, STAGES)
 
 
 def register_stages():
 	log.debug("register pipeline stages")
 	speechDictionary.install()
-	for stage in STAGES:
-		filter_speechSequence.register(stage.handler)
-	order_move_to_start_register()
+	filter_speechSequence.register(pipeline_filter)
+	# To the front, before the handlers of other add-ons and language detection.
+	filter_speechSequence.moveToEnd(pipeline_filter, False)
 
 
 def unregister_stages():
 	log.debug("unregister pipeline stages")
-	for stage in STAGES:
-		filter_speechSequence.unregister(stage.handler)
+	filter_speechSequence.unregister(pipeline_filter)
 	speechDictionary.uninstall()

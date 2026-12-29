@@ -85,7 +85,7 @@ class PipelineModules:
 
 	module.<name of a module in PIPELINE_MODULES> is that module; any other name comes from the
 	first module there that defines or imports it. A patch goes to the module that looks the name
-	up, as module.registry for the stage handler's current_context, pipeline_settings, pl, log and
+	up, as module.registry for the filter handler's current_context, pipeline_settings, pl, log and
 	filter_speechSequence: setting an attribute here raises, so a patch can never silently miss.
 	"""
 
