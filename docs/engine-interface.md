@@ -95,7 +95,7 @@ Module names are below `synthDrivers.WorldVoice`.
 | `runtime.segmentHost` | `NativeStrategy`, to subclass | `barriers`; to define: `submit(host, record, commands)`, `stop_native(host, record)`, `stop_player(host)`; optional: `prepare(host, commands, operation)`, `admission_error(host)`, `drain(host, record)` |
 | | `SegmentHostSpeaker`, the last base of a core | it needs the core's `SegmentHost` in `self._segmentHost`; to define: `get_segment_drain_support(*, nvda_version, audio_mode)`; it brings `speak_segment(commands, token, *, context, on_event)` |
 | | `SegmentHost(engine, strategy)` | `enqueue(commands, operation=None, *, barriers=None, native=None)`, `begin(record)`, `reach(record, barrier)`, `record_error(record, error)`, `close(record)`, `retire(record, *, finish=None)`, `abandon(record)`, `forget(record)`, `consumer(record=None, *, audio=False)`, `bound_callback(record)`, `current()`, `callback_record()`, `admission()`, `cancel()`, `terminate()`, `wait_consumers(record)`, `wait_settled(record)`, `wait_idle()`, `terminated`, `control_error` |
-| | `LeasedPlayer(host, player, *, idle_barrier=PLAYED_OUT)` | `feed(data, size=None, onDone=None)`, `idle()`, `pause(switch)`, `stop()`; to override: `_feed_admitted(record, data, size, on_done)`, `_callback(record, on_done)`, `_stop_failed(error)`; to read: `_host`, `_player`. Everything else, such as `open` and `close`, goes to the real player |
+| | `LeasedPlayer(host, player, *, idle_barrier=PLAYED_OUT)` | `feed(data, size=None, onDone=None)`, `idle()`, `pause(switch)` (7.2), `stop()`; to override: `_feed_admitted(record, data, size, on_done)`, `_callback(record, on_done)`, `_stop_failed(error)`; to read: `_host`, `_player`. Everything else, such as `open` and `close`, goes to the real player |
 | `runtime.engineControl` | `ControlFaultPolicy(host, condition, drop=None, *, after=None)` | `fail(error)` |
 | | `StopGate(condition)` | `enter()`, `leave()`, `hold()`, `clear` |
 | | `QueuedRecords()` | `add(key, record)`, `pop(key)`, `take_all()` |
@@ -117,7 +117,8 @@ it is an example to read, not an engine to run in NVDA.
 ## How it may change
 
 - **Added** at any time: a name, an optional argument of something engines call, a member with a default. This
-  page then names the version. An engine that uses it raises its `minimumWorldVoiceVersion`.
+  page then names the version. An engine that uses it raises its `minimumWorldVoiceVersion`. The same holds for a
+  default that changes and is named here with a version: raise it when the engine relies on the new one.
 - **Replaced**: the old form goes on working for at least one release and writes a warning to the log that
   names the engine and the new form.
 - **Removed**: only in a new major version, after that warning, and announced in the readme.

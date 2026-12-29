@@ -14,7 +14,18 @@ from types import SimpleNamespace
 
 import pytest
 from addon_loader import ROOT, WORLDVOICE, alias_package
-from engine_interface import ATTRIBUTE, FIELD, INTERFACE, PROPERTY, RECEIVED, PublicClass
+from engine_interface import (
+	ATTRIBUTE,
+	FIELD,
+	FIRST_VERSION,
+	INTERFACE,
+	PROPERTY,
+	RECEIVED,
+	SINCE,
+	PublicClass,
+	listed_names,
+	since,
+)
 from mutation_support import running_under_mutmut
 
 PACKAGE = "engine_interface_worldvoice"
@@ -81,6 +92,14 @@ def test_the_public_interface_is_unchanged(load, module, name, public):
 		assert signature(value) == public.signature, RULES
 	assert {member: kind(value, member) for member in public.members} == public.members, RULES
 	assert getattr(value, "__abstractmethods__", frozenset()) == public.required, RULES
+
+
+def test_every_later_name_records_its_version():
+	names = list(listed_names())
+	assert sorted(SINCE.keys() - set(names)) == []
+	# The number of names of FIRST_VERSION never changes.
+	first = [name for name in names if since(name) == FIRST_VERSION]
+	assert len(first) == 102, "A new name needs its version in SINCE."
 
 
 def test_segments_go_to_the_host_the_core_keeps_in_its_public_attribute(load):

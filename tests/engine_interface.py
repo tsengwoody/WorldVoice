@@ -4,7 +4,7 @@ Installed engines are not updated together with WorldVoice, so a name here chang
 document. A listed member is a method, given with its signature, or a PROPERTY, an ATTRIBUTE or a FIELD.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from types import MappingProxyType
 from typing import NamedTuple
 
@@ -173,3 +173,25 @@ RECEIVED = {
 		"OrdinaryOutcome": PublicClass(None, {"cancelled": FIELD}),
 	},
 }
+
+# The version a later name appeared in, as "module.name" or "module.class.member". A member without an
+# entry is as old as its class, and every other name as old as FIRST_VERSION.
+FIRST_VERSION = "7.1"
+SINCE = {
+	"runtime.segmentHost.LeasedPlayer.pause": "7.2",
+}
+
+
+def listed_names() -> Iterator[str]:
+	"""The names of both tables, written as in SINCE."""
+	for table in (INTERFACE, RECEIVED):
+		for module, names in table.items():
+			for name, public in names.items():
+				yield f"{module}.{name}"
+				for member in getattr(public, "members", ()):
+					yield f"{module}.{name}.{member}"
+
+
+def since(name: str) -> str:
+	"""The WorldVoice version that has name first; name is written as in SINCE."""
+	return SINCE.get(name) or SINCE.get(name.rpartition(".")[0], FIRST_VERSION)

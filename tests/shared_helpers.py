@@ -9,7 +9,7 @@ SHARED_WITH_ENGINES = {
 	"addon_loader": ("REF", "ROOT", "WORLDVOICE", "alias_package", "load_source"),
 	"engine_contract": ("*",),
 	"engine_contract_harness": ("EngineAdapter", "fresh_lifecycle_module"),
-	"engine_interface": ("INTERFACE", "RECEIVED", "PublicClass"),
+	"engine_interface": ("INTERFACE", "RECEIVED", "PublicClass", "since"),
 	"engine_source_contract": ("*", "EngineSource", "lease_bypasses"),
 	"init_cleanup_harness": (
 		"Boom",
