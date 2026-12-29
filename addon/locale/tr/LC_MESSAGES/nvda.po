@@ -163,9 +163,9 @@ msgid ""
 "response speed. If you are not debugging, we recommend disabling it. Would "
 "you like to disable it now?"
 msgstr ""
-"Konuşma İşlem hattı günlük kaydını etkinleştir, WorldVoice'un konuşma yanıt "
-"hızını düşürecektir. Hata ayıklama yapmıyorsanız, devre dışı bırakmanızı "
-"öneririz. Yine de etkinleştirmek ister misiniz?"
+"WorldVoice'un Konuşma İşlem hattı günlük kaydı etkin. Bu, konuşma yanıt "
+"hızını düşürebilir. Hata ayıklama yapmıyorsanız, devre dışı bırakmanızı "
+"öneririz. Şimdi devre dışı bırakmak ister misiniz?"
 
 #: addon/globalPlugins/WorldVoice/utils.py:19
 #, python-brace-format
