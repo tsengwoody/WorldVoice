@@ -58,6 +58,18 @@ def test_neural_style_plugin_runs_through_the_manager(composition):
 	assert core.terminated
 
 
+def test_a_plugin_voice_gives_the_opened_core(composition):
+	class Voice(composition.driver.Voice):
+		engine = "Neural"
+		synthDriverClass = FakeCore
+
+	manager = composition.create(engine_classes={"Neural": Voice})
+	core = manager._resources["Neural"].adapter.core
+	assert isinstance(core, FakeCore)
+	assert manager.get_voice_instance("Neural:v1").core is core
+	manager.terminate(commit=False)
+
+
 def test_a_plugin_is_listed_under_its_engine(composition):
 	composition.engine("ok")
 	Voice = neural_voice(composition.driver.Voice)
