@@ -6,89 +6,36 @@ from dataclasses import asdict, fields
 import pytest
 from nvda_stubs import RefusingSection
 from pipeline_harness import load_settings_module
+from settings_list import DEFAULTS, SETTINGS, STORED, STORED_KEYS
 
-OLD_DEFAULTS = {
-	"scope": "WorldVoice",
-	"number_mode": "value",
-	"global_wait_factor": 10,
-	"number_wait_factor": 10,
-	"item_wait_factor": 10,
-	"sayall_wait_factor": 10,
-	"unspaced_script_space_wait_factor": 10,
-	"punctuation_wait_factor": 0,
-	"punctuation_pause_enabled": True,
-	"remove_punctuation_characters": False,
-	"punctuation_pause_characters": "",
-	"group_size": 0,
-	"segment_wait_factor": 0,
-	"segment_length": 0,
-}
-# Where nvda.ini stores each of them: NVDA camelCase (phase 47d).
-STORED_KEYS = {
-	"scope": "scope",
-	"number_mode": "numberMode",
-	"global_wait_factor": "globalWaitFactor",
-	"number_wait_factor": "numberWaitFactor",
-	"item_wait_factor": "itemWaitFactor",
-	"sayall_wait_factor": "sayAllWaitFactor",
-	"unspaced_script_space_wait_factor": "unspacedScriptSpaceWaitFactor",
-	"punctuation_wait_factor": "punctuationWaitFactor",
-	"punctuation_pause_enabled": "punctuationPauseEnabled",
-	"remove_punctuation_characters": "removePunctuationCharacters",
-	"punctuation_pause_characters": "punctuationPauseCharacters",
-	"group_size": "groupSize",
-	"segment_wait_factor": "segmentWaitFactor",
-	"segment_length": "segmentLength",
-}
-STORED_DEFAULTS = {STORED_KEYS[key]: value for key, value in OLD_DEFAULTS.items()}
+STORED_DEFAULTS = {STORED_KEYS[key]: value for key, value in DEFAULTS.items()}
 
 
-def test_table_drives_fields_defaults_keys_and_confspec(monkeypatch):
+def test_the_table_is_the_list_of_settings(monkeypatch):
 	module = load_settings_module(monkeypatch, {"WorldVoice": {"pipeline": {}}})
-	keys = [spec.key for spec in module.PIPELINE_STORED_SETTINGS]
-	assert sorted(keys) == sorted(field.name for field in fields(module.PipelineSettings))
-	assert module.DEFAULT_PIPELINE_SETTINGS == OLD_DEFAULTS
-	assert module.PIPELINE_CONFIG_KEYS == tuple(keys)
+	assert [
+		(
+			spec.key,
+			spec.stored_key if spec.pipeline_config else None,
+			spec.default,
+			spec.label,
+			spec.driver_id,
+			spec.display_name,
+		)
+		for spec in module.PIPELINE_SETTINGS
+	] == [setting[:-1] for setting in SETTINGS]
+	assert all(spec.ring for spec in module.PIPELINE_SETTINGS if spec.driver_id)
+	assert all(type(setting.other) is type(setting.default) for setting in STORED)
+	assert all(setting.other != setting.default for setting in STORED)
+	numbers = [setting.other for setting in STORED if type(setting.other) is int]
+	assert len(set(numbers)) == len(numbers)
+	assert module.DEFAULT_PIPELINE_SETTINGS == DEFAULTS
+	assert module.PIPELINE_CONFIG_KEYS == tuple(DEFAULTS)
+	assert sorted(DEFAULTS) == sorted(field.name for field in fields(module.PipelineSettings))
 	assert module.PIPELINE_CONFSPEC["globalWaitFactor"] == "integer(default=10,min=0,max=100)"
 	assert module.PIPELINE_CONFSPEC["punctuationPauseEnabled"] == "boolean(default=true)"
 	assert module.PIPELINE_CONFSPEC["scope"] == 'string(default="WorldVoice")'
 	assert module.PIPELINE_CONFSPEC["punctuationPauseCharacters"] == 'string(default="")'
-	driver_ids = [spec.driver_id for spec in module.PIPELINE_SETTINGS if spec.driver_id]
-	assert driver_ids == [
-		"globalWaitFactor",
-		"numlan",
-		"nummod",
-		"numberWaitFactor",
-		"itemWaitFactor",
-		"sayAllWaitFactor",
-		"unspacedScriptSpaceWaitFactor",
-		"punctuationPauseEnabled",
-		"removePunctuationCharacters",
-		"punctuationWaitFactor",
-		"segmentWaitFactor",
-	]
-	assert all(spec.ring for spec in module.PIPELINE_SETTINGS if spec.driver_id)
-
-
-def test_every_entry_reads_its_stored_key_from_the_derivation(monkeypatch):
-	module = load_settings_module(monkeypatch, {"WorldVoice": {"pipeline": {}}})
-	assert all(spec.stored_key == module.stored_key_for(spec.key) for spec in module.PIPELINE_SETTINGS)
-	assert [spec.stored_key for spec in module.PIPELINE_STORED_SETTINGS] == [
-		"scope",
-		"globalWaitFactor",
-		"numberMode",
-		"groupSize",
-		"numberWaitFactor",
-		"itemWaitFactor",
-		"sayAllWaitFactor",
-		"unspacedScriptSpaceWaitFactor",
-		"punctuationPauseEnabled",
-		"removePunctuationCharacters",
-		"punctuationWaitFactor",
-		"punctuationPauseCharacters",
-		"segmentWaitFactor",
-		"segmentLength",
-	]
 
 
 def test_number_mode_choices_put_off_first(monkeypatch):
@@ -99,7 +46,7 @@ def test_number_mode_choices_put_off_first(monkeypatch):
 		("value", "value"),
 		("number", "number"),
 	)
-	assert module.PIPELINE_SETTING_BY_KEY["number_mode"].default == "value"
+	assert module.NUMBER_MODES == ("none", "value", "number")
 
 
 @pytest.mark.parametrize(
@@ -123,29 +70,6 @@ def test_a_size_confspec_is_its_range(monkeypatch, key, stored):
 		"segment_length",
 	]
 	assert module.PIPELINE_CONFSPEC["segmentWaitFactor"] == "integer(default=0,min=0,max=100)"
-
-
-def test_table_lists_every_setting_in_the_canonical_order(monkeypatch):
-	# Every panel and the settings ring follow this order, decided by the user on 2026-10-21.
-	module = load_settings_module(monkeypatch, {"WorldVoice": {"pipeline": {}}})
-	assert [spec.key for spec in module.PIPELINE_SETTINGS] == [
-		"scope",
-		"global_wait_factor",
-		"number_language",
-		"number_mode",
-		"group_size",
-		"number_wait_factor",
-		"item_wait_factor",
-		"sayall_wait_factor",
-		"unspaced_script_space_wait_factor",
-		"punctuation_pause_enabled",
-		"remove_punctuation_characters",
-		"punctuation_wait_factor",
-		"punctuation_pause_characters",
-		"segment_wait_factor",
-		"segment_length",
-	]
-	assert module.NUMBER_MODES == ("none", "value", "number")
 
 
 def test_number_language_is_ordering_only(monkeypatch):
@@ -211,7 +135,7 @@ def test_get_reads_defaults_and_current_profile(monkeypatch):
 	active = ["normal"]
 	module = load_settings_module(monkeypatch, profiles["normal"])
 	service = module.PipelineSettingsService(module.ConfigPipelineRepository(lambda: profiles[active[0]]))
-	assert service.get() == module.PipelineSettings(**OLD_DEFAULTS)
+	assert service.get() == module.PipelineSettings(**DEFAULTS)
 	active[0] = "app"
 	assert service.get().item_wait_factor == 40
 
@@ -329,7 +253,7 @@ def test_effective_matches_the_old_synth_scoping(monkeypatch):
 	assert "segment_wait_factor" in factors
 	settings = module.PipelineSettings(
 		**{
-			**OLD_DEFAULTS,
+			**DEFAULTS,
 			**factors,
 			"remove_punctuation_characters": True,
 			"group_size": 5,
@@ -347,7 +271,7 @@ def test_effective_matches_the_old_synth_scoping(monkeypatch):
 	# Scope "all": other synthesizers get the settings as stored, whatever the global wait (V6).
 	global_scope = module.PipelineSettings(
 		**{
-			**OLD_DEFAULTS,
+			**DEFAULTS,
 			"scope": "all",
 			"global_wait_factor": 0,
 			"remove_punctuation_characters": True,
@@ -360,7 +284,7 @@ def test_effective_matches_the_old_synth_scoping(monkeypatch):
 
 def test_the_global_factor_scales_in_whole_tens(monkeypatch):
 	module = load_settings_module(monkeypatch, {"WorldVoice": {"pipeline": {}}})
-	settings = module.PipelineSettings(**{**OLD_DEFAULTS, "global_wait_factor": 25, "number_wait_factor": 7})
+	settings = module.PipelineSettings(**{**DEFAULTS, "global_wait_factor": 25, "number_wait_factor": 7})
 	# 25 is two whole tens; what is left over is dropped.
 	assert settings.scaled_number_wait() == 14
 
@@ -397,7 +321,7 @@ def test_load_reads_the_default_for_each_invalid_key(monkeypatch, key):
 	wrong_type = sys.modules["configobj.validate"].VdtTypeError
 	conf["WorldVoice"]["pipeline"].refused[STORED_KEYS[key]] = wrong_type("abc")
 	loaded = module.ConfigPipelineRepository(lambda: conf).load()
-	assert getattr(loaded, key) == module.PIPELINE_SETTING_BY_KEY[key].convert(OLD_DEFAULTS[key])
+	assert getattr(loaded, key) == module.PIPELINE_SETTING_BY_KEY[key].convert(DEFAULTS[key])
 	assert getattr(loaded, other) == 40
 
 

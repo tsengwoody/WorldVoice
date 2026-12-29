@@ -7,6 +7,7 @@ import types
 import pytest
 from nvda_stubs import RefusingSection, worldvoice_conf
 from pipeline_harness import Base, load_synth
+from settings_list import DRIVER_IDS, STANDARD_IDS
 from worldvoice_harness import number_language_choice_class
 
 
@@ -20,28 +21,7 @@ def manager(capabilities=frozenset()):
 	)
 
 
-EXPECTED_IDS = [
-	"engine",
-	"voice",
-	"variant",
-	"rate",
-	"rateBoost",
-	"pitch",
-	"inflection",
-	"volume",
-	"uwv",
-	"globalWaitFactor",
-	"numlan",
-	"nummod",
-	"numberWaitFactor",
-	"itemWaitFactor",
-	"sayAllWaitFactor",
-	"unspacedScriptSpaceWaitFactor",
-	"punctuationPauseEnabled",
-	"removePunctuationCharacters",
-	"punctuationWaitFactor",
-	"segmentWaitFactor",
-]
+EXPECTED_IDS = [*STANDARD_IDS, *DRIVER_IDS]
 
 
 def test_settings_lists_keep_their_order_and_store_pipeline_values_outside_speech_config(monkeypatch):

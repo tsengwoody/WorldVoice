@@ -18,6 +18,7 @@ from pipeline_harness import (
 	read_back_names,
 	symbol_name,
 )
+from settings_list import DEFAULTS
 
 SHARED_ENV = settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 
@@ -573,12 +574,9 @@ def test_property_the_number_split(env, text):
 # Settings (S1)
 
 SCALED_WAITS = {
-	"number_wait_factor": "scaled_number_wait",
-	"item_wait_factor": "scaled_item_wait",
-	"sayall_wait_factor": "scaled_sayall_wait",
-	"unspaced_script_space_wait_factor": "scaled_unspaced_script_space_wait",
-	"punctuation_wait_factor": "scaled_punctuation_wait",
-	"segment_wait_factor": "scaled_segment_wait",
+	key: f"scaled_{key.removesuffix('_factor')}"
+	for key in DEFAULTS
+	if key.endswith("_wait_factor") and key != "global_wait_factor"
 }
 
 

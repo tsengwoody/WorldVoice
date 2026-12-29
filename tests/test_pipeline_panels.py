@@ -14,68 +14,11 @@ VOICE_PANEL = WORLDVOICE / "ui/voicePanel.py"
 
 
 class Widget:
-	def __init__(self, value=None, selection=0):
-		self.value, self.selection = value, selection
+	def __init__(self, value):
+		self.value = value
 
 	def GetValue(self):
 		return self.value
-
-	def GetCurrentSelection(self):
-		return self.selection
-
-
-def test_log_switch_labels_are_unchanged(monkeypatch):
-	# The test _ is the identity, so these are the msgids the Log Record panel shows.
-	labels = load_settings_dialog(monkeypatch).panels.log._LOG_LABELS
-	assert list(labels.items()) == [
-		("applySpeechDictionaries", "Apply speech dictionaries"),
-		("numberLanguage", "Number language"),
-		("numberMode", "Number mode"),
-		("unspacedScriptSpaceWaitFactor", "Space wait factor between CJK and Southeast Asian characters"),
-		("itemWaitFactor", "Item wait factor"),
-		("punctuationWaitFactor", "Punctuation wait factor"),
-		("numberWaitFactor", "Number wait factor"),
-		("segmentWaitFactor", "Segment wait factor"),
-		("speechViewer", "Speech viewer"),
-	]
-
-
-def test_pipeline_panel_saves_once_through_the_service(monkeypatch):
-	updates = []
-	module = load_settings_dialog(monkeypatch).panels.pipeline
-	module.pipeline_settings = types.SimpleNamespace(update=lambda **changes: updates.append(changes))
-	panel = object.__new__(module.SpeechPipelinePanel)
-	panel._scope_choice = Widget(selection=0)
-	panel._number_mode_choice = Widget(selection=2)
-	panel._global_wait_factor_slider = Widget(3)
-	for name in ("number", "item", "sayall", "unspaced_script_space", "punctuation", "segment"):
-		setattr(panel, f"_{name}_wait_factor_slider", Widget(7))
-	panel._punctuation_pause_enabled_checkbox = Widget(False)
-	panel._remove_punctuation_characters_checkbox = Widget(True)
-	panel._punctuation_pause_characters_edit = Widget(" .,")
-	panel._group_size_spin = Widget(5)
-	panel._segment_length_spin = Widget(60)
-
-	panel.onSave()
-
-	assert updates == [
-		{
-			"scope": "all",
-			"number_mode": "number",
-			"global_wait_factor": 30,
-			"number_wait_factor": 7,
-			"item_wait_factor": 7,
-			"sayall_wait_factor": 7,
-			"unspaced_script_space_wait_factor": 7,
-			"punctuation_wait_factor": 7,
-			"punctuation_pause_enabled": False,
-			"remove_punctuation_characters": True,
-			"punctuation_pause_characters": " .,",
-			"group_size": 5,
-			"segment_wait_factor": 7,
-			"segment_length": 60,
-		},
-	]
 
 
 def test_voice_panel_discard_restores_live_pipeline_changes():
@@ -184,7 +127,11 @@ def test_log_labels_come_from_the_table(monkeypatch):
 	# table; only stages without a setting have a label of their own in the dialog.
 	module = load_settings_dialog(monkeypatch).panels.log
 	table = {spec.stored_key: spec for spec in module.PIPELINE_SETTINGS}
-	assert set(module._STAGE_LOG_LABELS) == {key for key in LOG_SWITCH_ORDER if key not in table}
+	assert module._STAGE_LOG_LABELS == {
+		"applySpeechDictionaries": "Apply speech dictionaries",
+		"speechViewer": "Speech viewer",
+	}
+	assert list(module._LOG_LABELS) == LOG_SWITCH_ORDER
 	for key in LOG_SWITCH_ORDER:
 		if key in table:
 			label = module._LOG_LABELS[key]

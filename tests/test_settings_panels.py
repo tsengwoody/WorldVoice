@@ -13,8 +13,10 @@ import pytest
 from nvda_profiles import Profile, ProfiledConf
 from nvda_stubs import RefusingSection
 from pipeline_harness import LOG_SWITCH_ORDER
+from settings_list import SETTINGS
 from ui_harness import (
 	CategoryEvent,
+	Choice,
 	Sizer,
 	StaticText,
 	TextCtrl,
@@ -40,61 +42,44 @@ def pipeline_env(monkeypatch, **stored):
 	return load_settings_dialog(monkeypatch, conf=conf)
 
 
-def test_pipeline_panel_shows_the_stored_settings(monkeypatch):
-	env = pipeline_env(
-		monkeypatch,
-		scope="all",
-		numberMode="number",
-		globalWaitFactor=30,
-		numberWaitFactor=11,
-		groupSize=4,
-		itemWaitFactor=13,
-		sayAllWaitFactor=14,
-		unspacedScriptSpaceWaitFactor=15,
-		punctuationWaitFactor=16,
-		punctuationPauseEnabled=False,
-		removePunctuationCharacters=True,
-		punctuationPauseCharacters="。，",
-		segmentWaitFactor=17,
-		segmentLength=40,
-	)
-	panel, sizer = build(env, "SpeechPipelinePanel")
+# Number language is the Voice panel's alone, as NVDA stores it with the driver.
+PANEL_SETTINGS = [setting for setting in SETTINGS if setting.key != "number_language"]
+# What a choice says for the values the tests store.
+CHOICE_TEXTS = {"all": "All Synthesizers (Global)", "number": "number"}
 
-	assert [control.label for control in sizer.controls()] == [
-		"Effect scope:",
-		"Global wait factor:",
-		"Number &mode:",
-		"Group size:",
-		"Number wait factor:",
-		"Item wait factor:",
-		"Say all wait factor:",
-		"Space wait factor between CJK and Southeast Asian characters:",
-		"Enable punctuation pause control",
-		"Remove configured punctuation at pause points",
-		"Punctuation wait factor:",
-		"Punctuation pause characters:",
-		"Segment wait factor:",
-		"Segment length:",
+
+def shown_value(control, setting):
+	"""What the control says; the global factor is stored in tens and shown in units."""
+	if isinstance(control, Choice):
+		return control.GetStringSelection()
+	return control.GetValue() * (10 if setting.key == "global_wait_factor" else 1)
+
+
+def choose_value(control, setting, value):
+	if isinstance(control, Choice):
+		control.Select(control.choices.index(CHOICE_TEXTS[value]))
+	else:
+		control.SetValue(value // 10 if setting.key == "global_wait_factor" else value)
+
+
+def test_pipeline_panel_shows_the_stored_settings(monkeypatch):
+	env = pipeline_env(monkeypatch, **{setting.stored_key: setting.other for setting in PANEL_SETTINGS})
+	panel, sizer = build(env, "SpeechPipelinePanel")
+	controls = sizer.controls()
+
+	assert [control.label for control in controls] == [
+		# Only a checkbox has no colon after its label.
+		setting.label if isinstance(setting.default, bool) else f"{setting.label}:"
+		for setting in PANEL_SETTINGS
+	]
+	assert [shown_value(*pair) for pair in zip(controls, PANEL_SETTINGS, strict=True)] == [
+		CHOICE_TEXTS.get(setting.other, setting.other) for setting in PANEL_SETTINGS
 	]
 	assert panel._scope_choice.choices == ["All Synthesizers (Global)", "Only WorldVoice Synthesizer"]
-	assert panel._scope_choice.selection == 0
-	assert panel._number_mode_choice.selection == 2
-	# The global factor is stored in tens and shown in units.
-	assert panel._global_wait_factor_slider.value == 3
-	assert [
-		getattr(panel, f"_{name}_wait_factor_slider").value
-		for name in ("number", "item", "sayall", "unspaced_script_space", "punctuation", "segment")
-	] == [11, 13, 14, 15, 16, 17]
-	assert panel._punctuation_pause_enabled_checkbox.value is False
-	assert panel._remove_punctuation_characters_checkbox.value is True
-	assert panel._punctuation_pause_characters_edit.value == "。，"
-	spin = panel._group_size_spin
-	assert (spin.GetValue(), spin.GetMin(), spin.GetMax()) == (4, 0, 2147483647)
-	# NVDA's select-on-focus spin control, as its own Voice panel uses, not a plain wx.SpinCtrl.
-	assert type(spin) is env.gui.nvdaControls.SelectOnFocusSpinCtrl is not env.wx.SpinCtrl
-	segment = panel._segment_length_spin
-	assert (segment.GetValue(), segment.GetMin(), segment.GetMax()) == (40, 0, 2147483647)
-	assert type(segment) is env.gui.nvdaControls.SelectOnFocusSpinCtrl
+	for spin in (panel._group_size_spin, panel._segment_length_spin):
+		assert (spin.GetMin(), spin.GetMax()) == (0, 2147483647)
+		# NVDA's select-on-focus spin control, as its own Voice panel uses, not a plain wx.SpinCtrl.
+		assert type(spin) is env.gui.nvdaControls.SelectOnFocusSpinCtrl is not env.wx.SpinCtrl
 
 
 def is_spacer(entry):
@@ -105,7 +90,7 @@ def test_pipeline_panel_rows_are_spaced_as_nvda_spaces_them(monkeypatch):
 	# One BoxSizerHelper for the panel: NVDA adds a spacer before every row but the first.
 	env = pipeline_env(monkeypatch)
 	_panel, sizer = build(env, "SpeechPipelinePanel")
-	assert [is_spacer(entry) for entry in sizer.items] == [False, *[True, False] * 13]
+	assert [is_spacer(entry) for entry in sizer.items] == [False, *[True, False] * (len(PANEL_SETTINGS) - 1)]
 
 
 def test_pipeline_panel_shows_an_unknown_stored_value_as_its_normal_form(monkeypatch):
@@ -310,25 +295,20 @@ def test_pipeline_panel_saves_the_disabled_pause_controls(monkeypatch):
 	assert stored["punctuationPauseCharacters"] == "。"
 
 
-def test_pipeline_panel_saves_the_edited_controls_to_config(monkeypatch):
+def test_pipeline_panel_stores_every_edited_control_in_one_update(monkeypatch):
 	env = pipeline_env(monkeypatch)
-	panel, _sizer = build(env, "SpeechPipelinePanel")
-	panel._scope_choice.Select(0)
-	panel._number_mode_choice.Select(2)
-	panel._global_wait_factor_slider.SetValue(7)
-	panel._group_size_spin.SetValue(6)
-	panel._punctuation_pause_enabled_checkbox.SetValue(False)
-	panel._punctuation_pause_characters_edit.SetValue(" ;: ")
+	updates = []
+	env.pipeline_settings.subscribe(updates.append)
+	panel, sizer = build(env, "SpeechPipelinePanel")
+	for control, setting in zip(sizer.controls(), PANEL_SETTINGS, strict=True):
+		choose_value(control, setting, setting.other)
 
 	panel.onSave()
 
-	stored = env.conf["WorldVoice"]["pipeline"]
-	assert stored["scope"] == "all"
-	assert stored["numberMode"] == "number"
-	assert stored["globalWaitFactor"] == 70
-	assert stored["groupSize"] == 6
-	assert stored["punctuationPauseEnabled"] is False
-	assert stored["punctuationPauseCharacters"] == " ;: "
+	assert env.conf["WorldVoice"]["pipeline"] == {
+		setting.stored_key: setting.other for setting in PANEL_SETTINGS
+	}
+	assert len(updates) == 1
 
 
 @pytest.mark.parametrize("characters", [" ", "\u3000"], ids=["space", "ideographic space"])

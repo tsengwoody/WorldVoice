@@ -4,6 +4,7 @@ import types
 
 import pytest
 from pipeline_harness import Setting, load_synth
+from settings_list import DRIVER_IDS, SETTINGS
 from ui_harness import (
 	BooleanDriverSetting,
 	DriverSetting,
@@ -15,20 +16,7 @@ from ui_harness import (
 	make_panel,
 )
 
-STANDARD = ["engine", "voice", "variant", "rate", "rateBoost", "pitch", "inflection", "volume", "uwv"]
-TABLE_DRIVER_IDS = [
-	"globalWaitFactor",
-	"numlan",
-	"nummod",
-	"numberWaitFactor",
-	"itemWaitFactor",
-	"sayAllWaitFactor",
-	"unspacedScriptSpaceWaitFactor",
-	"punctuationPauseEnabled",
-	"removePunctuationCharacters",
-	"punctuationWaitFactor",
-	"segmentWaitFactor",
-]
+VOICE_KEYS = [setting.key for setting in SETTINGS if setting.key != "scope"]
 
 
 def synth_and_table(monkeypatch):
@@ -41,16 +29,6 @@ def synth_and_table(monkeypatch):
 	return synth, settings_module.PIPELINE_SETTINGS
 
 
-def test_driver_settings_follow_the_table(monkeypatch):
-	synth, table = synth_and_table(monkeypatch)
-	ids = [setting.id for setting in synth.allSupportedSettings]
-	assert ids[: len(STANDARD)] == STANDARD
-	assert ids[len(STANDARD) :] == [
-		spec.driver_id for spec in table if spec.driver_id and "voice" in spec.panels
-	]
-	assert ids[len(STANDARD) :] == TABLE_DRIVER_IDS
-
-
 def test_ring_follows_the_table_after_the_standard_settings(monkeypatch):
 	# NVDA's ring lists supportedSettings in order, skipping availableInSettingsRing=False.
 	synth, _table = synth_and_table(monkeypatch)
@@ -58,7 +36,7 @@ def test_ring_follows_the_table_after_the_standard_settings(monkeypatch):
 		setting.id for setting in synth.supportedSettings if setting.options.get("availableInSettingsRing")
 	]
 	# The engine setting is not in the ring (spec D2); the voice's capabilities hide rate boost and inflection.
-	assert ring == ["voice", "variant", "rate", "pitch", "volume", "uwv", *TABLE_DRIVER_IDS]
+	assert ring == ["voice", "variant", "rate", "pitch", "volume", "uwv", *DRIVER_IDS]
 
 
 def test_engine_setting_is_first_unstored_and_off_the_ring(monkeypatch):
@@ -97,20 +75,10 @@ def test_ring_names_follow_the_label_rule(monkeypatch):
 	names = {
 		setting.id: setting.options.get("displayName", (setting.label or "").replace("&", ""))
 		for setting in synth.supportedSettings
-		if setting.id in TABLE_DRIVER_IDS and setting.options.get("availableInSettingsRing")
+		if setting.id in DRIVER_IDS and setting.options.get("availableInSettingsRing")
 	}
 	assert names == {
-		"globalWaitFactor": "Global wait factor",
-		"numlan": "Number language",
-		"nummod": "Number mode",
-		"numberWaitFactor": "Number wait factor",
-		"itemWaitFactor": "Item wait factor",
-		"sayAllWaitFactor": "Say all wait factor",
-		"unspacedScriptSpaceWaitFactor": "Space wait factor between CJK and Southeast Asian characters",
-		"punctuationPauseEnabled": "Punctuation pauses",
-		"removePunctuationCharacters": "Remove punctuation at pause points",
-		"punctuationWaitFactor": "Punctuation wait factor",
-		"segmentWaitFactor": "Segment wait factor",
+		setting.driver_id: setting.ring_name or setting.label for setting in SETTINGS if setting.driver_id
 	}
 
 
@@ -179,24 +147,6 @@ def voice_rows(env, panel, specs):
 def tab_keys(panel, controls):
 	keys = {id(control): key for key, control in controls.items()}
 	return [keys[id(control)] for control in panel.tab_order if id(control) in keys]
-
-
-VOICE_KEYS = [
-	"global_wait_factor",
-	"number_language",
-	"number_mode",
-	"group_size",
-	"number_wait_factor",
-	"item_wait_factor",
-	"sayall_wait_factor",
-	"unspaced_script_space_wait_factor",
-	"punctuation_pause_enabled",
-	"remove_punctuation_characters",
-	"punctuation_wait_factor",
-	"punctuation_pause_characters",
-	"segment_wait_factor",
-	"segment_length",
-]
 
 
 def window_keys(panel, controls):
