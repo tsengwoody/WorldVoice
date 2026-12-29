@@ -106,9 +106,10 @@ def test_each_pipeline_slider_has_nvdas_steps(monkeypatch):
 			steps[spec.key] = (control.LineSize, control.PageSize)
 	assert steps.pop("global_wait_factor") == (1, 1)
 	assert steps and set(steps.values()) == {(1, 10)}
-	# The large step is never below the smallest one.
+	# Both follow the smallest step of the setting; the large one is never below it.
 	spec = replace(env.settings.PIPELINE_SETTING_BY_KEY["number_wait_factor"], min_step=20)
-	assert env.controls.makeControl(parent, helper, spec, 0).PageSize == 20
+	control = env.controls.makeControl(parent, helper, spec, 0)
+	assert (control.LineSize, control.PageSize) == (20, 20)
 
 
 def test_showing_a_value_reports_no_change(monkeypatch):

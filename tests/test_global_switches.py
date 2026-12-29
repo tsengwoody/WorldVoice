@@ -131,6 +131,9 @@ def test_storing_keeps_nothing_from_the_last_time(env, names):
 	switches.store({"OneCore": True})
 	conf["WorldVoice"]["pipeline"]["x"] = 5
 	assert new == {"WorldVoice": {"engine": {"OneCore": True}, "pipeline": {"x": 5}}}
+	conf.activate("word")
+	switches.store({"Espeak": True})
+	assert new["WorldVoice"]["engine"] == {"OneCore": True, "Espeak": True}
 	assert base == section("engine", VE=True, SAPI5=True)
 
 
