@@ -978,8 +978,13 @@ def test_terminated_driver_is_collected_while_late_native_callback_stays_callabl
 	assert touched == []
 	env.dones.clear()
 	env.driver = None
-	gc.collect()
-	assert driver_ref() is None, "Retained native callback kept the terminated driver graph alive"
+
+	def collected():
+		# The thread that delivers segment events holds the driver until it ends, soon after terminate().
+		gc.collect()
+		return driver_ref() is None
+
+	eventually(collected, message="Retained native callback kept the terminated driver graph alive")
 	callback(None, 0, None)
 	assert touched == []
 
