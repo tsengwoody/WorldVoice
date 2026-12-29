@@ -4,6 +4,7 @@ The real globalPlugins/WorldVoice/__init__.py runs against ui_harness's GUI stub
 collaborators record their calls in env.calls.
 """
 
+import sys
 import zipfile
 
 import pytest
@@ -118,6 +119,24 @@ def test_a_reset_resyncs_at_once_and_patches_say_all_later(monkeypatch, factory_
 	assert env.logged == []
 	resynced, (name, queue, queued) = env.calls
 	assert (resynced, name, queue) == (("resync",), "queue", "event queue")
+	env.calls.clear()
+	queued()
+	assert env.calls == [("patch",)]
+
+
+def test_a_reset_patches_say_all_even_if_the_resync_fails(monkeypatch):
+	env = plugin(monkeypatch)
+
+	def broken():
+		raise RuntimeError("no such filter")
+
+	scope = sys.modules["synthDrivers.WorldVoice.pipeline.scope"].pipeline_scope
+	monkeypatch.setattr(scope, "resync", broken)
+	env.calls.clear()
+	env.config.post_configReset.notify(factoryDefaults=False)  # NVDA logs what a handler raises.
+	assert len(env.logged) == 1
+	((name, _queue, queued),) = env.calls
+	assert name == "queue"
 	env.calls.clear()
 	queued()
 	assert env.calls == [("patch",)]

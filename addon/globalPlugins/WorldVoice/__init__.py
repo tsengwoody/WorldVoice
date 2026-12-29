@@ -60,10 +60,12 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		pipeline_scope.resync()
 
 	def _onConfigReset(self):
-		pipeline_scope.resync()
-		# NVDA notifies in the middle of the reset and starts speech afterwards, which gives say-all its
-		# own functions again. The event queue cannot run before the whole reset is over.
-		queueHandler.queueFunction(queueHandler.eventQueue, self._repatchSayAll)
+		try:
+			pipeline_scope.resync()
+		finally:
+			# NVDA notifies in the middle of the reset and starts speech afterwards, which gives say-all its
+			# own functions again. The event queue cannot run before the whole reset is over.
+			queueHandler.queueFunction(queueHandler.eventQueue, self._repatchSayAll)
 
 	def _repatchSayAll(self):
 		# The plugin may have been reloaded while this was queued; its patch must not come back.
