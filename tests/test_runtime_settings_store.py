@@ -285,9 +285,9 @@ def test_ending_an_edit_undoes_and_closes_it(store, repo):
 	state.update(rate=81)
 	store.end_edit()
 	assert (state.get("rate"), repo.saves) == (61, [])
-	edit.close()
 	with pytest.raises(RuntimeError, match="closed"):
 		edit.discard()
+	edit.close()  # Its owner may still do so.
 	store.begin_edit()
 
 
