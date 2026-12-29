@@ -16,7 +16,7 @@ from functools import wraps
 from types import SimpleNamespace
 
 from addon_loader import ADDON, REF, WORLDVOICE, alias_package, load_definitions, load_source
-from nvda_stubs import StubModules, configobj_stub, worldvoice_conf
+from nvda_stubs import NormalConf, StubModules, configobj_stub, worldvoice_conf
 from pipeline_harness import LOG_SWITCH_ORDER
 
 PLUGIN_DIR = ADDON / "globalPlugins/WorldVoice"
@@ -737,6 +737,7 @@ def _pipeline_ui(monkeypatch, stubs, conf):
 	alias_package(monkeypatch, "synthDrivers.WorldVoice")
 	alias_package(monkeypatch, "synthDrivers.WorldVoice.pipeline")
 	alias_package(monkeypatch, "synthDrivers.WorldVoice.ui")
+	load_source(monkeypatch, "synthDrivers.WorldVoice.globalSwitches", WORLDVOICE / "globalSwitches.py")
 	load_source(monkeypatch, "synthDrivers.WorldVoice.listeners", WORLDVOICE / "listeners.py")
 	load_source(monkeypatch, "synthDrivers.WorldVoice.numberLanguage", WORLDVOICE / "numberLanguage.py")
 	settings = load_source(
@@ -763,6 +764,11 @@ def load_ui_controls(monkeypatch, *, conf=None):
 	env.conf = conf if conf is not None else worldvoice_conf()
 	env.settings, env.controls = _pipeline_ui(monkeypatch, env.stubs, env.conf)
 	return env
+
+
+def dialog_conf(**sections):
+	"""NVDA's configuration for the settings dialog: worldvoice_conf(**sections) and an empty speech section."""
+	return NormalConf(worldvoice_conf(**sections), speech={"WorldVoice": {}})
 
 
 class PipelineLog:
@@ -808,7 +814,7 @@ def load_settings_dialog(
 	"""
 	env = gui_stubs(monkeypatch, answers=answers)
 	stubs = env.stubs
-	env.conf = conf if conf is not None else {**worldvoice_conf(), "speech": {"WorldVoice": {}}}
+	env.conf = conf if conf is not None else dialog_conf()
 	env.current = [synth]
 	env.queued = []
 	env.beeps = []

@@ -1,14 +1,12 @@
 """The Speech Engine panel: which engines WorldVoice loads, applied by restarting NVDA."""
 
-from collections import OrderedDict
-
 import addonHandler
-import config
 import core
 import gui
 import queueHandler
 import wx
-from gui.settingsDialogs import PANEL_DESCRIPTION_WIDTH
+from gui import guiHelper
+from gui.settingsDialogs import PANEL_DESCRIPTION_WIDTH, SettingsPanel
 from synthDrivers.WorldVoice.engineRegistry import (
 	ENGINE_SPECS,
 	WAITING_IMPORTS,
@@ -16,17 +14,19 @@ from synthDrivers.WorldVoice.engineRegistry import (
 	available_engine_specs,
 	get_engine_enabled,
 )
+from synthDrivers.WorldVoice.globalSwitches import engine_switches
 
 from ..utils import engineNotice, waitingNotice
-from .base import BaseSettingsPanel
+from .base import storeSwitches
 
 addonHandler.initTranslation()
 
 
-class SpeechEngineSettingsPanel(BaseSettingsPanel):
+class SpeechEngineSettingsPanel(SettingsPanel):
 	# Translators: Title of a setting dialog.
 	title = _("Speech Engine")
-	field = "engine"
+	# It changes the normal configuration, whatever profile is active; the dialog's title says so.
+	isGlobal = True
 	# The user agreed to a restart for flags that are stored now; postSave carries it out.
 	_restart = False
 
@@ -59,29 +59,26 @@ class SpeechEngineSettingsPanel(BaseSettingsPanel):
 		sizer.Add(groupSizer, proportion=1, flag=wx.EXPAND)
 
 		# An engine that cannot load gets no checkbox; its stored flag is left as it is.
-		available = available_engine_specs()
-		self.settings = OrderedDict(
-			{eng.name: {"label": eng.label, "default": eng.default_enabled} for eng in available},
-		)
-
-		super().makeSettings(groupSizer)
+		stored = engine_switches.stored()
+		helper = guiHelper.BoxSizerHelper(self, sizer=groupSizer)
+		self._checkBoxes: dict[str, wx.CheckBox] = {}
+		for eng in available_engine_specs():
+			checkBox = self._checkBoxes[eng.name] = helper.addItem(wx.CheckBox(self, label=eng.label))
+			checkBox.SetValue(get_engine_enabled(eng.name, stored))
 
 	def _storedEngines(self) -> set[str]:
 		"""The engines stored as enabled now, which Apply may have changed since the panel opened.
 
 		Hidden engines are left out, so one still enabled never prompts a restart.
 		"""
-		section = config.conf["WorldVoice"]["engine"]
-		return {name for name in self.settings if get_engine_enabled(name, section)}
+		stored = engine_switches.stored()
+		return {name for name in self._checkBoxes if get_engine_enabled(name, stored)}
 
 	def isValid(self) -> bool:
-		self.activeEngine = set()
-		for k in self.settings:
-			if getattr(self, k + "CheckBox").IsChecked():
-				self.activeEngine.add(k)
+		self.activeEngine = {name for name, checkBox in self._checkBoxes.items() if checkBox.IsChecked()}
 
 		# With no engine available there is nothing to enable, and nothing is saved.
-		if not self.activeEngine and self.settings:
+		if not self.activeEngine and self._checkBoxes:
 			gui.messageBox(
 				# Translators: The message displayed
 				_("Changes to speech-engine settings can’t be saved because no speech engine is enabled."),
@@ -107,7 +104,7 @@ class SpeechEngineSettingsPanel(BaseSettingsPanel):
 		return True
 
 	def onSave(self):
-		if self.activeEngine != self._storedEngines() and self._writeSettings():
+		if self.activeEngine != self._storedEngines() and storeSwitches(engine_switches, self._checkBoxes):
 			self._restart = self.confirm == wx.YES
 
 	def postSave(self):

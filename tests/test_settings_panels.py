@@ -10,9 +10,19 @@ from types import SimpleNamespace
 
 import pytest
 from addon_loader import load_source
-from nvda_stubs import RefusingSection, worldvoice_conf
+from nvda_profiles import Profile, ProfiledConf
+from nvda_stubs import RefusingSection
 from pipeline_harness import LOG_SWITCH_ORDER
-from ui_harness import PLUGIN_DIR, Sizer, StaticText, TextCtrl, fire, load_settings_dialog, make_panel
+from ui_harness import (
+	PLUGIN_DIR,
+	Sizer,
+	StaticText,
+	TextCtrl,
+	dialog_conf,
+	fire,
+	load_settings_dialog,
+	make_panel,
+)
 
 
 def build(env, name):
@@ -26,7 +36,7 @@ def build(env, name):
 
 
 def pipeline_env(monkeypatch, **stored):
-	conf = {**worldvoice_conf(pipeline=stored), "speech": {"WorldVoice": {}}}
+	conf = dialog_conf(pipeline=stored)
 	return load_settings_dialog(monkeypatch, conf=conf)
 
 
@@ -352,10 +362,9 @@ ENGINES = (("OneCore", "OneCore voices", True), ("SAPI5", "SAPI5 voices", False)
 
 
 def engine_env(monkeypatch, stored, answers=None, unavailable=(), too_new=None, waiting=()):
-	conf = {**worldvoice_conf(engine=stored), "speech": {"WorldVoice": {}}}
 	env = load_settings_dialog(
 		monkeypatch,
-		conf=conf,
+		conf=stored if isinstance(stored, ProfiledConf) else dialog_conf(engine=stored),
 		engines=ENGINES,
 		too_new=too_new,
 		waiting=waiting,
@@ -380,10 +389,53 @@ def test_engine_panel_lists_every_engine_with_its_stored_flag(monkeypatch):
 	assert panel._storedEngines() == {"OneCore", "SAPI5"}
 
 
+def with_engines(**switches):
+	return {"WorldVoice": {"engine": switches}}
+
+
+def profiled_conf(base, word):
+	conf = ProfiledConf(base, word=Profile(word, "word"))
+	conf.activate("word")
+	return conf
+
+
+def test_engine_panel_shows_and_stores_the_normal_configuration(monkeypatch):
+	base, word = with_engines(OneCore="True", VE="True"), with_engines(OneCore="False", SAPI5="True")
+	conf = profiled_conf(base, word)
+	env = engine_env(monkeypatch, conf, answers=[NO])
+	panel, sizer = build(env, "SpeechEngineSettingsPanel")
+	assert [box.value for box in sizer.items[1].item.controls()] == [True, False, True]
+	assert panel._storedEngines() == {"OneCore", "VE"}
+
+	panel._checkBoxes["VE"].SetValue(False)
+	assert press_ok_or_apply(panel)
+
+	assert base == with_engines(OneCore=True, SAPI5=False, VE=False)
+	assert (conf.named["word"], conf.dirty) == (word, set())
+
+
+@pytest.mark.parametrize("names", [(), ("word",)], ids=["normal", "profile"])
+def test_engine_panel_saves_into_the_configuration_loaded_after_a_reset(monkeypatch, names):
+	# NVDA+Control+R while the dialog is open. The panel still shows what it showed; compared with the
+	# configuration loaded now, that is a change, though the user touched nothing.
+	old, new = with_engines(SAPI5="True"), with_engines(SAPI5="False")
+	conf = profiled_conf(old, {})
+	env = engine_env(monkeypatch, conf, answers=[YES])
+	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
+	conf.load(new)
+	conf.activate(*names)
+
+	assert press_ok_or_apply(panel)
+
+	assert [caption for _message, caption, _style in env.shown] == ["Speech Engine Change"]
+	assert (old, new) == (with_engines(SAPI5="True"), with_engines(OneCore=True, SAPI5=True, VE=False))
+	assert env.queued == [("event queue", env.restart)]
+
+
 def test_engine_panel_refuses_to_save_with_no_engine_enabled(monkeypatch):
 	env = engine_env(monkeypatch, {})
 	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
-	panel.OneCoreCheckBox.SetValue(False)
+	panel._checkBoxes["OneCore"].SetValue(False)
 
 	assert panel.isValid() is False
 
@@ -407,7 +459,7 @@ def test_engine_panel_unchanged_engines_save_without_asking(monkeypatch):
 def test_engine_panel_change_cancelled_keeps_the_dialog_open(monkeypatch):
 	env = engine_env(monkeypatch, {}, answers=[0x10])  # wx.CANCEL
 	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
-	panel.VECheckBox.SetValue(True)
+	panel._checkBoxes["VE"].SetValue(True)
 	assert panel.isValid() is False
 	assert [caption for _message, caption, _style in env.shown] == ["Speech Engine Change"]
 
@@ -415,7 +467,7 @@ def test_engine_panel_change_cancelled_keeps_the_dialog_open(monkeypatch):
 def test_engine_panel_change_confirmed_restarts_after_every_panel_has_saved(monkeypatch):
 	env = engine_env(monkeypatch, {}, answers=[YES])
 	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
-	panel.VECheckBox.SetValue(True)
+	panel._checkBoxes["VE"].SetValue(True)
 	assert panel.isValid() is True
 
 	panel.onSave()
@@ -445,14 +497,14 @@ def press_ok_or_apply(panel, *, later_panel_fails=False):
 def test_engine_panel_asks_once_when_the_restart_is_declined(monkeypatch):
 	env = engine_env(monkeypatch, {}, answers=[NO, NO])
 	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
-	panel.VECheckBox.SetValue(True)
+	panel._checkBoxes["VE"].SetValue(True)
 	assert press_ok_or_apply(panel)
 	assert press_ok_or_apply(panel)
 	assert len(env.shown) == 1
 	assert env.conf["WorldVoice"]["engine"]["VE"] is True
 
 	# Compared with what is stored now, so taking it back is a change too.
-	panel.VECheckBox.SetValue(False)
+	panel._checkBoxes["VE"].SetValue(False)
 	assert press_ok_or_apply(panel)
 	assert len(env.shown) == 2
 	assert env.conf["WorldVoice"]["engine"]["VE"] is False
@@ -462,7 +514,7 @@ def test_engine_panel_asks_once_when_the_restart_is_declined(monkeypatch):
 def test_engine_panel_restarts_after_the_next_save_when_another_panel_failed(monkeypatch):
 	env = engine_env(monkeypatch, {}, answers=[YES])
 	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
-	panel.VECheckBox.SetValue(True)
+	panel._checkBoxes["VE"].SetValue(True)
 	assert not press_ok_or_apply(panel, later_panel_fails=True)
 	assert env.queued == []
 	assert press_ok_or_apply(panel)
@@ -473,9 +525,9 @@ def test_engine_panel_restarts_after_the_next_save_when_another_panel_failed(mon
 def test_engine_panel_taking_the_change_back_with_no_also_takes_back_the_restart(monkeypatch):
 	env = engine_env(monkeypatch, {}, answers=[YES, NO])
 	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
-	panel.VECheckBox.SetValue(True)
+	panel._checkBoxes["VE"].SetValue(True)
 	assert not press_ok_or_apply(panel, later_panel_fails=True)
-	panel.VECheckBox.SetValue(False)
+	panel._checkBoxes["VE"].SetValue(False)
 	assert press_ok_or_apply(panel)
 	assert env.conf["WorldVoice"]["engine"]["VE"] is False
 	assert (env.popped, env.queued) == ([], [])
@@ -484,9 +536,9 @@ def test_engine_panel_taking_the_change_back_with_no_also_takes_back_the_restart
 def test_engine_panel_does_not_restart_for_a_change_that_was_never_saved(monkeypatch):
 	env = engine_env(monkeypatch, {}, answers=[YES])
 	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
-	panel.VECheckBox.SetValue(True)
+	panel._checkBoxes["VE"].SetValue(True)
 	assert panel.isValid() is True  # Then another panel's isValid blocks the save.
-	panel.VECheckBox.SetValue(False)
+	panel._checkBoxes["VE"].SetValue(False)
 	assert press_ok_or_apply(panel)
 	assert len(env.shown) == 1
 	assert (env.conf["WorldVoice"]["engine"], env.popped, env.queued) == ({}, [], [])
@@ -499,8 +551,7 @@ def test_engine_panel_hides_an_unavailable_engine(monkeypatch):
 	env = engine_env(monkeypatch, {"VE": True}, unavailable={"VE"})
 	panel, sizer = build(env, "SpeechEngineSettingsPanel")
 	assert [box.label for box in sizer.items[1].item.controls()] == ["OneCore voices", "SAPI5 voices"]
-	assert not hasattr(panel, "VECheckBox")
-	assert list(panel.settings) == ["OneCore", "SAPI5"]
+	assert list(panel._checkBoxes) == ["OneCore", "SAPI5"]
 	# Still on in the stored config, but hidden: not counted, so OK alone never asks to restart.
 	assert panel._storedEngines() == {"OneCore"}
 
@@ -515,7 +566,7 @@ def test_engine_panel_keeps_a_hidden_engine_flag_on_save(monkeypatch):
 	assert env.conf["WorldVoice"]["engine"] == {"VE": "True"}
 	assert env.queued == []
 
-	panel.SAPI5CheckBox.SetValue(True)
+	panel._checkBoxes["SAPI5"].SetValue(True)
 	assert panel.isValid() is True
 	panel.onSave()
 	panel.postSave()
@@ -527,7 +578,7 @@ def test_engine_panel_keeps_a_hidden_engine_flag_on_save(monkeypatch):
 def test_engine_panel_refuses_when_only_a_hidden_engine_is_enabled(monkeypatch):
 	env = engine_env(monkeypatch, {"VE": True}, unavailable={"VE"})
 	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
-	panel.OneCoreCheckBox.SetValue(False)
+	panel._checkBoxes["OneCore"].SetValue(False)
 	assert panel.isValid() is False
 	assert [caption for _message, caption, _style in env.shown] == ["No Speech Engine Enabled"]
 
@@ -602,7 +653,7 @@ def test_engine_panel_without_such_an_engine_has_no_notice(monkeypatch):
 
 
 def log_env(monkeypatch, *, enabled, **stored):
-	conf = {**worldvoice_conf(log=stored), "speech": {"WorldVoice": {}}}
+	conf = dialog_conf(log=stored)
 	env = load_settings_dialog(monkeypatch, conf=conf)
 	env.pipeline_log.enabled = enabled
 	return env

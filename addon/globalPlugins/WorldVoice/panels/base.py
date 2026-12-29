@@ -1,6 +1,7 @@
 """Shared parts of the WorldVoice settings panels."""
 
 from collections import OrderedDict
+from collections.abc import Mapping
 
 import addonHandler
 import config
@@ -9,6 +10,7 @@ import wx
 from gui import guiHelper
 from gui.settingsDialogs import SettingsPanel
 from logHandler import log
+from synthDrivers.WorldVoice.globalSwitches import GlobalSwitches
 from synthDrivers.WorldVoice.pipeline.settings import read_stored
 
 addonHandler.initTranslation()
@@ -56,6 +58,20 @@ class BaseSettingsPanel(SettingsPanel):
 			tones.beep(100, 100)
 			return False
 		return True
+
+
+def storeSwitches(switches: GlobalSwitches, checkBoxes: Mapping[str, wx.CheckBox]) -> bool:
+	"""Store the state of each checkbox under its key; return False if that failed.
+
+	Every box is read before anything is written, so a failed read leaves the configuration untouched.
+	"""
+	try:
+		switches.store({key: checkBox.IsChecked() for key, checkBox in checkBoxes.items()})
+	except Exception:
+		log.error("WorldVoice: failed to save %s settings", switches.section, exc_info=True)
+		tones.beep(100, 100)
+		return False
+	return True
 
 
 def notWorldVoiceText() -> str:
