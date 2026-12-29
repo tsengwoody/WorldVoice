@@ -261,13 +261,14 @@ Design:
 
 - `VoiceSettingsStore.end_edit()` discards an open edit and closes it; without one it does nothing. `VoiceManager.terminate(commit=True)` calls it before the loop. `begin_edit` takes the values of that moment as the baseline (`W:runtime/voiceSettings.py:190-197`), so values not yet stored before the edit are kept and stored as before.
 - `_onDestroy` discards first when the panel is `_edited` and still current (`_closePresenter(discard=...)` exists already). After a successful save `_edited` is false, so nothing is undone.
-- The panel already handles an edit that has ended: `close` does nothing for a closed edit (`:222-225`), and the panel only discards while `_isCurrent()`. `discard` on a closed edit raises `RuntimeError` (`:206-210`), so the order matters.
+- The panel must handle an edit that has ended. `close` does nothing for a closed edit (`:222-225`), but `discard` raises `RuntimeError` (`:206-210`). A reload discards only while `_isCurrent()`; `onDiscard`, which NVDA calls on Cancel, did not ask, and would now have reported an error after WorldVoice had ended. It asks too.
+- Not changed: a change of the main voice's rate, pitch or volume in the settings ring saves every value of that voice that is not saved yet (`_setVoiceParameter`), so also one that was tried for this voice in the open panel.
 
 The message of the panel that changes may be lost becomes fully true; today they can be stored in spite of it.
 
 Tests first: terminate with an open edit stores nothing of it and still stores what was pending before; terminate after Apply keeps the applied values; destroying an edited panel restores the values; destroying it after OK does not.
 
-To check while planning (not examined): whether Cancel in the panel also undoes a wait factor (`waitfactor`) that was changed meanwhile elsewhere. Report it if it is real.
+**The wait factor (found while planning, fixed here).** Cancel also undid a wait factor changed meanwhile. The baseline of an edit holds every value of a voice, `waitfactor` too, and the setter of `VoiceManager.waitfactor` changed only the value. The way to it is ordinary use: open the panel, change the global wait factor in the settings ring, press Cancel. The voice then kept the old wait factor, while the configuration and the ring showed the new one, until the pipeline settings were applied again. Only voices of an engine that declares the capability `waitfactor` are affected (`docs/engine-interface.md`). The setter now also moves the baseline, `state.checkpoint({"waitfactor": value})`: the wait factor is no part of such an edit.
 
 ## 11. The Unicode Detection panel (D7)
 

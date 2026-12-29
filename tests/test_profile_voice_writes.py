@@ -468,6 +468,19 @@ def test_a_ring_change_during_an_open_edit_is_kept_by_nvda(start):
 	assert voices_section(env.base) == {"VE:a": {"rate": 70}}
 
 
+def test_cancel_keeps_a_wait_factor_changed_meanwhile(start):
+	# In the settings ring, which works while the dialog is open. The panel does not edit it.
+	env = start(configuration({}, voice="VE:a"))
+	env.manager.waitfactor = 2
+	panel = env.role_panel()
+	panel.setParameter("VE:a", "rate", 80)
+	env.manager.waitfactor = 5
+	panel.discard()
+	for key in ("VE:a", "VE:b"):
+		snapshot = env.store.snapshot(key)
+		assert (snapshot.rate, snapshot.waitfactor) == (50, 5), key
+
+
 def test_a_variant_chosen_in_the_speech_role_panel_survives_a_profile_switch(start):
 	base = configuration({"VE:a": {"variant": "old"}}, voice="VE:a", variant="old")
 	env = start(base, word={})

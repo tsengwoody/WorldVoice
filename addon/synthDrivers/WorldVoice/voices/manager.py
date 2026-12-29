@@ -201,7 +201,10 @@ class VoiceManager:
 		self._waitfactor = value
 		for key in self.catalog.by_name:
 			if self.get_voice_capabilities(key).supports_waitfactor:
-				self.settings.ensure(self.get_voice_spec(key)).update(waitfactor=value)
+				state = self.settings.ensure(self.get_voice_spec(key))
+				state.update(waitfactor=value)
+				# It belongs to no edit of the voices, so Cancel in the Speech Role panel must not undo it.
+				state.checkpoint({"waitfactor": value})
 
 	def _get_default_voice_spec(self) -> VoiceSpec:
 		return pick_voice(self.table, self._voice_language(self._get_language()))
