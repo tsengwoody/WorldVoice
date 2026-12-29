@@ -119,7 +119,6 @@ class SpeechWorker:
 					self._idle()
 		except Exception as error:  # noqa: BLE001 - recorded on the record; the segment fails
 			host.record_error(record, error)
-		host.close(record)
 		if host.retire(record) is None:
 			# A segment: its own event says that it has ended.
 			return
