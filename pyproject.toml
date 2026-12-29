@@ -89,6 +89,7 @@ filterwarnings = ["error::DeprecationWarning"]
 # Covered lines of the core decision logic only; widen the list as needed.
 source_paths = [
 	"addon/synthDrivers/WorldVoice/runtime/completion.py",
+	"addon/synthDrivers/WorldVoice/runtime/requestBuilder.py",
 	"addon/synthDrivers/WorldVoice/bridge/indexLedger.py",
 	"addon/synthDrivers/WorldVoice/bridge/indexCodec.py",
 	"addon/synthDrivers/WorldVoice/bridge/engineAdapter.py",
