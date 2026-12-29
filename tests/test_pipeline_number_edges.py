@@ -12,10 +12,9 @@ of the earlier spec keep their expectations; rows meant without groups say "size
 import sys
 import time
 from dataclasses import replace
-from types import SimpleNamespace
 
 import pytest
-from pipeline_harness import load_pipeline_module, registered_pipeline, symbol_name
+from pipeline_harness import load_pipeline_module, registered_pipeline, stage_settings, symbol_name
 
 
 class Marker:
@@ -33,19 +32,15 @@ def make_settings(
 	item=0,
 ):
 	"""The settings the stages read; the punctuation stage is on when *chars* names characters."""
-	return SimpleNamespace(
+	return stage_settings(
 		number_mode=mode,
-		scope="WorldVoice",
+		group_size=size,
 		punctuation_pause_characters=chars,
 		punctuation_pause_enabled=bool(chars),
 		remove_punctuation_characters=remove,
-		scaled_item_wait=lambda: item,
-		scaled_number_wait=lambda: wait,
-		scaled_unspaced_script_space_wait=lambda: 0,
-		scaled_punctuation_wait=lambda: pwait,
-		group_size=size,
-		segment_length=0,
-		scaled_segment_wait=lambda: 0,
+		scaled_item_wait=item,
+		scaled_number_wait=wait,
+		scaled_punctuation_wait=pwait,
 	)
 
 

@@ -7,6 +7,7 @@ import re
 import sys
 import types
 import unicodedata
+from functools import partial
 from types import SimpleNamespace
 
 import pytest
@@ -253,20 +254,27 @@ def registered_pipeline(monkeypatch, module, stages=None):
 	return speech_filter
 
 
-def punctuation_settings(wait_factor, remove_characters=False):
+def stage_settings(**given):
+	"""What the stages read: every setting at its default and every pause 0, except what is given.
+
+	A pause is given by its method's name and its length: scaled_number_wait=10. Tests change the
+	result; the real PipelineSettings is frozen.
+	"""
+	real = pristine_module("pipeline.settings")
+	waits = {name: 0 for name in vars(real.PipelineSettings) if name.startswith("scaled_")}
+	unknown = given.keys() - waits.keys() - real.DEFAULT_PIPELINE_SETTINGS.keys()
+	assert not unknown, f"no setting or pause of the pipeline: {unknown}"
+	values = {**real.DEFAULT_PIPELINE_SETTINGS, **waits, **given}
 	return SimpleNamespace(
-		number_mode="value",
-		scope="WorldVoice",
+		**{name: partial(int, value) if name in waits else value for name, value in values.items()},
+	)
+
+
+def punctuation_settings(wait_factor, remove_characters=False):
+	return stage_settings(
 		punctuation_pause_characters=".,",
-		punctuation_pause_enabled=True,
 		remove_punctuation_characters=remove_characters,
-		scaled_item_wait=lambda: 0,
-		scaled_number_wait=lambda: 0,
-		scaled_unspaced_script_space_wait=lambda: 0,
-		scaled_punctuation_wait=lambda: wait_factor,
-		group_size=0,
-		segment_length=0,
-		scaled_segment_wait=lambda: 0,
+		scaled_punctuation_wait=wait_factor,
 	)
 
 

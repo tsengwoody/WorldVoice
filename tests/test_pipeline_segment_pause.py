@@ -16,6 +16,7 @@ from pipeline_harness import (
 	load_settings_module,
 	punctuation_settings,
 	registered_pipeline,
+	stage_settings,
 )
 
 
@@ -39,7 +40,7 @@ def env(monkeypatch):
 
 
 def seg(length, pause=7):
-	return SimpleNamespace(segment_length=length, scaled_segment_wait=lambda: pause)
+	return stage_settings(segment_length=length, scaled_segment_wait=pause)
 
 
 def stage(env, sequence, length, pause=7):

@@ -16,7 +16,12 @@ from addon_loader import REF, WORLDVOICE, alias_package
 from detector_harness import master_detection
 from hypothesis import HealthCheck, example, given, settings, strategies as st
 from nvda_stubs import NormalConf, StubModules, configobj_stub, worldvoice_conf
-from pipeline_harness import load_nvda_character_processing, nvda_normalize_language, symbol_name
+from pipeline_harness import (
+	load_nvda_character_processing,
+	nvda_normalize_language,
+	stage_settings,
+	symbol_name,
+)
 from worldvoice_harness import chosen_voice, load_synth_class, number_language_choice_class, voice_manager
 
 PACKAGE = "speak_test_worldvoice"
@@ -350,7 +355,7 @@ NE = "C:ne"
 L = LangChangeCommand
 
 
-def stage_settings(
+def make_settings(
 	*,
 	number_mode="value",
 	punctuation=False,
@@ -364,19 +369,17 @@ def stage_settings(
 	punctuation_wait=0,
 ):
 	"""The pipeline settings the stages read: only the given pauses and modes, every other wait 0."""
-	return SimpleNamespace(
+	return stage_settings(
 		number_mode=number_mode,
-		scope="WorldVoice",
-		punctuation_pause_characters=punctuation_characters,
-		punctuation_pause_enabled=punctuation,
-		remove_punctuation_characters=False,
-		scaled_item_wait=lambda: item_wait,
-		scaled_number_wait=lambda: number_wait,
-		scaled_unspaced_script_space_wait=lambda: unspaced_wait,
-		scaled_punctuation_wait=lambda: punctuation_wait,
 		group_size=group_size,
 		segment_length=segment_length,
-		scaled_segment_wait=lambda: segment_wait,
+		punctuation_pause_characters=punctuation_characters,
+		punctuation_pause_enabled=punctuation,
+		scaled_item_wait=item_wait,
+		scaled_number_wait=number_wait,
+		scaled_unspaced_script_space_wait=unspaced_wait,
+		scaled_punctuation_wait=punctuation_wait,
+		scaled_segment_wait=segment_wait,
 	)
 
 
@@ -428,7 +431,7 @@ def speak_through_stages(
 	ctx = synth.speechContext()
 	sequence = list(sequence)
 	for stage in modules.pipeline.STAGES:
-		sequence = list(stage.fn(sequence, settings or stage_settings(), ctx))
+		sequence = list(stage.fn(sequence, settings or make_settings(), ctx))
 	sequence = synth._detectBeforeNvda(sequence)
 	if nvda is not None:
 		sequence = nvda(sequence)
@@ -444,7 +447,7 @@ SENTENCE = "The quick brown fox jumps over the lazy dog, then it sleeps."
 
 def test_a_long_sentence_is_spoken_in_segments(monkeypatch):
 	assert len(SENTENCE) == 60
-	settings = stage_settings(segment_length=20, segment_wait=10)
+	settings = make_settings(segment_length=20, segment_wait=10)
 	synth_calls = []
 	original = _synth
 
@@ -465,8 +468,8 @@ def test_a_long_sentence_is_spoken_in_segments(monkeypatch):
 	assert [call for call in synth._taskManager.calls if call[0] == "break"] == [("break", 0.01)] * 2
 
 
-PUNCTUATION = stage_settings(punctuation=True)
-NUMBER_MODE = stage_settings(number_mode="number")
+PUNCTUATION = make_settings(punctuation=True)
+NUMBER_MODE = make_settings(number_mode="number")
 # "Follow main language" reads digits as today's "ignore numbers" off did.
 MAIN = {"numlan": "main"}
 # "Follow surrounding text language" reads digits as today's "ignore numbers" on did.
@@ -629,7 +632,7 @@ SIGN_ROWS = [
 	pytest.param(["中 -12"], {}, [(ZH, "中 "), (EN, "-12")], id="sign"),
 	pytest.param(
 		["中 -12 34"],
-		{"settings": stage_settings(number_wait=50)},
+		{"settings": make_settings(number_wait=50)},
 		[(ZH, "中 "), (EN, "-12"), "|", (EN, "34")],
 		id="wait",
 	),
@@ -798,7 +801,7 @@ EDGE_ROWS = [
 def test_number_mode_edges_with_detection(monkeypatch, sequence, numlan, main, wait0, wait10, wait, timing):
 	# The edge pause comes with a group size above 0 (decided by the user, 2026-11-01, U4); every
 	# number of these rows has at most 3 digits, so a size of 3 cuts none of them.
-	settings = stage_settings(number_mode="number", number_wait=wait, group_size=3)
+	settings = make_settings(number_mode="number", number_wait=wait, group_size=3)
 	result = speak_through_stages(
 		monkeypatch,
 		sequence,
@@ -826,7 +829,7 @@ def test_number_mode_without_groups_has_no_edges_with_detection(
 	wait10,
 	timing,
 ):
-	settings = stage_settings(number_mode="number", number_wait=10, group_size=0)
+	settings = make_settings(number_mode="number", number_wait=10, group_size=0)
 	result = speak_through_stages(
 		monkeypatch,
 		sequence,
@@ -840,7 +843,7 @@ def test_number_mode_without_groups_has_no_edges_with_detection(
 
 @TIMINGS
 def test_value_mode_has_no_edges_with_detection(monkeypatch, timing):
-	settings = stage_settings(number_wait=10)
+	settings = make_settings(number_wait=10)
 	result = speak_through_stages(
 		monkeypatch,
 		["第3章"],
@@ -1073,7 +1076,7 @@ def test_property_each_digit_is_read_by_the_number_language_voice(monkeypatch, t
 
 # Leading punctuation follows the text after it (spec fix/leading-punctuation-language §3, §7.4). Main
 # voice English, a Nepali voice installed, the item pause on (10 ms) unless a test says otherwise.
-ITEM = stage_settings(item_wait=10)
+ITEM = make_settings(item_wait=10)
 
 
 def spoken(result):
@@ -1188,7 +1191,7 @@ def test_pause_settings_keep_the_voices(monkeypatch, timing, text, pauses):
 		monkeypatch,
 		[text],
 		timing=timing,
-		settings=stage_settings(item_wait=10, **pauses),
+		settings=make_settings(item_wait=10, **pauses),
 	)
 	assert [(voice, "".join(text.split())) for voice, text in on] == [
 		(voice, "".join(text.split())) for voice, text in off
@@ -1200,7 +1203,7 @@ def test_pause_settings_keep_the_voices(monkeypatch, timing, text, pauses):
 @TIMINGS
 def test_adjacent_items_without_an_item_pause(monkeypatch, timing):
 	# The limitation of spec U5: with the item pause at 0 the boundary is invisible.
-	result = heard_with_nepali(monkeypatch, ["link", '"नेपाल"'], timing=timing, settings=stage_settings())
+	result = heard_with_nepali(monkeypatch, ["link", '"नेपाल"'], timing=timing, settings=make_settings())
 	assert result == [(EN, 'link"'), (NE, 'नेपाल"')]
 
 
@@ -1216,7 +1219,7 @@ def test_an_item_pause_ends_the_item(monkeypatch, timing):
 		pytest.param(
 			["(नेपाल)"],
 			"default",
-			{"settings": stage_settings(item_wait=10, punctuation=True, punctuation_characters="(")},
+			{"settings": make_settings(item_wait=10, punctuation=True, punctuation_characters="(")},
 			[(NE, "(नेपाल)")],
 			id="configured-paren",
 		),
@@ -1257,7 +1260,7 @@ def test_an_item_ending_with_a_number_language_number_keeps_its_boundary(monkeyp
 			items,
 			numlan="zh_TW",
 			timing=timing,
-			settings=stage_settings(item_wait=10, **pauses),
+			settings=make_settings(item_wait=10, **pauses),
 		)
 	assert spoken(result) == [(EN, items[0].split()[0]), (ZH, "12"), (NE, '"नेपाल"')]
 	voices = [entry if entry == "|" else entry[0] for entry in result]
@@ -1341,10 +1344,10 @@ def test_property_pause_settings_do_not_change_voices(
 	off = heard_for_property(
 		monkeypatch,
 		items,
-		settings=stage_settings(item_wait=10, group_size=group_size),
+		settings=make_settings(item_wait=10, group_size=group_size),
 		**common,
 	)
-	on_settings = stage_settings(
+	on_settings = make_settings(
 		item_wait=10,
 		group_size=group_size,
 		**{"punctuation_characters": ',.("', **pauses},
@@ -1380,11 +1383,11 @@ HYPHEN_PIECES = ["中文-1", "ab-12", "中+2", "a_-१", "中文", "abc", "12", 
 @example(items=["中文中文-12"], numlan="main", main="en", length=4)
 def test_property_segments_keep_the_voices(monkeypatch, timing, items, numlan, main, length):
 	common = {"numlan": numlan, "main": main, "timing": timing}
-	off = heard_for_property(monkeypatch, items, settings=stage_settings(item_wait=10), **common)
+	off = heard_for_property(monkeypatch, items, settings=make_settings(item_wait=10), **common)
 	on = heard_for_property(
 		monkeypatch,
 		items,
-		settings=stage_settings(item_wait=10, segment_length=length, segment_wait=10),
+		settings=make_settings(item_wait=10, segment_length=length, segment_wait=10),
 		**common,
 	)
 	assert voiced_characters(on) == voiced_characters(off), (items, on, off)

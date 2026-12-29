@@ -9,7 +9,13 @@ from types import SimpleNamespace
 
 import pytest
 from hypothesis import HealthCheck, given, settings, strategies as st
-from pipeline_harness import load_pipeline_module, punctuation_settings, read_back_names, symbol_name
+from pipeline_harness import (
+	load_pipeline_module,
+	punctuation_settings,
+	read_back_names,
+	stage_settings,
+	symbol_name,
+)
 
 SHARED_ENV = settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 MODES = ("none", "value", "number")
@@ -122,20 +128,15 @@ def test_number_pieces_by_mode_and_size(env, raw, size, cut, value, number):
 	assert [pieces(raw, mode, size, name_of) for mode in MODES] == [cut, value, number]
 
 
-def stage_settings(mode, size, wait=10, item=0, chars=""):
-	return SimpleNamespace(
+def make_settings(mode, size, wait=10, item=0, chars=""):
+	return stage_settings(
 		number_mode=mode,
-		scope="WorldVoice",
+		group_size=size,
 		punctuation_pause_characters=chars,
 		punctuation_pause_enabled=bool(chars),
-		remove_punctuation_characters=False,
-		scaled_item_wait=lambda: item,
-		scaled_number_wait=lambda: wait,
-		scaled_unspaced_script_space_wait=lambda: 0,
-		scaled_punctuation_wait=lambda: 50,
-		group_size=size,
-		segment_length=0,
-		scaled_segment_wait=lambda: 0,
+		scaled_item_wait=item,
+		scaled_number_wait=wait,
+		scaled_punctuation_wait=50,
 	)
 
 
@@ -203,7 +204,7 @@ SPACED_NUMBER_ROWS = [
 def test_numbers_that_only_whitespace_separates_get_one_break(env, mode, first, second, size, space):
 	# U5, G1: one break of the number pause, in every mode and with any group size; number mode's own
 	# spaces stay inside the number.
-	result = every_stage(env, [f"10{space}20"], stage_settings(mode, size), context(env.module))
+	result = every_stage(env, [f"10{space}20"], make_settings(mode, size), context(env.module))
 	assert shape(env, result) == [first, NB, second]
 
 
@@ -218,7 +219,7 @@ def test_numbers_that_only_whitespace_separates_get_one_break(env, mode, first, 
 def test_thousands_then_groups(env, mode, text, expected):
 	# U3: value and number modes remove the thousands separators first, then group (number mode
 	# since 2026-11-17, decided by the user).
-	result = every_stage(env, [text], stage_settings(mode, 3), context(env.module))
+	result = every_stage(env, [text], make_settings(mode, 3), context(env.module))
 	assert shape(env, result) == expected
 
 
@@ -232,7 +233,7 @@ def test_thousands_then_groups(env, mode, text, expected):
 )
 def test_number_mode_reads_a_thousands_run_without_its_commas(env, text, expected):
 	# Decided by the user (2026-11-17): number mode drops the commas of a valid thousands run too.
-	result = every_stage(env, [text], stage_settings("number", 0), context(env.module))
+	result = every_stage(env, [text], make_settings("number", 0), context(env.module))
 	assert shape(env, result) == expected
 
 
@@ -267,7 +268,7 @@ def test_number_mode_without_groups_keeps_numbers_in_two_items_apart(env, sequen
 	# Spec §4.3 G2 and O2: one break between a number that ends one spoken item and a number that
 	# starts the next spoken item of the utterance, whatever commands lie between; none next to text
 	# (U4) and none across an utterance end.
-	result = every_stage(env, sequence(), stage_settings("number", 0), context(env.module))
+	result = every_stage(env, sequence(), make_settings("number", 0), context(env.module))
 	assert shape(env, result) == expected
 
 
@@ -282,7 +283,7 @@ def test_property_lone_number_is_its_pieces_with_one_break_between_each_two(env,
 	# P-G3: a lone number is its rendered pieces, in order, with one number break of the pause
 	# between each two, in every mode, at any pause (O1).
 	module = env.module
-	result = list(module.inject_numbers([raw], stage_settings(mode, size, wait), context(module)))
+	result = list(module.inject_numbers([raw], make_settings(mode, size, wait), context(module)))
 	pieces = module.numbers.number_pieces(raw, mode, size, N)
 	assert result[0::2] == pieces, (raw, result)
 	breaks = result[1::2]
@@ -332,7 +333,7 @@ def test_property_two_numbers_never_share_a_run(env, numbers, mode, size, item, 
 	result = every_stage(
 		env,
 		items_of(numbers),
-		stage_settings(mode, size, wait, item),
+		make_settings(mode, size, wait, item),
 		context(env.module, numlan),
 	)
 	runs, current, position = [], [], 0
@@ -367,7 +368,7 @@ def test_property_off_with_groups_keeps_every_character(env, text, size, wait):
 	# P-none: off with a group size cuts but changes no character; only with a pause above 0 does
 	# the whitespace that only separates two numbers become the gap break (G1).
 	module = env.module
-	result = list(module.inject_numbers([text], stage_settings("none", size, wait), context(module)))
+	result = list(module.inject_numbers([text], make_settings("none", size, wait), context(module)))
 	parts = list(module._split_numbers_for_language(text))
 	gaps = {
 		index for index, (_kind, value) in enumerate(parts) if 0 < index < len(parts) - 1 and value.isspace()

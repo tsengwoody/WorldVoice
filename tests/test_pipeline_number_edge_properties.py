@@ -10,7 +10,13 @@ from types import SimpleNamespace
 
 import pytest
 from hypothesis import HealthCheck, given, settings, strategies as st
-from pipeline_harness import load_pipeline_module, punctuation_settings, read_back_names, symbol_name
+from pipeline_harness import (
+	load_pipeline_module,
+	punctuation_settings,
+	read_back_names,
+	stage_settings,
+	symbol_name,
+)
 
 SHARED_ENV = settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
 
@@ -27,20 +33,17 @@ def env(monkeypatch):
 	return SimpleNamespace(module=module, BreakCommand=BreakCommand)
 
 
-def stage_settings(mode="number", size=3, wait=10, chars="", remove=False, pwait=50, item=0, unspaced=0):
-	return SimpleNamespace(
+def make_settings(mode="number", size=3, wait=10, chars="", remove=False, pwait=50, item=0, unspaced=0):
+	return stage_settings(
 		number_mode=mode,
-		scope="WorldVoice",
+		group_size=size,
 		punctuation_pause_characters=chars,
 		punctuation_pause_enabled=bool(chars),
 		remove_punctuation_characters=remove,
-		scaled_item_wait=lambda: item,
-		scaled_number_wait=lambda: wait,
-		scaled_unspaced_script_space_wait=lambda: unspaced,
-		scaled_punctuation_wait=lambda: pwait,
-		group_size=size,
-		segment_length=0,
-		scaled_segment_wait=lambda: 0,
+		scaled_item_wait=item,
+		scaled_number_wait=wait,
+		scaled_unspaced_script_space_wait=unspaced,
+		scaled_punctuation_wait=pwait,
 	)
 
 
@@ -105,7 +108,7 @@ def numbers_and_gaps(env, text):
 def test_property_edges_keep_the_text(env, text, mode, size, numlan, wait):
 	# P-E1: only the whitespace between two numbers goes, and only with a pause; the dot rule adds spaces.
 	names = symbol_of_name(env.module)
-	result = env.module.inject_numbers([text], stage_settings(mode, size, wait), context(env.module, numlan))
+	result = env.module.inject_numbers([text], make_settings(mode, size, wait), context(env.module, numlan))
 	spoken = "".join(read_back_names(item, names) for item in result if isinstance(item, str))
 	parts, gaps = numbers_and_gaps(env, text)
 	expected = "".join(
@@ -130,7 +133,7 @@ def test_property_no_edge_without_a_group_or_a_pause(env, sequence, mode, numlan
 	items = [item if isinstance(item, str) else module.WVLangChangeCommand(item) for item in sequence]
 	ctx = context(module, numlan, roles)
 	for size in (0, 3):
-		result = list(module.inject_numbers(items, stage_settings(mode, size, wait), ctx))
+		result = list(module.inject_numbers(items, make_settings(mode, size, wait), ctx))
 		if wait <= 0 or (size == 0 and mode != "number"):
 			assert not any(is_edge(env, item) for item in result), result
 		elif size == 0:
@@ -144,8 +147,8 @@ def test_property_no_edge_without_a_group_or_a_pause(env, sequence, mode, numlan
 					assert before.strip()[-1:].isdecimal() and after.strip().lstrip("+-")[:1].isdecimal(), (
 						result
 					)
-	at_zero = list(module.inject_numbers(items, stage_settings("value", 0, 0), ctx))
-	at_wait = list(module.inject_numbers(items, stage_settings("value", 0, wait), ctx))
+	at_zero = list(module.inject_numbers(items, make_settings("value", 0, 0), ctx))
+	at_wait = list(module.inject_numbers(items, make_settings("value", 0, wait), ctx))
 	assert shape(at_wait) == shape(at_zero)
 
 
@@ -162,7 +165,7 @@ def test_property_one_break_between_numbers(env, text, mode, size, numlan, wait)
 	# number break; the others are the separators between a number's pieces, one fewer than its
 	# pieces in every mode with a group size (decided by the user, 2026-11-01, U2).
 	module = env.module
-	result = list(module.inject_numbers([text], stage_settings(mode, size, wait), context(module, numlan)))
+	result = list(module.inject_numbers([text], make_settings(mode, size, wait), context(module, numlan)))
 	is_break = lambda item: isinstance(item, env.BreakCommand)
 	for before, after in pairwise(without_language(env, result)):
 		assert not (is_break(before) and is_break(after)), (text, result)
@@ -190,7 +193,7 @@ def test_property_edges_sit_at_number_boundaries(env, text, mode, size, numlan, 
 	module = env.module
 	result = without_language(
 		env,
-		module.inject_numbers([text], stage_settings(mode, size, wait), context(module, numlan)),
+		module.inject_numbers([text], make_settings(mode, size, wait), context(module, numlan)),
 	)
 	for index, item in enumerate(result):
 		if not is_edge(env, item):
@@ -234,7 +237,7 @@ def draw_sequence(env, data, *, remove=None):
 		st.builds(lambda: sys.modules["speech.commands"].ConfigProfileTriggerCommand()),
 	)
 	sequence = data.draw(st.lists(item, max_size=5))
-	run_settings = stage_settings(
+	run_settings = make_settings(
 		mode=data.draw(MODES),
 		size=data.draw(st.integers(1, 10)),
 		wait=data.draw(st.integers(0, 60)),
@@ -316,7 +319,7 @@ def test_property_items_do_not_change_the_edges(env, items, mode, size, numlan, 
 	# the text next to it is in its item or in another. Language commands make no sound, and
 	# number_wait_factor strips each item, so whitespace is left out of the comparison.
 	module = env.module
-	run_settings = stage_settings(mode, size, wait)
+	run_settings = make_settings(mode, size, wait)
 	ctx = context(module, numlan, roles)
 
 	def audible(sequence):
