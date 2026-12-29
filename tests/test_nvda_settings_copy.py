@@ -13,9 +13,10 @@ from addon_loader import REF
 NVDA = REF / "nvda/source/gui/settingsDialogs.py"
 GUI_HELPER = REF / "nvda/source/gui/guiHelper.py"
 NVDA_CONTROLS = REF / "nvda/source/gui/nvdaControls.py"
-# ref/nvda 1406f9f8a: AutoSettingsMixin._updateValueForControl. WorldVoice's override reloads
-# string options on purpose, so only a change on NVDA's side is detected; when this fails,
-# review the override against NVDA's new version, then update the fingerprint.
+# ref/nvda 84756356c, and the same in release-2024.1: AutoSettingsMixin._updateValueForControl. The Voice
+# panel's override calls it, after renewing the options of a list. When this fails, check that it still
+# takes the options from _<id>s, selects by position and leaves the items of <id>List to the caller;
+# then update the fingerprint.
 UPDATE_VALUE_FINGERPRINT = "8c92887331265d7885bd02245295a188111dffdd500c2f2b3eaee5c2166c17ae"
 # ref/nvda 7d25bc76e: AutoSettingsMixin._createNewControl. The Voice panel's pre-pass calls it for
 # every driver setting and moves its own rows afterwards because it inserts at

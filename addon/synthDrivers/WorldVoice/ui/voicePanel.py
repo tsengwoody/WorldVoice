@@ -251,39 +251,14 @@ class WorldVoiceVoiceSettingsPanel(VoiceSettingsPanel):
 			pipeline_settings.update(**changes)
 
 	def _updateValueForControl(self, setting, settingsStorage):
-		self.settingsSizer.Show(self.sizerDict[setting.id])
-		if isinstance(setting, NumericDriverSetting):
-			getattr(self, f"{setting.id}Slider").SetValue(
-				getattr(settingsStorage, setting.id),
-			)
-		elif isinstance(setting, BooleanDriverSetting):
-			getattr(self, f"{setting.id}Checkbox").SetValue(
-				getattr(settingsStorage, setting.id),
-			)
-		else:
-			stringSettingAttribName = f"_{setting.id}s"
-			setattr(
-				self,
-				stringSettingAttribName,
-				# Settings are stored as an ordered dict.
-				# Therefore wrap this inside a list call.
-				list(
-					getattr(
-						self.getSettings(),
-						f"available{setting.id.capitalize()}s",
-					).values(),
-				),
-			)
-			options = getattr(self, stringSettingAttribName)
-
-			lCombo = getattr(self, f"{setting.id}List")
-			lCombo.SetItems([x.displayName for x in options])
-			try:
-				cur = getattr(settingsStorage, setting.id)
-				indexOfItem = [x.id for x in options].index(cur)
-				lCombo.SetSelection(indexOfItem)
-			except ValueError:
-				pass
+		if not isinstance(setting, NumericDriverSetting | BooleanDriverSetting):
+			# NVDA reads the options of a list only when it makes the control, but they change here: the
+			# Voice list follows the engine, and the Variant list the voice. They are renewed first, since
+			# NVDA selects the stored value by its place among them.
+			options = list(getattr(self.getSettings(), f"available{setting.id.capitalize()}s").values())
+			setattr(self, f"_{setting.id}s", options)
+			getattr(self, f"{setting.id}List").SetItems([option.displayName for option in options])
+		super()._updateValueForControl(setting, settingsStorage)
 		if setting.id in self._controllerDriverIds():
 			# SetValue and SetSelection fire no event, so apply the controller to its dependents here.
 			self._applyDependencies()

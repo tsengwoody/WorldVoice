@@ -145,7 +145,6 @@ def test_slider_calls_finds_a_plain_slider_and_a_reported_value(source, found):
 
 
 def test_every_slider_is_nvdas_and_shows_values_without_an_event():
-	# NVDA's settings copy in the Voice panel sets NVDA's own sliders, which no handler of ours follows.
 	found = {
 		path.name: calls
 		for path in [*PLUGIN.rglob("*.py"), *(WORLDVOICE / "ui").rglob("*.py")]
@@ -154,5 +153,4 @@ def test_every_slider_is_nvdas_and_shows_values_without_an_event():
 	assert found == {
 		# It calls the method of the plain class, by which it goes around the event.
 		"controls.py": [("showSliderValue", "wx.Slider.SetValue"), ("showSliderValue", "wx.Slider")],
-		"voicePanel.py": [("_updateValueForControl", "getattr(self, f'{setting.id}Slider').SetValue")],
 	}

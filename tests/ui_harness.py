@@ -607,6 +607,7 @@ class VoiceSettingsPanel(SettingsPanel):
 	Controls are made as NVDA makes them: a slider or a choice in its own sizer, a checkbox as
 	itself, each inserted after the driver controls made before it and bound to write the
 	setting. makeSettings updates the driver controls, then adds NVDA's own controls after them.
+	load_voice_panel adds NVDA's own _updateValueForControl.
 	"""
 
 	def __init__(self, driver):
@@ -1062,8 +1063,23 @@ def make_panel(cls):
 
 
 def load_voice_panel(monkeypatch, *, conf=None):
-	"""The real synthDrivers/WorldVoice/ui/voicePanel.py with real pipeline settings."""
+	"""The real synthDrivers/WorldVoice/ui/voicePanel.py with real pipeline settings.
+
+	env.updated has the id of each setting whose control NVDA's own _updateValueForControl updated.
+	"""
 	env = gui_stubs(monkeypatch)
+	env.updated = []
+	update = load_definitions(
+		nvda_source("gui/settingsDialogs.py"),
+		["AutoSettingsMixin._updateValueForControl"],
+		{"NumericDriverSetting": NumericDriverSetting, "BooleanDriverSetting": BooleanDriverSetting},
+	)["_updateValueForControl"]
+
+	def updateValueForControl(self, setting, settingsStorage):
+		env.updated.append(setting.id)
+		update(self, setting, settingsStorage)
+
+	monkeypatch.setattr(VoiceSettingsPanel, "_updateValueForControl", updateValueForControl, raising=False)
 	env.conf = conf if conf is not None else worldvoice_conf()
 	env.settings, env.controls = _pipeline_ui(monkeypatch, env.stubs, env.conf)
 	env.pipeline_settings = env.settings.pipeline_settings

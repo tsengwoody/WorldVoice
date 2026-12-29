@@ -185,6 +185,41 @@ def test_a_variant_the_new_list_lacks_leaves_no_selection(monkeypatch):
 	assert panel.variantList.selection == -1
 
 
+def test_nvda_updates_each_kind_of_control(monkeypatch):
+	driver = Driver(ALL)
+	env = open_panel(monkeypatch, driver)
+	panel = env.panel
+	env.updated.clear()
+	panel.settingsSizer.Hide(panel.sizerDict["rate"])
+	driver.rate, driver.rateBoost, driver.nummod = 80, True, "number"
+
+	panel.updateDriverSettings()
+
+	assert set(env.updated) == ALL and len(env.updated) == len(ALL)
+	assert panel.settingsSizer.IsShown(panel.sizerDict["rate"])
+	assert (panel.rateSlider.value, panel.rateBoostCheckbox.value) == (80, True)
+	assert panel.nummodList.GetStringSelection() == "number"
+
+
+def test_a_changed_list_is_shown_with_the_right_voice(monkeypatch):
+	# The engine filter gives the voice another place in the list, or a list that lacks the old ones.
+	driver = Driver(ALL)
+	panel = open_panel(monkeypatch, driver).panel
+	driver.availableVoices = {
+		name: SimpleNamespace(id=name, displayName=name.title()) for name in ("tom", "mei", "eva")
+	}
+	driver.voice = "mei"
+
+	panel.updateDriverSettings()
+
+	assert panel.voiceList.choices == ["Tom", "Mei", "Eva"]
+	assert panel.voiceList.GetStringSelection() == "Mei"
+	# NVDA's handler of a choice takes the voice from the same list.
+	panel.voiceList.Select(0)
+	fire(panel.voiceList, "EVT_CHOICE")
+	assert driver.voice == "tom"
+
+
 def test_rebuilding_the_driver_controls_updates_values_except_the_changed_setting(monkeypatch):
 	driver = Driver(ALL)
 	panel = open_panel(monkeypatch, driver).panel
