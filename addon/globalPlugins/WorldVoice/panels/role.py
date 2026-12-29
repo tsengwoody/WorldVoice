@@ -62,7 +62,6 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 	"""
 
 	title = _("Speech Role")
-	NO_SELECT = "no-select"
 	# The parameters with a slider, in the order the sliders are created: object navigation and the Tab key
 	# follow it.
 	_SLIDER_LABELS = (
@@ -305,7 +304,10 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 			return
 		voices = self._presenter.voices(locale)
 		self._voiceNamesByChoiceIndex = [""] + [name for name, _label in voices]
-		self._voicesChoice.SetItems([self.NO_SELECT] + [label for _name, label in voices])
+		# Translators: The first entry in the list of voices for a language in the Speech Role panel. It means
+		# that no voice is chosen for this language.
+		notSelected = _("Not selected")
+		self._voicesChoice.SetItems([notSelected] + [label for _name, label in voices])
 		try:
 			self._voicesChoice.Select(
 				self._voiceNamesByChoiceIndex.index(self._presenter.selectedVoice(locale)),

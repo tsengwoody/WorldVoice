@@ -403,6 +403,12 @@ msgstr "主要语音角色与地区语音角色一致"
 msgid "Keep parameter settings consistent between different speech roles"
 msgstr "不同语音角色之间的参数设置一致"
 
+#. Translators: The first entry in the list of voices for a language in the Speech Role panel. It means
+#. that no voice is chosen for this language.
+#: addon/globalPlugins/WorldVoice/panels/role.py:309
+msgid "Not selected"
+msgstr "未选择"
+
 #. Translators: Label for a setting in voice settings dialog, right above Voice: the speech engine
 #. whose voices the Voice list and the settings ring offer. Choosing one switches to a voice of
 #. that engine. Kept short like NVDA's own Voice and Variant labels.

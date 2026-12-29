@@ -418,6 +418,12 @@ msgstr "Ana parametreyi ve yerel parametreyi tutarlı tut"
 msgid "Keep parameter settings consistent between different speech roles"
 msgstr "Farklı konuşma rolleri arasında parametre ayarlarını tutarlı tut"
 
+#. Translators: The first entry in the list of voices for a language in the Speech Role panel. It means
+#. that no voice is chosen for this language.
+#: addon/globalPlugins/WorldVoice/panels/role.py:309
+msgid "Not selected"
+msgstr "Seçilmedi"
+
 #. Translators: Label for a setting in voice settings dialog, right above Voice: the speech engine
 #. whose voices the Voice list and the settings ring offer. Choosing one switches to a voice of
 #. that engine. Kept short like NVDA's own Voice and Variant labels.

@@ -185,7 +185,7 @@ def test_choosing_a_locale_shows_its_assigned_voice_and_parameters(ui):
 	panel = ui.panel
 	choose(panel, panel._localesChoice, 0)
 
-	assert panel._voicesChoice.choices == ["no-select", "Eva (OneCore)", "Tom (SAPI5)"]
+	assert panel._voicesChoice.choices == ["Not selected", "Eva (OneCore)", "Tom (SAPI5)"]
 	assert panel._voicesChoice.selection == 2
 	assert [slider.value for slider in sliders(panel)] == [60, 61, 62, 63]
 	assert panel._rateBoostCheckBox.value is True
@@ -200,13 +200,23 @@ def test_choosing_a_locale_shows_its_assigned_voice_and_parameters(ui):
 def test_locale_without_an_assignment_selects_no_voice(ui):
 	panel = ui.panel
 	choose(panel, panel._localesChoice, 1)
-	assert panel._voicesChoice.choices == ["no-select", "Mei (VE)"]
+	assert panel._voicesChoice.choices == ["Not selected", "Mei (VE)"]
 	assert panel._voicesChoice.selection == 0
 	assert panel._variantsChoice.choices == []
 	assert not any(slider.enabled for slider in sliders(panel))
 
 
-def test_a_stored_voice_the_locale_does_not_list_shows_no_select(ui):
+def test_the_entry_without_a_voice_is_translated(ui, monkeypatch):
+	# The add-on's _ for this module, as addonHandler.initTranslation sets it.
+	monkeypatch.setattr(ui.env.panels.role, "_", {"Not selected": "未選擇"}.__getitem__, raising=False)
+	panel = ui.panel
+	choose(panel, panel._localesChoice, 0)
+	assert panel._voicesChoice.choices == ["未選擇", "Eva (OneCore)", "Tom (SAPI5)"]
+	choose(panel, panel._voicesChoice, 0)
+	assert ui.presenter.calls == [("selectVoice", "en", "")]
+
+
+def test_a_stored_voice_the_locale_does_not_list_shows_not_selected(ui):
 	# For example another engine's role while engine consistency is on: shown, not changed.
 	panel = ui.panel
 	ui.presenter.assigned["zh"] = "gone"
@@ -734,7 +744,7 @@ def test_choosing_a_locale_that_fails_names_the_changes_only_if_there_are_any(ui
 	ui.presenter.voices = voices
 	choose(ui.panel, ui.panel._localesChoice, 1)
 	assert_told(ui, error_text("busy"), *([CHANGES] if edited else []))
-	assert ui.panel._voicesChoice.choices == ["no-select", "Mei (VE)"]
+	assert ui.panel._voicesChoice.choices == ["Not selected", "Mei (VE)"]
 
 
 def test_a_handler_and_a_reload_that_both_fail_give_one_message(ui):
