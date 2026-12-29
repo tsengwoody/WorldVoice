@@ -476,6 +476,7 @@ PARAMETER = object()
 		pytest.param(["A", "b:", 7], [("a:", "A", 7)], id="ends the text before it"),
 		pytest.param(["A", "b:", " ", 7, " "], [("a:", "A", " ", 7, " ")], id="blank text"),
 		pytest.param(["A", "b:", 7, "a:"], [("a:", "A", 7)], id="several voices"),
+		pytest.param(["A", "b:", 7, "a:", "B"], [("a:", "A", 7), ("a:", "B")], id="not over two voices"),
 		pytest.param(["A", "b:", 7, "B"], [("a:", "A"), ("b:", 7, "B")], id="starts the next text"),
 		pytest.param(["b:", 7, "B"], [("b:", 7, "B")], id="starts the first text"),
 		pytest.param([7, "b:", 8, "B"], [("b:", 7, 8, "B")], id="held over a voice change"),

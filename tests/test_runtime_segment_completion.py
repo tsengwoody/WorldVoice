@@ -267,6 +267,26 @@ def test_missing_marker_failure_releases_request_once(manager, rt, scheduler, ou
 	assert output.wait_done() == 1
 
 
+@pytest.mark.parametrize("mode", ["END_INDEX", "DRAIN"])
+def test_an_index_behind_a_failed_segment_is_not_reported(manager, rt, output, mode):
+	# "When an engine fails" in docs/engine-interface.md.
+	port = marker(rt, mode)
+	_, future = start(manager, port, marker(rt, mode))
+	error = ValueError("failed")
+	batch = (
+		make_event(rt, port, "INDEX", index=1),
+		make_event(rt, port, "SEGMENT_FAILED", error=error),
+		make_event(rt, port, "INDEX", index=2),
+	)
+	manager.on_events(lambda: batch)
+	assert future.exception(WAIT_TIMEOUT) is error
+	assert output.wait_done() == 1
+	manager._q.join()
+	emit(manager, rt, port, "INDEX", index=3)
+	assert output.indexes == [1]
+	assert output.done_count == 1
+
+
 @pytest.mark.parametrize("outcome", ["success", "cancel", "error", "future_cancel", "activate_error"])
 def test_finish_segment_runs_on_all_terminal_paths(manager, rt, outcome):
 	port = marker(rt)
