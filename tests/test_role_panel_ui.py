@@ -682,6 +682,22 @@ def test_the_message_comes_after_the_reload(ui):
 	assert at_message == [(True, True)]
 
 
+def test_the_message_about_a_failed_change_comes_after_the_reload(ui):
+	choose(ui.panel, ui.panel._localesChoice, 0)
+	ui.presenter.failing["setParameter"] = RuntimeError("voice table gone")
+	ui.panel._localesChoice.focused = False
+	at_message = []
+	ui.env.gui.messageBox = lambda *args: at_message.append(
+		(
+			ui.presenter.calls[-1],
+			ui.panel._presenter not in (None, ui.presenter),
+			ui.panel._localesChoice.focused,
+		),
+	)
+	use(ui, "_rateSlider")
+	assert at_message == [(("close",), True, True)]
+
+
 @pytest.mark.parametrize("change_synth", [rebuild, switch_away])
 def test_save_without_changes_on_an_ended_worldvoice_is_silent(ui, change_synth):
 	choose(ui.panel, ui.panel._localesChoice, 0)
