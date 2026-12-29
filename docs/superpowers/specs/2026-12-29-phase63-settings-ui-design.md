@@ -113,7 +113,7 @@ What happens after the upgrade if an engine was enabled **only** in a profile:
 3. If the normal configuration has every engine turned off, WorldVoice cannot start (`W:voices/manager.py:87`) and NVDA uses another synthesizer.
 4. The user enables the engine once in the Speech Engine panel, restarts, and chooses the voice again.
 
-Step 2 loses a setting. **Open question Q1** (§15) is a one-time carry-over that prevents it.
+Step 2 loses a setting. **Decided by the user (2026-12-29):** this is accepted, nothing is carried over (§15, Q1). The readme line in §13 tells these users to enable the engine again.
 
 For the log the effect is small: a log switched on only in a profile is off after the upgrade.
 
@@ -323,7 +323,7 @@ Design: keep the two items and call `sysTrayIcon.Unbind(wx.EVT_MENU, item)` befo
 * 在語音角色面板試聽但尚未確定的參數，不會再因 WorldVoice 被切換或關閉而存入設定。
 * 使用其他合成器時，Unicode 偵測面板的變更也會儲存。
 
-If Q1 is answered with yes, the second sentence of the second line is replaced.
+The second sentence of the second line stays: engines are not carried over (§15, Q1). It should also say that the voice has to be chosen again if it belongs to such an engine.
 
 ## 14. What can be checked where
 
@@ -345,7 +345,7 @@ If Q1 is answered with yes, the second sentence of the second line is replaced.
 
 ## 15. Open questions
 
-**Q1. Carry engines over that were enabled only in a profile?** §3.4 loses the chosen voice of such a user. Recommendation: **yes**, as a separate task. At the first start of WorldVoice after the upgrade, before the engines are loaded, every engine that a stored profile enables and the normal configuration does not is enabled there, once. A mark in the normal configuration (`[WorldVoice] engineSwitchesAreGlobal`) prevents a repetition, so that an engine turned off later stays off. "The base has no value" cannot serve as the condition, because the panel always stores False too (§3.2, fact 4). The profile files are only read. Cost: an engine that was wanted for one profile is loaded always, which takes memory and adds voices to the list. It must be decided before the release: afterwards NVDA has already overwritten the voice. Without an answer it is not built. For the plan: `ConfigManager.listProfiles` exists in both versions (`N:config/__init__.py:649`, 2024.1 `:637`), but the public `getProfile` (`:679`) raises `KeyError` for a profile that is not loaded yet; the function that loads one, `_getProfile` (`:663`), is private and keeps it in the cache. Reading the file with ConfigObj is the other way.
+**Q1. Carry engines over that were enabled only in a profile? Decided by the user (2026-12-29): no.** A one-time carry-over at the first start was offered and declined. Do not build it, and do not add a mark for it to the configuration.
 
 **Q2. The entry "default" in the Variant list.** `G:rolePresenter.py:61` shows and stores the fixed English word "default". It has the same defect as "no-select", but here the shown text **is** the stored value (`G:panels/role.py:380`), so the two must be separated first. Recommendation: not in this phase; add it to the roadmap.
 
@@ -358,7 +358,7 @@ If Q1 is answered with yes, the second sentence of the second line is replaced.
 
 ## 17. Tasks
 
-15 tasks in three batches, and one optional task. Each starts with the failing tests of its section and ends with the focused tests and `prek run --files <changed files>`. Full suite, `msgfmt --check` of the zh_TW catalog and a review at the end of each batch. The code must stay valid for Python 3.11 and NVDA 2024.1.
+15 tasks in three batches. Each starts with the failing tests of its section and ends with the focused tests and `prek run --files <changed files>`. Full suite, `msgfmt --check` of the zh_TW catalog and a review at the end of each batch. The code must stay valid for Python 3.11 and NVDA 2024.1.
 
 | Batch | Task | Section |
 |---|---|---|
@@ -377,6 +377,5 @@ If Q1 is answered with yes, the second sentence of the second line is replaced.
 | | 13. Message boxes and file dialog of the log | §12.1 |
 | | 14. Say-all patch and menu bindings | §12.2, §12.3 |
 | | 15. zh_TW readme, manual check list, last look for leftovers | §13, §14 |
-| Optional | 16. Carry-over, only if Q1 is answered with yes; then in batch A after task 2 | §15 |
 
 Order: 1 before 2 to 4, 2 and 3 before the removal in 4, 6 before 7, 9 before 10. Batches B and C do not need batch A, apart from the shared test harness.
