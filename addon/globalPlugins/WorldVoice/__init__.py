@@ -172,6 +172,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		description=_("popup speech settings dialog"),
 		category=ADDON_SUMMARY,
 	)
+	@gui.blockAction.when(gui.blockAction.Context.SECURE_MODE)
 	def script_popupSpeechSettingsDialog(self, gesture):
 		self.popupSpeechSettingsDialog(None)
 
@@ -179,6 +180,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		description=_("switch log record"),
 		category=ADDON_SUMMARY,
 	)
+	@gui.blockAction.when(gui.blockAction.Context.SECURE_MODE)
 	def script_switchLogRecord(self, gesture):
 		if not pipelineLogService.enabled:
 			wx.CallAfter(self.enableLogRecord)

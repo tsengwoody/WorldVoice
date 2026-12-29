@@ -174,6 +174,20 @@ def test_log_script_switches_the_pipeline_log(monkeypatch, enabled):
 	assert env.pipeline_log.enabled is not enabled
 
 
+@pytest.mark.parametrize(
+	("name", "log_enabled"),
+	[("popupSpeechSettingsDialog", False), ("switchLogRecord", False), ("switchLogRecord", True)],
+)
+def test_secure_mode_blocks_the_scripts(monkeypatch, name, log_enabled):
+	# The menu is missing there, but a gesture the user assigned still reaches the script.
+	env = plugin(monkeypatch, secure=True, log_enabled=log_enabled)
+	env.calls.clear()
+	getattr(env.plugin, f"script_{name}")(None)
+	run_called_after(env)
+	assert env.calls == [("message", "Action unavailable in secure context")]
+	assert (env.popped, env.pipeline_log.enabled) == ([], log_enabled)
+
+
 def test_declined_log_prompts_go_no_further(monkeypatch):
 	env = plugin(monkeypatch)
 	env.calls.clear()

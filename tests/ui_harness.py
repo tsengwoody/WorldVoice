@@ -12,6 +12,7 @@ modules against these fakes, so module-level code and the real ``guardErrors`` t
 
 import threading
 import weakref
+from functools import wraps
 from types import SimpleNamespace
 
 from addon_loader import ADDON, REF, WORLDVOICE, alias_package, load_definitions, load_source
@@ -958,7 +959,21 @@ def load_global_plugin(monkeypatch, *, secure=False, log_enabled=False):
 
 	stubs.module("globalPluginHandler", GlobalPlugin=GlobalPlugin)
 	stubs.module("globalVars", appArgs=SimpleNamespace(secure=secure))
-	stubs.module("ui", message=record("message"))
+	ui = stubs.module("ui", message=record("message"), delayedMessage=record("message"))
+	secure_mode = SimpleNamespace(
+		blockActionIf=lambda: secure,
+		translatedMessage="Action unavailable in secure context",
+		callback=None,
+	)
+	env.gui.blockAction = SimpleNamespace(
+		Context=SimpleNamespace(SECURE_MODE=secure_mode),
+		# NVDA's own decorator.
+		when=load_definitions(
+			REF / "nvda/source/gui/blockAction.py",
+			["when"],
+			{"Context": object, "ui": ui, "wraps": wraps},
+		)["when"],
+	)
 	stubs.module("scriptHandler", script=lambda **kwargs: lambda function: function)
 	stubs.module(
 		"addonHandler",
