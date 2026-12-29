@@ -189,7 +189,8 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 	def _open(self, manager, locale=None):
 		"""Start an edit of manager's settings and show them.
 
-		locale is selected again, or the first one if it is gone; None selects none.
+		locale is selected again. If it is None or gone, none is selected: selecting another one without
+		telling the user could give a voice to the wrong language.
 		"""
 		self._manager = manager
 		self._presenter = RolePanelPresenter(
@@ -199,8 +200,8 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 		)
 		self._showNothing()
 		self._showLocales()
-		if locale is not None and self._locales:
-			self._localesChoice.Select(self._locales.index(locale) if locale in self._locales else 0)
+		if locale in self._locales:
+			self._localesChoice.Select(self._locales.index(locale))
 		self._keepEngineConsistentCheckBox.SetValue(self._presenter.keepEngine)
 		self._keepConsistentCheckBox.SetValue(self._presenter.keepVoice)
 		self._keepParameterConsistentCheckBox.SetValue(self._presenter.keepParameters)

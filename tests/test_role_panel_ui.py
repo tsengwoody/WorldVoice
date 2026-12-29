@@ -382,12 +382,14 @@ def test_reload_for_the_same_worldvoice_undoes_the_pending_edits_first(ui):
 	assert ui.panel._rateSlider.value == 60
 
 
-def test_reload_without_the_selected_locale_selects_the_first(ui):
+def test_reload_without_the_selected_locale_selects_none(ui):
+	# Selecting another one without a word would let the user give a voice to the wrong language.
 	choose(ui.panel, ui.panel._localesChoice, 0)
 	rebuild(ui, locale_names=[("zh", "Chinese"), ("fr", "French")])
 	assert ui.panel._reload() is True
-	assert ui.panel._localesChoice.selection == 0
-	assert ui.panel._voicesChoice.choices == ["no-select", "Mei (VE)"]
+	assert ui.panel._localesChoice.selection == -1
+	assert ui.panel._voicesChoice.choices == []
+	assert not any(slider.enabled for slider in sliders(ui.panel))
 
 
 def test_reload_before_a_locale_was_chosen_selects_none(ui):
