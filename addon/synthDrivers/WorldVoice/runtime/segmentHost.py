@@ -181,6 +181,8 @@ class SegmentHost:
 		self._callback_local = local()
 		self._terminated = False
 		self._control_error: Exception | None = None
+		# What a failed stop does. A ControlFaultPolicy puts its fail() here, which also drops the queue.
+		self.fail_control: Callable[[Exception], object] = self.latch_control_error
 		self._current: NativeRecord | None = None
 		self._pending: list[NativeRecord] = []
 		self._records: dict[SegmentOperation, NativeRecord] = {}
@@ -767,7 +769,7 @@ class LeasedPlayer:
 		self._host.record_error(record, error)
 
 	def _stop_failed(self, error: Exception) -> None:
-		self._host.latch_control_error(error)
+		self._host.fail_control(error)
 
 	def idle(self):
 		host = self._host

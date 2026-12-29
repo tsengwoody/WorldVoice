@@ -1,5 +1,6 @@
 """Shared engine control parts: stop gate, queued records, control-fault policy."""
 
+import sys
 from threading import Condition, Event, Lock, Thread
 
 import pytest
@@ -197,6 +198,57 @@ def test_deferred_block_without_a_fault_delivers_nothing(control, monkeypatch):
 	with policy.deferred():
 		pass
 	assert delivered == []
+
+
+class _DeadPlayer:
+	def stop(self):
+		raise OSError("the device is gone")
+
+
+def _host_with_a_queued_record(control):
+	runtime = sys.modules[control.SegmentHost.__module__]
+	queued = control.QueuedRecords()
+
+	class Strategy(runtime.NativeStrategy):
+		barriers = frozenset({"played_out"})
+		stop_native = stop_player = None
+
+		def submit(self, host, record, commands):
+			queued.add(id(record), record)
+
+	host = runtime.SegmentHost("Fake", Strategy())
+	host.enqueue(("text",))
+	return host, queued, runtime.LeasedPlayer(host, _DeadPlayer())
+
+
+def test_a_failed_stop_latches_drops_the_queue_and_wakes_the_worker(control):
+	host, queued, player = _host_with_a_queued_record(control)
+	(record,) = queued.take_all()
+	queued.add(id(record), record)
+	condition, waiting, woke = Condition(), Event(), Event()
+	control.ControlFaultPolicy(host, condition, queued.take_all)
+
+	def worker():
+		with condition:
+			waiting.set()
+			if condition.wait_for(lambda: host.control_error is not None, HOLD_TIMEOUT):
+				woke.set()
+
+	Thread(target=worker, daemon=True).start()
+	assert waiting.wait(WAIT_TIMEOUT)
+	with pytest.raises(OSError, match="the device is gone") as raised:
+		player.stop()
+	assert host.control_error is raised.value
+	assert record.abandoned and len(queued) == 0
+	assert woke.wait(WAIT_TIMEOUT)
+
+
+def test_a_failed_stop_without_a_policy_latches(control):
+	host, queued, player = _host_with_a_queued_record(control)
+	with pytest.raises(OSError, match="the device is gone") as raised:
+		player.stop()
+	assert host.control_error is raised.value
+	assert len(queued) == 1
 
 
 def test_release_newest_first_runs_every_release_in_reverse_and_logs_failures(control):

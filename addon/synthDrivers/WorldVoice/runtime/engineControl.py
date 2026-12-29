@@ -24,8 +24,9 @@ The latch rule, for every engine:
   fails at most the record that plays, and the wrapper then stops the player;
   only that stop's failure latches.
 
-A wrapper with its own native queue latches only through its ControlFaultPolicy.
-eSpeak, whose queue is NVDA's, latches through LeasedPlayer's default stop hook.
+A wrapper with its own native queue latches only through its ControlFaultPolicy, and
+a failed stop of its LeasedPlayer goes there by itself. eSpeak, whose queue is NVDA's,
+has no policy: a failed stop only latches.
 
 Installed engines use this module: docs/engine-interface.md says what is public and how it may change.
 """
@@ -109,6 +110,8 @@ class ControlFaultPolicy:
 	dropped records and runs ``after`` with no lock held. fail() does both, unless
 	this thread is inside deferred(): then delivery waits until that block ends, so
 	a wrapper can capture under a lock it must not deliver under.
+
+	A host has one policy, which also takes the failed stops of its LeasedPlayer.
 	"""
 
 	def __init__(
@@ -124,6 +127,7 @@ class ControlFaultPolicy:
 		self._drop = drop
 		self._after = after
 		self._local = local()
+		host.fail_control = self.fail
 
 	def capture(self, error: Exception) -> ControlFault | None:
 		"""Latch ``error`` and drop queued work; None when a control error was already latched."""
