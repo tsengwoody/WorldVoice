@@ -3,33 +3,31 @@
 from pathlib import Path
 
 import addonHandler
-import config
 import gui
 import wx
 from logHandler import log
+from synthDrivers.WorldVoice.globalSwitches import log_switches
 from synthDrivers.WorldVoice.pipeline.registry import pl
-from synthDrivers.WorldVoice.pipeline.settings import read_stored
 
 addonHandler.initTranslation()
 
 
 class PipelineLogService:
-	def __init__(self, confProvider=lambda: config.conf, exporter=None):
-		self._confProvider = confProvider
-		self._exporter = exporter or exportWithDialog
+	"""The log's main switch, which is the same in every configuration profile, and its export."""
 
-	def _section(self):
-		return self._confProvider()["WorldVoice"]["log"]
+	def __init__(self, switches=log_switches, exporter=None):
+		self._switches = switches
+		self._exporter = exporter or exportWithDialog
 
 	@property
 	def enabled(self) -> bool:
-		return bool(read_stored(self._section(), "enable", False))
+		return self._switches.is_on("enable")
 
 	def enable(self) -> None:
-		self._section()["enable"] = True
+		self._switches.store({"enable": True})
 
 	def disable(self) -> None:
-		self._section()["enable"] = False
+		self._switches.store({"enable": False})
 
 	def export(self) -> None:
 		try:

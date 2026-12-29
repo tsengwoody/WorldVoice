@@ -6,27 +6,31 @@ from pathlib import Path
 
 import pytest
 from addon_loader import ADDON, WORLDVOICE, load_definitions, load_source
-from nvda_stubs import RefusingSection, StubModules, worldvoice_conf
-from pipeline_harness import load_pipeline_module, load_settings_module, punctuation_settings
+from nvda_profiles import ProfiledConf
+from nvda_stubs import StubModules, configobj_stub, worldvoice_conf
+from pipeline_harness import load_pipeline_module, punctuation_settings
 
 RECORDER = WORLDVOICE / "pipeline/recorder.py"
 SERVICE = ADDON / "globalPlugins/WorldVoice/pipelineLog.py"
 PANEL = ADDON / "globalPlugins/WorldVoice/panels/log.py"
 
 
-def load_service(monkeypatch, answers=None, read_stored=None):
-	"""The real pipelineLog.py; read_stored replaces the pipeline settings' reader of a stored value."""
+def load_service(monkeypatch, answers=None, conf=None):
+	"""The real pipelineLog.py over the real switches in conf."""
 	answers = answers or []
 	asked = []
 	stubs = {
-		"config": types.SimpleNamespace(conf=worldvoice_conf()),
+		"config": types.SimpleNamespace(conf=worldvoice_conf() if conf is None else conf),
 		"gui": types.SimpleNamespace(
 			mainFrame=None,
 			messageBox=lambda *args: asked.append(args) or answers.pop(0),
 		),
 		"wx": types.SimpleNamespace(YES=2, NO=8, CANCEL=16),
 		"logHandler": types.SimpleNamespace(
-			log=types.SimpleNamespace(error=lambda *a, **k: asked.append("logged")),
+			log=types.SimpleNamespace(
+				error=lambda *a, **k: asked.append("logged"),
+				debugWarning=lambda message: None,
+			),
 		),
 		"addonHandler": types.SimpleNamespace(initTranslation=lambda: None),
 		"synthDrivers": types.SimpleNamespace(__path__=[]),
@@ -35,14 +39,13 @@ def load_service(monkeypatch, answers=None, read_stored=None):
 		"synthDrivers.WorldVoice.pipeline.registry": types.SimpleNamespace(
 			pl=types.SimpleNamespace(move_to=lambda dst: asked.append(("moved", dst))),
 		),
-		"synthDrivers.WorldVoice.pipeline.settings": types.SimpleNamespace(
-			read_stored=read_stored or (lambda section, key, default: section.get(key, default)),
-		),
 	}
 	modules = StubModules(monkeypatch)
 	for name, namespace in stubs.items():
 		modules.module(name, **vars(namespace))
 	modules.translation()
+	configobj_stub(modules)
+	load_source(monkeypatch, "synthDrivers.WorldVoice.globalSwitches", WORLDVOICE / "globalSwitches.py")
 	module = load_source(monkeypatch, "pipeline_log_under_test", SERVICE)
 	return module, sys.modules["config"].conf, asked
 
@@ -53,7 +56,7 @@ def test_service_switches_config_and_swallows_export_errors(monkeypatch):
 	def broken():
 		raise OSError("disk")
 
-	service = module.PipelineLogService(lambda: conf, broken)
+	service = module.PipelineLogService(exporter=broken)
 	service.enable()
 	assert service.enabled and conf["WorldVoice"]["log"]["enable"] is True
 	service.disable()
@@ -63,13 +66,25 @@ def test_service_switches_config_and_swallows_export_errors(monkeypatch):
 
 
 def test_service_reads_an_invalid_enable_flag_as_off(monkeypatch):
-	settings = load_settings_module(monkeypatch, {"WorldVoice": {"pipeline": {}}})
-	refused = RefusingSection(
-		{"enable": "maybe"},
-		{"enable": sys.modules["configobj.validate"].VdtTypeError("maybe")},
-	)
-	module, _conf, _asked = load_service(monkeypatch, read_stored=settings.read_stored)
-	assert module.PipelineLogService(lambda: {"WorldVoice": {"log": refused}}).enabled is False
+	module, _conf, _asked = load_service(monkeypatch, conf=worldvoice_conf(log={"enable": "maybe"}))
+	assert module.pipelineLogService.enabled is False
+
+
+def test_the_service_switches_the_normal_configuration(monkeypatch):
+	# The command switches it in any application, also in one whose profile stores the opposite.
+	base, word = {}, {"WorldVoice": {"log": {"enable": "False"}}}
+	conf = ProfiledConf(base, word=word)
+	conf.activate("word")
+	module, _conf, _asked = load_service(monkeypatch, conf=conf)
+	service = module.pipelineLogService
+	service.enable()
+	assert (service.enabled, base) == (True, {"WorldVoice": {"log": {"enable": True}}})
+	conf.activate()
+	assert service.enabled
+	conf.activate("word")
+	service.disable()
+	assert (service.enabled, base) == (False, {"WorldVoice": {"log": {"enable": False}}})
+	assert (word, conf.dirty) == ({"WorldVoice": {"log": {"enable": "False"}}}, set())
 
 
 def test_prompts_map_answers(monkeypatch):
