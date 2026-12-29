@@ -93,6 +93,58 @@ def test_a_dead_menu_runtime_error_does_not_stop_cleanup(monkeypatch):
 	assert item.destroyed is False
 
 
+def configuration_handlers(env):
+	return [
+		handler.__name__
+		for event in (env.config.post_configProfileSwitch, env.config.post_configReset)
+		for handler in event.handlers
+	]
+
+
+def test_a_profile_switch_resyncs_the_pipeline_scope(monkeypatch):
+	env = plugin(monkeypatch)
+	env.calls.clear()
+	env.config.post_configProfileSwitch.notify(prevConf={})
+	assert (env.calls, env.logged) == ([("resync",)], [])
+
+
+@pytest.mark.parametrize("factory_defaults", [False, True])
+def test_a_reset_resyncs_at_once_and_patches_say_all_later(monkeypatch, factory_defaults):
+	# NVDA notifies in the middle of the reset and gives say-all its own functions after that, so the
+	# patch waits in the queue that runs once the reset is over (core.resetConfiguration).
+	env = plugin(monkeypatch)
+	env.calls.clear()
+	env.config.post_configReset.notify(factoryDefaults=factory_defaults)
+	assert env.logged == []
+	resynced, (name, queue, queued) = env.calls
+	assert (resynced, name, queue) == (("resync",), "queue", "event queue")
+	env.calls.clear()
+	queued()
+	assert env.calls == [("patch",)]
+
+
+def test_a_patch_queued_before_the_plugin_ended_does_nothing(monkeypatch):
+	env = plugin(monkeypatch)
+	env.config.post_configReset.notify(factoryDefaults=False)
+	queued = env.calls[-1][-1]
+	env.plugin.terminate()
+	env.calls.clear()
+	queued()
+	assert env.calls == []
+
+
+def test_terminating_unregisters_the_configuration_events(monkeypatch):
+	env = plugin(monkeypatch)
+	assert configuration_handlers(env) == ["_onProfileSwitch", "_onConfigReset"]
+	env.plugin.terminate()
+	assert configuration_handlers(env) == []
+
+
+def test_secure_mode_follows_the_configuration_too(monkeypatch):
+	env = plugin(monkeypatch, secure=True)
+	assert configuration_handlers(env) == ["_onProfileSwitch", "_onConfigReset"]
+
+
 def test_settings_menu_and_script_open_the_settings_dialog(monkeypatch):
 	env = plugin(monkeypatch)
 	run_called_after(env)  # the startup log check

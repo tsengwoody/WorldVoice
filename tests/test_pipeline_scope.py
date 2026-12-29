@@ -81,6 +81,28 @@ def test_scope_changes_apply_through_the_subscription(monkeypatch):
 	assert calls == ["register", "unregister", "register"]
 
 
+def test_resync_follows_the_active_configuration(monkeypatch):
+	# A profile switch or a reset replaces the configuration without telling the settings' listeners.
+	pipeline, settings, calls = make_scope(monkeypatch, "WorldVoice")
+	pipeline.attach_global()
+	settings.scope = "all"
+	pipeline.resync()
+	assert calls == ["register"]
+	settings.scope = "WorldVoice"
+	pipeline.resync()
+	assert calls == ["register", "unregister"]
+
+
+def test_resync_changes_nothing_while_worldvoice_runs(monkeypatch):
+	pipeline, settings, calls = make_scope(monkeypatch, "all")
+	pipeline.attach_global()
+	pipeline.worldvoice_started()
+	for scope in ("WorldVoice", "all"):
+		settings.scope = scope
+		pipeline.resync()
+	assert calls == ["register"]
+
+
 def test_plugin_detach_keeps_running_worldvoice_registered(monkeypatch):
 	pipeline, _settings, calls = make_scope(monkeypatch, "all")
 	pipeline.attach_global()

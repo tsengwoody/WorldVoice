@@ -45,6 +45,10 @@ class PipelineScope:
 		self._global = False
 		self._sync()
 
+	def resync(self) -> None:
+		"""Follow a configuration that was replaced as a whole, which the settings report to no one."""
+		self._sync()
+
 	def _sync(self, settings: PipelineSettings | None = None) -> None:
 		if self._worldvoice:
 			wanted = True

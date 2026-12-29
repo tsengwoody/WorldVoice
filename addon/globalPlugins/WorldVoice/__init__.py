@@ -1,9 +1,11 @@
 import os
 
 import addonHandler
+import config
 import globalPluginHandler
 import globalVars
 import gui
+import queueHandler
 import systemUtils
 import ui
 import wx
@@ -26,9 +28,13 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		super().__init__()
 		self.submenuItem = None
 		self.importing = False
+		self._terminated = False
 
 		patch()
 		pipeline_scope.attach_global()
+		# NVDA sends only the second event during a reset, and only the first one otherwise.
+		config.post_configProfileSwitch.register(self._onProfileSwitch)
+		config.post_configReset.register(self._onConfigReset)
 
 		if globalVars.appArgs.secure:
 			return
@@ -38,6 +44,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		wx.CallAfter(self.checkLogRecord)
 
 	def terminate(self):
+		self._terminated = True
+		config.post_configProfileSwitch.unregister(self._onProfileSwitch)
+		config.post_configReset.unregister(self._onConfigReset)
 		try:
 			self.removeMenu()
 		except RuntimeError:
@@ -46,6 +55,20 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 
 		unpatch()
 		pipeline_scope.detach_global()
+
+	def _onProfileSwitch(self):
+		pipeline_scope.resync()
+
+	def _onConfigReset(self):
+		pipeline_scope.resync()
+		# NVDA notifies in the middle of the reset and starts speech afterwards, which gives say-all its
+		# own functions again. The event queue cannot run before the whole reset is over.
+		queueHandler.queueFunction(queueHandler.eventQueue, self._repatchSayAll)
+
+	def _repatchSayAll(self):
+		# The plugin may have been reloaded while this was queued; its patch must not come back.
+		if not self._terminated:
+			patch()
 
 	def createMenu(self):
 		self.submenuWorldVoice = wx.Menu()
@@ -120,7 +143,6 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			== wx.OK
 		):
 			import core
-			import queueHandler
 
 			queueHandler.queueFunction(queueHandler.eventQueue, core.restart)
 

@@ -926,8 +926,19 @@ def load_voice_panel(monkeypatch, *, conf=None):
 	return env
 
 
+def nvda_extension_points(monkeypatch, stubs):
+	"""NVDA's own extensionPoints: weak references to the handlers, called with the arguments they take."""
+	stubs.module("NVDAState")
+	source = REF / "nvda/source/extensionPoints"
+	load_source(monkeypatch, "extensionPoints.util", source / "util.py")
+	return load_source(monkeypatch, "extensionPoints", source / "__init__.py")
+
+
 def load_global_plugin(monkeypatch, *, secure=False, log_enabled=False):
-	"""The real globalPlugins/WorldVoice/__init__.py with its collaborators recorded in env.calls."""
+	"""The real globalPlugins/WorldVoice/__init__.py with its collaborators recorded in env.calls.
+
+	env.config has NVDA's two configuration events; a test notifies them with NVDA's arguments.
+	"""
 	env = gui_stubs(monkeypatch)
 	stubs = env.stubs
 	env.calls = []
@@ -957,12 +968,18 @@ def load_global_plugin(monkeypatch, *, secure=False, log_enabled=False):
 	env.restart = lambda: None
 	stubs.module("core", restart=env.restart)
 	stubs.module("queueHandler", eventQueue="event queue", queueFunction=record("queue"))
+	Action = nvda_extension_points(monkeypatch, stubs).Action
+	env.config = stubs.module("config", post_configProfileSwitch=Action(), post_configReset=Action())
 	alias_package(monkeypatch, "synthDrivers")
 	alias_package(monkeypatch, "synthDrivers.WorldVoice")
 	alias_package(monkeypatch, "synthDrivers.WorldVoice.pipeline")
 	stubs.module(
 		"synthDrivers.WorldVoice.pipeline.scope",
-		pipeline_scope=SimpleNamespace(attach_global=record("attach"), detach_global=record("detach")),
+		pipeline_scope=SimpleNamespace(
+			attach_global=record("attach"),
+			detach_global=record("detach"),
+			resync=record("resync"),
+		),
 	)
 	stubs.module("synthDrivers.WorldVoice.pipeline.sayAll", patch=record("patch"), unpatch=record("unpatch"))
 
