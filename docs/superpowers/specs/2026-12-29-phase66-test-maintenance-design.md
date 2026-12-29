@@ -1,14 +1,14 @@
 # Phase 66: what the tests cost to maintain
 
-Date: 2026-12-29. Base: `phase66-test-maintenance` at `1b4dc979` (tip of phase 65, whose final review was still running). Roadmap 11, row 66 (`storage/refactor11.md`): item 7, and shared reading and writing for the three consistency options. Sources: UI review R6 (a) to (d) and R8 (`storage/review-2026-12-29-ui.md`), `storage/refactor10.md` §4.4. Ships in 7.2 with phases 62 to 65.
+Date: 2026-12-29. Base: `phase66-test-maintenance` at `1b4dc979` (tip of phase 65); rebased onto `465afc7a`, which changes only a document. Roadmap 11, row 66 (`storage/refactor11.md`): item 7, and shared reading and writing for the three consistency options. Sources: UI review R6 (a) to (d) and R8 (`storage/review-2026-12-29-ui.md`), `storage/refactor10.md` §4.4. Ships in 7.2 with phases 62 to 65.
 
-Paths: `W:` is `addon/synthDrivers/WorldVoice/`, `G:` is `addon/globalPlugins/WorldVoice/`, `T:` is `tests/`, `N:` is `ref/nvda/source/` at `84756356c`. Line numbers are those of the base; a small fix of phase 65 may still move them.
+Paths: `W:` is `addon/synthDrivers/WorldVoice/`, `G:` is `addon/globalPlugins/WorldVoice/`, `T:` is `tests/`, `N:` is `ref/nvda/source/` at `84756356c`. Line numbers are those of the base.
 
 ## 1. Summary and recommendation
 
 A change of one pipeline setting, one stage or one panel makes tests fail that have nothing to say about it. They repeat the list of settings, rebuild the settings a stage reads, or build a panel by hand. This phase gives each of these one place. NVDA users notice nothing.
 
-Everything below was tried in a prototype on a copy of the branch. The numbers are measured on it, not estimated.
+Everything below was tried in a prototype on a copy of the branch, and the numbers in this section are measured on it. The scope is parts A, B, C, D and F. Part E, panel tests that find a control by its label, was proposed too and is left out (§8).
 
 | Part | What | Net lines | Recommendation |
 |---|---|---|---|
@@ -16,10 +16,9 @@ Everything below was tried in a prototype on a copy of the branch. The numbers a
 | B | One list of the settings (§5) | −104 | **Do it.** The largest gain for the next setting |
 | C | One stand-in for the settings a stage reads (§6) | +9 | **Do it.** Saves no lines, but a new stage no longer touches five files |
 | D | One way to open a panel (§7) | −317 | **Do it** |
-| E | Panel tests find a control by its label (§8) | +38 | **Do it, but it is the weakest part.** It can be dropped alone |
 | F | The three consistency options share reading and writing (§9) | −4 (product) | **Do it.** Small, no urgency |
 
-Together about 500 lines fewer in `T:` (48,889 to 48,385), 4 fewer in `addon/`, and 13 collected tests fewer (3,365 to 3,352).
+Together about 540 lines fewer in `T:` (48,889 to 48,347), 4 fewer in `addon/`, and 13 collected tests fewer (3,365 to 3,352).
 
 What it is worth, measured by adding a made-up setting `sentence_wait_factor` to the product and running the 20 test files about settings and panels:
 
@@ -28,7 +27,7 @@ What it is worth, measured by adding a made-up setting `sentence_wait_factor` to
 | Today | 26 in 6 files | 5, with about ten lists, and the zh_TW catalog |
 | Prototype | 23 in 5 files before the edit | 1, one new row in the list, and the zh_TW catalog |
 
-**Not recommended: rewriting every test that uses a private name.** There are 785 such uses in 73 files (§3.4). Most are in the drain and runtime tests, which check races that have no public view. Part E covers the panels only.
+**Not recommended: rewriting every test that uses a private name.** There are 785 such uses in 73 files (§3.4). Most are in the drain and runtime tests, which check races that have no public view.
 
 **Kept against the review:** `test_panels_apply_dependencies_through_one_path` (`T:test_ui_structure.py:56`) pins two private method names, and the review wants it gone. The user decided to keep it in an earlier cleanup (`storage/test-clean3.md:951`, which adds that it is not to be proposed again). It stays unchanged.
 
@@ -54,7 +53,7 @@ Each of these is: **Decided by orchestrator with the recommended default; user m
 | D1 | The tests hold one list of the settings by hand. It is not derived from the product, so that a wrong key, default, label or order still fails | §5 |
 | D2 | `test_panels_apply_dependencies_through_one_path` stays as it is, by the user's earlier decision | §1 |
 | D3 | `test_confspec_receives_conf` keeps its check of the imports, a guard kept in two cleanups, and loses only the check of the function and argument name | §4.3 |
-| D4 | Panel state without a public view (`_edited`, `_reload`, `_isCurrent`, `_presenter`) may still be read by the role panel's tests | §8 |
+| D4 | Part E is left out. It adds lines, and it only moves the cost from a renamed control to a changed label | §8 |
 | D5 | A damaged stored value of a consistency option raises on read, as today | §9.3 |
 | D6 | Two tests of states that practically never happen go without a replacement: a checkbox that fails when read, and Ctrl+C while a panel saves | §7.3 |
 | D7 | No readme line, as nothing changes for users | §12 |
@@ -247,22 +246,15 @@ The Voice panel keeps `load_voice_panel` and `open_panel` (`T:test_voice_setting
 
 None of them is on the list of tests that must not be deleted (`storage/test-clean4.md`).
 
-## 8. Part E: a control by its label
+## 8. Part E, left out: a control by its label
 
-```python
-def labelled(panel, name):
-	"""The control of panel the user hears as name: its label without the accelerator and the colon."""
-```
+The proposal was a function `labelled(panel, name)` in `T:ui_harness.py`, which finds a control by its label, in place of 203 uses of private control names in three panel test files. It worked in the prototype and cost 38 lines.
 
-`labelled(panel, "Voice Name")` replaces `panel._voicesChoice` in `T:test_role_panel_ui.py`, `T:test_role_panel.py` and `T:test_settings_panels.py`. A script did it for 203 uses; the prototype passes. It fails if no control, or more than one, has the name, so each such test also checks that the user can tell the control by its label.
+It is left out (D4). A renamed control would then touch no test, but a changed label would touch many. In the 60 commits of phases 63 to 65, two renamed controls and none changed a label.
 
-Private names of the role panel that stay (D4): `_presenter`, `_edited`, `_reload`, `_isCurrent`, `_onDestroy`. They say whether changes would be lost and which WorldVoice is edited. What the user hears of it is tested too, but only at the end of a longer action. Overall the count falls from 785 to 600.
+So the panel tests go on reading the panels' own attributes. About 780 of the 785 private uses stay, among them:
 
-What it is worth, honestly: the next rename of a control touches no test, but a changed label then touches many. In the 60 commits of phases 63 to 65, two renamed controls and none changed a label. It costs 38 lines, as the calls are longer. If the user prefers fewer lines, this part is the one to drop.
-
-Not done, with the reason:
-
-- The drain, runtime and scheduler tests: they check races and releases that have no public view. Their convention, one small function per private name in the harness (for example `voice_manager(synth)` in `T:worldvoice_harness.py`), already limits a rename to one place. `c613201a` renamed four methods with 17 changed lines in four test files.
+- the drain, runtime and scheduler tests: they check races and releases that have no public view. Their convention, one small function per private name in the harness (for example `voice_manager(synth)` in `T:worldvoice_harness.py`), already limits a rename to one place. `c613201a` renamed four methods with 17 changed lines in four test files;
 - `T:test_native_strategy_guards.py`: guards on NVDA's private names, by the user's decision.
 
 ## 9. Part F: the three consistency options
@@ -316,7 +308,7 @@ The role presenter (`G:rolePresenter.py:31-33`, `:116`, `:126-129`) and the voic
 
 ### 10.1 Mutations
 
-30 faults were put into the product by hand, one at a time, and the related tests were run on the base and on the prototype. **Both found all 30.**
+30 faults were put into the product by hand, one at a time, and the related tests were run on the base and on the prototype. **Both found all 30.** (The prototype included part E, which changes no assertion.)
 
 | Where | Faults |
 |---|---|
@@ -334,17 +326,18 @@ The panels, `confspec.py` and `languageDetection/settings.py` are not in mutmut'
 
 ### 10.2 What the implementation repeats
 
-1. The 30 faults on the base and on the final tip, with the names of the tests that fail. A fault the base finds and the tip does not stops the merge.
+1. The 30 faults on the base and on the final tip, and at least ten more that were not in mind when the helpers were built, in the panels, the stored settings and the detection settings. A fault the base finds and the tip does not is a defect of this phase.
 2. mutmut on `W:voices/mainLocalePolicy.py`, `W:pipeline/settings.py`, `W:ui/panelLayout.py` and `W:ui/controls.py`, before and after. The list of survivors may not grow. The prototype did not run this.
 3. The comparison of §6, old stand-ins against new.
 4. The list of collected test ids before and after. Only those of §4.3, §5 and §7.3 may differ.
-5. The made-up setting of §1: after one new row, only the missing translation may fail.
+5. A configuration file written by the old code is read by the new code, and the other way round, over NVDA's own classes, with and without a profile.
+6. The made-up setting of §1: after one new row, only the missing translation may fail.
 
 The scripts are run once and their results recorded in the review file. None is kept as a test.
 
 ## 11. Tasks
 
-Eight tasks, one commit each, no batches; one final review.
+Seven tasks, no batches; one final review.
 
 | | Task | Part |
 |---|---|---|
@@ -354,10 +347,9 @@ Eight tasks, one commit each, no batches; one final review.
 | 4 | `build_panel`, real detection settings in the harness, `test_unicode_panel.py`, `test_role_panel.py` | D |
 | 5 | The new tests of §7.3 first, each shown to fail on its fault; then the removals | D |
 | 6 | `mainLocalePolicy.py` and `confspec.py` | F |
-| 7 | `labelled` | E |
-| 8 | The proof of §10.2 | all |
+| 7 | The proof of §10.2 | all |
 
-Task 6 needs task 1: today the stand-in cannot read a spread it does not know. Tasks 2 and 3 need task 1. Task 7 comes last, as it touches lines of tasks 2, 4 and 5 and can be left out.
+Task 6 needs task 1: today the stand-in cannot read a spread it does not know. Tasks 2 and 3 need task 1.
 
 Each task ends with the test files it changed; the full suite and `prek run --all-files` run at the end (`DEVELOPMENT_WORKFLOW.md` §7).
 
@@ -366,13 +358,13 @@ Each task ends with the test files it changed; the full suite and `prek run --al
 - Python 3.11 and 3.13, NVDA 2024.2 and later: part F uses nothing new. 32-bit and 64-bit do not differ.
 - No string or label changes, so no catalog changes. No readme line (D7). `docs/engine-interface.md` does not change.
 - The docstring of `W:languageDetection/settings.py:3-4` stays true.
-- Windows: nothing is known that only Windows can show. The fake wx is as good as before; `labelled` relies on it no more than the old tests did. One quick look for part F, together with the other checks of 7.2: open Speech Role, change the three options at the bottom, press OK, open it again, and see that they are kept; then the same with a configuration profile active.
+- Windows: nothing is known that only Windows can show. The fake wx is as good as before. One quick look for part F, together with the other checks of 7.2: open Speech Role, change the three options at the bottom, press OK, open it again, and see that they are kept; then the same with a configuration profile active.
 
 ## 13. Left out
 
 | What | Why |
 |---|---|
-| The other 600 uses of private names | §8 |
+| Part E and the other uses of private names | §8 |
 | Replacing the fake wx, parallel test runs, fixtures shared over the session, wider shared contracts | rejected before (`refactor6.md` §10, `refactor7.md` §8) |
 | `scaled(key)` in place of the six methods, fields generated from the table | rejected before (`refactor10.md` §7) |
 | `test_settings_table_guard.py`, guards on NVDA's source, translator comments | kept by the user |
@@ -383,7 +375,7 @@ Each task ends with the test files it changed; the full suite and `prek run --al
 
 Run, on a copy of the branch, one process and single test files at a time, on Linux with the interpreter there (Python 3.14):
 
-- the prototype of all six parts; every test file that uses a changed helper; ruff on the tests;
+- the prototype of all six parts, E included; every test file that uses a changed helper; ruff on the tests;
 - 30 faults, each on the base and on the prototype;
 - the made-up setting before and after; the comparisons of §4.2, §6 and §9.3; the count of private names; the count of collected tests.
 
