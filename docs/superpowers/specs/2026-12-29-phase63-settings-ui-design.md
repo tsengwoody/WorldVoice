@@ -1,8 +1,9 @@
 # Phase 63: settings interface
 
 Date: 2026-12-29.
-Base: WorldVoice `master` `a0a93588`, to be rebased onto phase 62 (core and engine fixes, branch `phase62-core-engine-fixes`) before the implementation starts. Branch: `phase63-settings-ui`. It holds this spec only: no plan and no product code exist yet.
-Test numbers of the base, given by the coordinator (Windows): 3130 passed, 2 skipped. No test suite was run for this spec.
+Base: WorldVoice `master` `2e39aefa`, which holds phase 62 (core and engine fixes). Branch: `phase63-settings-ui`. The plan is `docs/superpowers/plans/2026-12-29-phase63-settings-ui.md`.
+Test numbers of the base on Linux: 3204 passed, 1 skipped (a test for Windows only).
+Phases 62 to 66 all ship in 7.2, which is packaged once, after phase 66 (user, 2026-12-29).
 
 This spec is meant to be enough for somebody who did not write it. The roadmap and the review it comes from (`storage/refactor11.md`, `storage/review-2026-12-29-ui.md`) are git-ignored and may be missing on another machine; what matters from them is repeated here. "UI I4" and the like are the review's item numbers.
 
@@ -12,7 +13,7 @@ Paths are relative to the repository. Three prefixes shorten them; they are not 
 - `G:` is `addon/globalPlugins/WorldVoice/`
 - `N:` is `ref/nvda/source/`. `ref/` is git-ignored: it is a checkout of NVDA, here at commit `84756356c` (`release-2026.3-76-g84756356c`). "2024.1" is NVDA's tag `release-2024.1`, the oldest supported version, read with `git -C ref/nvda show release-2024.1:source/...`.
 
-Line numbers are those of `a0a93588`. The rebase can move them.
+Line numbers are those of `a0a93588`, the master this spec was written on; phase 62 has moved some of them.
 
 ## 1. Scope and decisions
 
@@ -38,7 +39,7 @@ What follows from them. D1 to D10 are each: **Decided by orchestrator with the r
 | D7 | The Unicode Detection panel saves whichever synthesizer is active, and writes only the choices the user changed | §11 |
 | D8 | A failed export of the pipeline log is shown in an NVDA message box titled "Speech Pipeline Logging" and is also written to NVDA's log | §12.1 |
 | D9 | WorldVoice adds its say-all pause without restarting NVDA's say-all, so other add-ons keep their changes | §12.2 |
-| D10 | The changes are announced in the zh_TW readme only, in the list for the version after 7.2; there is no message at start | §13 |
+| D10 | The changes are announced in the zh_TW readme only, in the list of 7.2 (decided by the user, 2026-12-29: phases 62 to 66 all ship in 7.2); there is no message at start | §13 |
 
 Not in scope: the structure of the pipeline handlers (phase 64), the hidden setting for `forceUnverifiedDrain` (65), test restructuring (66), which voice speaks the main language (postponed by the user), and installation or engine code (62).
 
@@ -250,7 +251,7 @@ def remember(self, names) -> dict[str, dict[str, SettingValue]]: ...   # the cur
 def restore(self, record, names) -> None: ...                          # back to them; a voice missing in record goes to its baseline
 ```
 
-Each voice is read and written in one step under its own lock. No behaviour changes; the present tests of the parameter preview must pass unchanged, and the store gets tests of its own, with a voice first loaded between the two calls. A source guard: `G:` calls neither `.state(` nor `.baseline(`. Phase 62 may also change this file, so the task starts from the rebased one.
+Each voice is read and written in one step under its own lock. No behaviour changes; the present tests of the parameter preview must pass unchanged, and the store gets tests of its own, with a voice first loaded between the two calls. A source guard: `G:` calls neither `.state(` nor `.baseline(`.
 
 ## 10. Values only tried in the Speech Role panel (D6)
 
@@ -284,7 +285,7 @@ Tests first: save with another synthesizer active stores the change; saving with
 
 `G:pipelineLog.py:59-67` uses `wx.MessageBox` and `wx.LogError`. Both go around `gui.messageBox`, which brings NVDA to the front, gives the focus back and tells NVDA that a question is open. `MessageBox` is also inside the `try`, so an error of the box itself would be reported as a failed export.
 
-Design: `gui.messageBox(text, caption, style, gui.mainFrame)` for both results, after the `try`. The error also goes to `log.error` with its traceback. No new string: the texts stay, the captions are "Success" and "Speech Pipeline Logging". The file dialog is shown with `displayDialogAsModal`, imported from `gui.message`: 2024.1 has it there but does not export it from `gui`. It calls `prePopup` and `postPopup` only for a dialog **without** a parent, so the file dialog is made without one. `tests/test_pipeline_log.py:171-172` replaces the two wx functions and changes.
+Design: `gui.messageBox(text, caption, style)` for both results, after the `try`. No parent is passed: NVDA 2024.1 calls `prePopup` and `postPopup` only then, and uses its main window as the parent anyway. The error also goes to `log.error` with its traceback. No new string: the texts stay, the captions are "Success" and "Speech Pipeline Logging". The file dialog is shown with `displayDialogAsModal`, imported from `gui.message`: 2024.1 has it there but does not export it from `gui`. It calls `prePopup` and `postPopup` only for a dialog **without** a parent, so the file dialog is made without one. `tests/test_pipeline_log.py:171-172` replaces the two wx functions and changes.
 
 ### 12.2 Say-all
 
@@ -314,20 +315,20 @@ Design: keep the two items and call `sysTrayIcon.Unbind(wx.EVT_MENU, item)` befo
 
 "normal configuration" is NVDA's own string and is not added to our catalogs. New strings need `_()` with a `# Translators:` comment directly above, and the zh_TW catalog must hold exactly the strings of the source (`tests/test_translator_comments.py`).
 
-`addon/doc/zh_TW/readme.md` gets these lines in a section for the version after 7.2, above "## WorldVoice 7.2 更新" (`:109`), whose text stays: 7.2 is already built. If phase 62 has made that section, the lines are added to it.
+`addon/doc/zh_TW/readme.md` gets these lines in its section "## WorldVoice 7.2 更新", in the style of that section (a bold sentence, then the details) and beside the lines on the same subject. There is no new version section, and `buildVars.py` stays as it is. An existing line of the section changes only where this phase makes it untrue.
 
-* 語音流程面板與語音角色面板的滑桿，按鍵方向改為與 NVDA 的語音面板相同：上箭頭與 PageUp 增加，下箭頭與 PageDown 減少，Home 到最大值，End 到最小值。這與先前的方向相反，請留意。
-* 語音引擎的啟用狀態與語音流程日誌的開關改為全域設定，一律存在一般組態，不再隨設定檔改變。先前只在某個設定檔中啟用的語音引擎，請到語音引擎面板重新啟用。
-* WorldVoice 設定對話框的標題會顯示目前的面板，以及正在修改的設定檔。
-* 語音角色面板中，尚未選擇語音角色的項目改以介面語言顯示，例如「未選擇」。
-* 在語音角色面板試聽但尚未確定的參數，不會再因 WorldVoice 被切換或關閉而存入設定。
-* 使用其他合成器時，Unicode 偵測面板的變更也會儲存。
+* **滑桿的按鍵方向與 NVDA 相同：** 語音流程面板與語音角色面板的滑桿，現在和 NVDA 的語音面板一樣：上箭頭與 PageUp 增加，下箭頭與 PageDown 減少，Home 到最大值，End 到最小值。這與先前的方向相反，請留意。
+* **語音引擎與日誌的開關改為全域設定：** 語音引擎的啟用狀態與語音流程日誌的開關，現在一律存在一般組態，不再隨組態設定檔改變。先前只在某個組態設定檔中啟用的語音引擎，請到語音引擎面板重新啟用；如果主要語音角色或地區語音角色屬於該語音引擎，也請重新選擇。
+* **WorldVoice 設定對話框的標題顯示正在修改的組態：** 標題現在會顯示目前的面板，以及正在修改的組態設定檔或一般組態。
+* **尚未選擇語音角色的項目會翻譯：** 語音角色面板中，尚未選擇語音角色的項目改以介面語言顯示，例如「未選擇」。
+* **試聽的參數不再存入設定：** 在語音角色面板試聽但尚未確定的參數，不會再因 WorldVoice 被切換或關閉而存入設定。
+* **使用其他合成器時也儲存 Unicode 偵測面板的變更：** 面板開啟後切換到其他合成器時，按下確定仍會儲存變更。
 
-The second sentence of the second line stays: engines are not carried over (§15, Q1). It should also say that the voice has to be chosen again if it belongs to such an engine.
+The voice has to be chosen again because of §3.4, step 2; engines are not carried over (§15, Q1).
 
 ## 14. What can be checked where
 
-**On Linux:** all tests of §3 to §12, since they use the fake wx and extracted NVDA code. They need `ref/nvda` at the commit above; without it the guards and all tests with NVDA's own code **skip**, so a run without `ref/nvda` proves nothing for §3, §5 and §8. The tag `release-2024.1` must be in that checkout to compare versions. The numbers of passed and skipped tests on Linux differ from the Windows numbers above; take a Linux baseline on the rebased branch first.
+**On Linux:** all tests of §3 to §12, since they use the fake wx and extracted NVDA code. They need `ref/nvda` at the commit above; without it the guards and all tests with NVDA's own code **skip**, so a run without `ref/nvda` proves nothing for §3, §5 and §8. The tag `release-2024.1` must be in that checkout to compare versions. The Linux numbers of the base are at the head of this file.
 
 **Windows with wxPython, without NVDA:** the table in §6.1 and `Unbind` in §12.3. Both are done and need repeating only if NVDA's slider changes.
 
