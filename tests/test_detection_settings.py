@@ -22,21 +22,13 @@ class RecordingSection(dict):
 		super().__setitem__(key, value)
 
 
-def load_settings_module(monkeypatch, conf=None, errors=None):
+def load_settings_module(monkeypatch, conf=None):
 	"""settings.py in an alias of its package, so it loads alone: not the detector (detector.py),
 	nor the package's __init__.py, which stays empty, nor the rest of the synth package.
 	"""
 	stubs = StubModules(monkeypatch)
 	stubs.module("config", conf=conf if conf is not None else {})
-	stubs.module(
-		"logHandler",
-		log=SimpleNamespace(
-			error=lambda *args, **kwargs: (errors if errors is not None else []).append(args),
-		),
-	)
-	# The synth package's alias holds the listener list the settings import from it.
 	alias_package(monkeypatch, PACKAGE)
-	load_source(monkeypatch, PACKAGE + ".listeners", WORLDVOICE / "listeners.py")
 	alias_package(monkeypatch, DETECTION, WORLDVOICE / "languageDetection")
 	load_source(monkeypatch, DETECTION + ".scriptLanguages", SCRIPT_LANGUAGES)
 	return load_source(monkeypatch, DETECTION + ".settings", SETTINGS)
@@ -55,10 +47,9 @@ def env(monkeypatch):
 		keepMainLocaleVoiceConsistent=True,
 	)
 	conf = {"WorldVoice": {"autoLanguageSwitching": section}}
-	errors = []
-	module = load_settings_module(monkeypatch, conf, errors)
+	module = load_settings_module(monkeypatch, conf)
 	service = module.DetectionSettingsService(lambda: conf)
-	return SimpleNamespace(module=module, section=section, service=service, errors=errors)
+	return SimpleNamespace(module=module, section=section, service=service)
 
 
 ALL_SCRIPTS = {"Latin": "en", "Han": "ja", "Arabic": "ar", "Cyrillic": "ru", "Devanagari": "hi"}
@@ -71,12 +62,9 @@ def test_get_reads_the_detection_keys(env):
 	assert settings.shared_characters_mode == "follow"
 
 
-def test_update_stores_the_shared_characters_mode_and_names_its_field(env):
-	seen = []
-	env.service.subscribe(lambda settings, changed: seen.append(changed))
+def test_update_stores_the_shared_characters_mode(env):
 	assert env.service.update(shared_characters_mode="main").shared_characters_mode == "main"
 	assert env.section.writes == ["sharedCharactersMode"]
-	assert seen == [frozenset({"shared_characters_mode"})]
 
 
 def test_unknown_shared_characters_mode_is_rejected_before_any_write(env):
@@ -115,15 +103,13 @@ def test_update_writes_only_the_given_changed_keys(env):
 	assert (env.section["latinCharactersLanguage"], env.section["arabicCharactersLanguage"]) == ("en", "ar")
 
 
-def test_update_with_stored_values_writes_and_notifies_nothing(env):
-	seen = []
-	env.service.subscribe(lambda settings, changed: seen.append(changed))
+def test_update_with_stored_values_writes_nothing(env):
 	settings = env.service.update(
 		script_language=ALL_SCRIPTS,
 		timing="after",
 		shared_characters_mode="follow",
 	)
-	assert env.section.writes == [] and seen == []
+	assert env.section.writes == []
 	assert settings == env.service.get()
 
 
@@ -131,39 +117,6 @@ def test_unknown_script_is_rejected_before_any_write(env):
 	with pytest.raises(KeyError):
 		env.service.update(timing="before", script_language={"Klingon": "tlh"})
 	assert env.section.writes == []
-
-
-def test_listeners_learn_which_fields_changed(env):
-	seen = []
-	env.service.subscribe(lambda settings, changed: seen.append((settings.timing, changed)))
-	env.service.update(timing="before")
-	env.service.update(script_language={"Latin": "fr"}, timing="before")
-	assert seen == [
-		("before", frozenset({"timing"})),
-		("before", frozenset({"script_language"})),
-	]
-
-
-def test_a_failing_listener_is_logged_and_the_others_still_run(env):
-	seen = []
-
-	def failing(settings, changed):
-		raise RuntimeError("listener failed")
-
-	def record(settings, changed):
-		seen.append(changed)
-
-	env.service.subscribe(failing)
-	env.service.subscribe(record)
-	env.service.subscribe(record)
-	# A failing listener loses no update: the value is stored and returned.
-	assert env.service.update(timing="before").timing == "before"
-	assert env.section["detectLanguageTiming"] == "before"
-	env.service.unsubscribe(record)
-	env.service.unsubscribe(record)
-	env.service.update(timing="after")
-	assert seen == [frozenset({"timing"})]
-	assert env.errors == [("WorldVoice: detection settings listener failed",)] * 2
 
 
 def test_confspec_and_script_keys_keep_the_stored_names_and_defaults(env):

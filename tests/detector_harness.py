@@ -52,7 +52,6 @@ def load_language_detection(stub_modules, monkeypatch):
 		SynthParamCommand=type("SynthParamCommand", (), {}),
 	)
 	stub_modules.module("config", conf=conf)
-	stub_modules.module("logHandler", log=SimpleNamespace(error=lambda *args, **kwargs: None))
 	module = importlib.import_module(PACKAGE + ".languageDetection.detector")
 	settings_module = importlib.import_module(PACKAGE + ".languageDetection.settings")
 	return SimpleNamespace(

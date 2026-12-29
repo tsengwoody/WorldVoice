@@ -24,6 +24,18 @@ class Synth:
 		object.__setattr__(self, name, value)
 
 
+class Switching(dict):
+	"""A stored section that records which keys are written; built.written is that list."""
+
+	def __init__(self, stored, written):
+		super().__init__(stored)
+		self.written = written
+
+	def __setitem__(self, key, value):
+		self.written.append(key)
+		super().__setitem__(key, value)
+
+
 class NoConfig:
 	"""The panel reaches the detection keys only through the settings service."""
 
@@ -32,7 +44,8 @@ class NoConfig:
 
 
 def build(env, languages, stored, table=None):
-	switching = {
+	written = []
+	stored = {
 		"latinCharactersLanguage": "en",
 		"cjkCharactersLanguage": "zh",
 		"arabicCharactersLanguage": "ar",
@@ -42,12 +55,10 @@ def build(env, languages, stored, table=None):
 		"sharedCharactersMode": "follow",
 		**stored,
 	}
-	built = SimpleNamespace(switching=switching)
+	built = SimpleNamespace(switching=Switching(stored, written), written=written)
 	# built.switching is the section of the configuration active now, built.running the synthesizer.
 	conf = lambda: {"WorldVoice": {"autoLanguageSwitching": built.switching}}
 	service = env.settings_module.DetectionSettingsService(conf)
-	notified = []
-	service.subscribe(lambda settings, changed: notified.append(changed))
 	manager = SimpleNamespace(
 		languages=languages,
 		locales_to_names_map={locale: f"<{locale}>" for locale in languages},
@@ -70,7 +81,7 @@ def build(env, languages, stored, table=None):
 	panel = object.__new__(environment["UnicodeDetectionSettingsPanel"])
 	sizer = Sizer()
 	panel.makeSettings(sizer)
-	built.panel, built.added, built.notified = panel, sizer.controls(), notified
+	built.panel, built.added = panel, sizer.controls()
 	return built
 
 
@@ -141,7 +152,7 @@ def test_saving_without_a_change_writes_nothing(env, stored):
 	built = build(env, LANGUAGES, stored)
 	before = dict(built.switching)
 	built.panel.onSave()
-	assert (built.switching, built.notified) == (before, [])
+	assert (built.switching, built.written) == (before, [])
 
 
 def test_only_the_changed_choice_reaches_the_profile_that_is_active_now(env):
@@ -165,11 +176,12 @@ def test_apply_and_ok_write_once(env):
 	built = build(env, LANGUAGES, STORED)
 	built.added[1].Select(0)
 	built.panel.onSave()
-	assert built.notified == [{"script_language"}]
+	assert built.written == ["latinCharactersLanguage"]
 	# Changed elsewhere after Apply: OK leaves it alone.
 	built.switching["latinCharactersLanguage"] = "fr"
+	built.written.clear()
 	built.panel.onSave()
-	assert (built.switching["latinCharactersLanguage"], len(built.notified)) == ("fr", 1)
+	assert (built.switching["latinCharactersLanguage"], built.written) == ("fr", [])
 	# And going back to the first choice is a change again.
 	built.switching["latinCharactersLanguage"] = "en"
 	built.added[1].Select(1)
@@ -204,7 +216,7 @@ def test_a_stored_language_that_is_not_offered_is_listed_and_kept(env, stored, c
 	built.added[TIMING].Select(0)
 	built.panel.onSave()
 	assert built.switching["latinCharactersLanguage"] == stored
-	assert built.notified == [{"timing"}]
+	assert built.written == ["detectLanguageTiming"]
 
 
 def test_another_language_can_replace_one_that_is_not_offered(env):
@@ -212,7 +224,7 @@ def test_another_language_can_replace_one_that_is_not_offered(env):
 	built.added[1].Select(2)
 	built.panel.onSave()
 	assert built.switching["latinCharactersLanguage"] == "fr"
-	assert built.notified == [{"script_language"}]
+	assert built.written == ["latinCharactersLanguage"]
 
 
 def test_stored_timing_not_offered_selects_the_first(env):
@@ -234,13 +246,13 @@ def test_script_without_candidates_is_disabled_and_not_saved(env):
 
 
 @pytest.mark.parametrize("timing,timing_changed", [("before", True), ("after", False)])
-def test_saving_reports_a_timing_change_to_subscribers_not_to_the_synth(env, timing, timing_changed):
+def test_saving_stores_a_timing_change_and_leaves_the_synth_alone(env, timing, timing_changed):
 	built = build(env, LANGUAGES, {})
 	built.added[TIMING].Select(["before", "after"].index(timing))
 	built.synth.events.clear()
 	built.panel.onSave()
 	assert built.switching["detectLanguageTiming"] == timing
-	assert [("timing" in changed) for changed in built.notified] == ([True] if timing_changed else [])
+	assert built.written == (["detectLanguageTiming"] if timing_changed else [])
 	assert built.synth.events == []
 
 
@@ -283,7 +295,7 @@ def test_saving_the_shared_characters_choice(env):
 	built.added[MODE].Select(1)
 	built.panel.onSave()
 	assert built.switching["sharedCharactersMode"] == "main"
-	assert any("shared_characters_mode" in changed for changed in built.notified)
+	assert built.written == ["sharedCharactersMode"]
 
 
 def test_shared_characters_choice_is_enabled_without_shared_voices(env):

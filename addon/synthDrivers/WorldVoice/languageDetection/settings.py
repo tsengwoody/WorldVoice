@@ -10,9 +10,7 @@ from types import MappingProxyType
 from typing import Any
 
 import config
-from logHandler import log
 
-from ..listeners import Listeners
 from .scriptLanguages import DETECTION_SCRIPTS, SHARED_CHARACTERS_MODES, SHARED_FOLLOW
 
 # Each script of the table, then the timing and the shared characters mode, which are not scripts.
@@ -40,21 +38,11 @@ class DetectionSettings:
 	shared_characters_mode: str
 
 
-DetectionListener = Callable[[DetectionSettings, frozenset[str]], None]
-
-
 class DetectionSettingsService:
-	"""Reads and writes the detection settings and tells subscribers what changed.
-
-	Listeners receive the new settings and the names of the fields that changed.
-	"""
+	"""Reads and writes the detection settings. The driver reads them for each utterance."""
 
 	def __init__(self, conf_provider: Callable[[], Any]):
 		self._conf_provider = conf_provider
-		self._listeners = Listeners[[DetectionSettings, frozenset[str]]](
-			log,
-			"WorldVoice: detection settings listener failed",
-		)
 
 	def _section(self) -> Any:
 		return self._conf_provider()["WorldVoice"]["autoLanguageSwitching"]
@@ -88,31 +76,19 @@ class DetectionSettingsService:
 			raise ValueError(f"Unknown shared characters mode: {shared_characters_mode!r}")
 		current = self.get()
 		writes = {}
-		changed = set()
 		for script, language in script_language.items():
 			if language != current.script_language[script]:
 				writes[SCRIPT_CONFIG_KEYS[script]] = language
-				changed.add("script_language")
 		if timing is not None and timing != current.timing:
 			writes[_TIMING_KEY] = timing
-			changed.add("timing")
 		if shared_characters_mode is not None and shared_characters_mode != current.shared_characters_mode:
 			writes[_SHARED_CHARACTERS_KEY] = shared_characters_mode
-			changed.add("shared_characters_mode")
 		if not writes:
 			return current
 		section = self._section()
 		for key, value in writes.items():
 			section[key] = value
-		settings = self.get()
-		self._listeners.notify(settings, frozenset(changed))
-		return settings
-
-	def subscribe(self, listener: DetectionListener) -> None:
-		self._listeners.subscribe(listener)
-
-	def unsubscribe(self, listener: DetectionListener) -> None:
-		self._listeners.unsubscribe(listener)
+		return self.get()
 
 
 def _shared_characters_mode(stored: str) -> str:

@@ -144,7 +144,7 @@ class UnicodeDetectionSettingsPanel(SettingsPanel):
 			return
 		selected = languages, timing, mode = self._selected()
 		shownLanguages, shownTiming, shownMode = self._shown
-		# The driver subscribes to these settings and re-registers detection when the timing changes.
+		# The driver reads these settings for each utterance, so nothing has to be told about the change.
 		detection_settings.update(
 			script_language={
 				script: language
