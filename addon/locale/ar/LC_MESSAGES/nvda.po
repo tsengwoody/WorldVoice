@@ -7,8 +7,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: 'WorldVoice' '7.2'\n"
 "Report-Msgid-Bugs-To: nvda-translations@groups.io\n"
-"POT-Creation-Date: 2026-12-29 01:05+0000\n"
-"PO-Revision-Date: 2026-12-29 01:02+0000\n"
+"POT-Creation-Date: 2026-12-29 06:34+0000\n"
+"PO-Revision-Date: 2026-12-29 06:35+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "Language: ar\n"
@@ -22,19 +22,19 @@ msgstr ""
 "X-Poedit-SearchPath-0: .\n"
 "X-Poedit-SourceCharset: UTF-8\n"
 
-#: addon/globalPlugins/WorldVoice/__init__.py:53
+#: addon/globalPlugins/WorldVoice/__init__.py:78
 msgid "&Settings"
 msgstr "الإ&عدادات"
 
-#: addon/globalPlugins/WorldVoice/__init__.py:53
+#: addon/globalPlugins/WorldVoice/__init__.py:78
 msgid "Settings."
 msgstr "الإعدادات."
 
-#: addon/globalPlugins/WorldVoice/__init__.py:55
+#: addon/globalPlugins/WorldVoice/__init__.py:80
 msgid "&File Import"
 msgstr "إستي&راد ملف"
 
-#: addon/globalPlugins/WorldVoice/__init__.py:55
+#: addon/globalPlugins/WorldVoice/__init__.py:80
 msgid "Import File."
 msgstr "إستيراد ملف."
 
@@ -42,39 +42,39 @@ msgstr "إستيراد ملف."
 #. Add-on summary/title, usually the user visible name of the add-on
 #. Translators: Summary/title for this add-on
 #. to be shown on installation and add-on information found in add-on store
-#: addon/globalPlugins/WorldVoice/__init__.py:61
+#: addon/globalPlugins/WorldVoice/__init__.py:86
 #: addon/globalPlugins/WorldVoice/panels/base.py:25 buildVars.py:21
 msgid "WorldVoice"
 msgstr "الصوت العالمي"
 
 #. Translators: Shown and read while File Import unpacks the chosen file, and read when File Import
 #. is chosen again meanwhile.
-#: addon/globalPlugins/WorldVoice/__init__.py:78
+#: addon/globalPlugins/WorldVoice/__init__.py:103
 msgid "Please wait while the file is imported."
 msgstr "يُرجى الانتظار أثناء استيراد الملف."
 
-#: addon/globalPlugins/WorldVoice/__init__.py:84
+#: addon/globalPlugins/WorldVoice/__init__.py:109
 msgid "Import file..."
 msgstr "إستيراد ملف..."
 
-#: addon/globalPlugins/WorldVoice/__init__.py:98
+#: addon/globalPlugins/WorldVoice/__init__.py:123
 msgid "Import fail"
 msgstr "فشل الاستيراد"
 
-#: addon/globalPlugins/WorldVoice/__init__.py:99
-#: addon/globalPlugins/WorldVoice/__init__.py:108
-#: addon/globalPlugins/WorldVoice/__init__.py:117
-#: addon/globalPlugins/WorldVoice/__init__.py:132
+#: addon/globalPlugins/WorldVoice/__init__.py:124
+#: addon/globalPlugins/WorldVoice/__init__.py:133
+#: addon/globalPlugins/WorldVoice/__init__.py:142
+#: addon/globalPlugins/WorldVoice/__init__.py:156
 msgid "Import File"
 msgstr "استيراد ملف"
 
 #. Translators: Follows the reason why a speech engine cannot be imported.
-#: addon/globalPlugins/WorldVoice/__init__.py:105
+#: addon/globalPlugins/WorldVoice/__init__.py:130
 msgid "Nothing was imported. Import the file again after updating WorldVoice."
 msgstr "لم يتم استيراد أي شيء. قم بتحديث WorldVoice ثم استورد الملف مرة أخرى."
 
 #. Translators: Asked after a file with speech engines or voices has been imported.
-#: addon/globalPlugins/WorldVoice/__init__.py:115
+#: addon/globalPlugins/WorldVoice/__init__.py:140
 msgid ""
 "The file has been imported. The new files will be used after NVDA restarts; "
 "until then, nothing changes. Do you want to restart NVDA now?"
@@ -82,19 +82,19 @@ msgstr ""
 "تم استيراد الملف. سيتم استخدام الملفات الجديدة بعد إعادة تشغيل NVDA، ولن "
 "يتغير أي شيء حتى ذلك الحين. هل تريد إعادة تشغيل NVDA الآن؟"
 
-#: addon/globalPlugins/WorldVoice/__init__.py:150
+#: addon/globalPlugins/WorldVoice/__init__.py:174
 msgid "popup speech settings dialog"
 msgstr "يفتح مربع حوار إعدادات الكلام"
 
-#: addon/globalPlugins/WorldVoice/__init__.py:157
+#: addon/globalPlugins/WorldVoice/__init__.py:182
 msgid "switch log record"
 msgstr "تشغيل أو إيقاف السجل"
 
-#: addon/globalPlugins/WorldVoice/__init__.py:174
+#: addon/globalPlugins/WorldVoice/__init__.py:200
 msgid "turn on WorldVoice`s log record"
 msgstr "تشغيل سجل WorldVoice"
 
-#: addon/globalPlugins/WorldVoice/__init__.py:180
+#: addon/globalPlugins/WorldVoice/__init__.py:206
 msgid "turn off WorldVoice`s log record"
 msgstr "إيقاف سجل WorldVoice"
 
@@ -167,7 +167,7 @@ msgstr ""
 "تسجيل مسار معالجة الكلام في WorldVoice مفعّل. قد يؤدي ذلك إلى إبطاء استجابة "
 "الكلام. إذا لم تكن تقوم بتصحيح الأخطاء، فنوصي بتعطيله. هل تريد تعطيله الآن؟"
 
-#: addon/globalPlugins/WorldVoice/utils.py:17
+#: addon/globalPlugins/WorldVoice/utils.py:19
 #, python-brace-format
 msgid ""
 "An unexpected error occurred while processing your action.\n"
@@ -183,14 +183,14 @@ msgstr ""
 "تمت كتابة تتبع المكدس الكامل في سجل NVDA."
 
 #. Translators: The title of the dialog shown when a WorldVoice settings action fails.
-#: addon/globalPlugins/WorldVoice/utils.py:22
+#: addon/globalPlugins/WorldVoice/utils.py:31
 msgid "WorldVoice Setting Dialog - Error"
 msgstr "مربع حوار إعدادات WorldVoice - خطأ"
 
 #. Translators: Tells why a speech engine cannot be used, when the user imports it and in the Speech
 #. Engine panel. {engine} is the name of the engine, such as VE; {needed} and {installed} are
 #. versions of WorldVoice, such as 7.2.
-#: addon/globalPlugins/WorldVoice/utils.py:34
+#: addon/globalPlugins/WorldVoice/utils.py:43
 #, python-brace-format
 msgid ""
 "The {engine} speech engine needs WorldVoice {needed} or later, but this is "
@@ -201,7 +201,7 @@ msgstr ""
 
 #. Translators: Shown in the Speech Engine panel when the files of an imported zip file could not be
 #. used at the last start of NVDA, or wait for an earlier import. {file} is its name, such as VE.zip.
-#: addon/globalPlugins/WorldVoice/utils.py:47
+#: addon/globalPlugins/WorldVoice/utils.py:56
 #, python-brace-format
 msgid ""
 "The imported file {file} is not in use yet. WorldVoice tries again each time "
@@ -212,8 +212,9 @@ msgstr ""
 "يبدأ فيها NVDA. إذا استمر ظهور هذه الرسالة، فأعد تشغيل Windows أو استورد "
 "الملف مرة أخرى."
 
-#. Translators: Shown in place of a settings panel that needs WorldVoice as the speech synthesizer.
-#: addon/globalPlugins/WorldVoice/panels/base.py:66
+#. Translators: Shown in place of a settings panel that needs WorldVoice as the speech synthesizer, and
+#. in an error message when WorldVoice stopped being it while the panel was open.
+#: addon/globalPlugins/WorldVoice/panels/base.py:64
 msgid "Your current speech synthesizer is not WorldVoice."
 msgstr "مُركِّب الكلام الحالي ليس WorldVoice."
 
@@ -290,27 +291,27 @@ msgstr "اللغة المفترضة لأحرف الديفاناغاري:"
 msgid "Speech Engine"
 msgstr "محرك الكلام"
 
-#: addon/globalPlugins/WorldVoice/panels/engine.py:34
+#: addon/globalPlugins/WorldVoice/panels/engine.py:36
 msgid "Please select one or more speech engines to enable."
 msgstr "يرجى تحديد محرك كلام واحد أو أكثر لتفعيله."
 
-#: addon/globalPlugins/WorldVoice/panels/engine.py:54
+#: addon/globalPlugins/WorldVoice/panels/engine.py:56
 msgid "Select Speech Engines to Enable"
 msgstr "تحديد محركات الكلام المراد تفعيلها"
 
 #. Translators: The message displayed
-#: addon/globalPlugins/WorldVoice/panels/engine.py:82
+#: addon/globalPlugins/WorldVoice/panels/engine.py:87
 msgid ""
 "Changes to speech-engine settings can’t be saved because no speech engine is "
 "enabled."
 msgstr "لا يمكن حفظ التغييرات على إعدادات محرك الكلام لعدم تفعيل أي محرك كلام."
 
 #. Translators: The title of the dialog
-#: addon/globalPlugins/WorldVoice/panels/engine.py:84
+#: addon/globalPlugins/WorldVoice/panels/engine.py:89
 msgid "No Speech Engine Enabled"
 msgstr "لم يتم تفعيل أي محرك كلام"
 
-#: addon/globalPlugins/WorldVoice/panels/engine.py:93
+#: addon/globalPlugins/WorldVoice/panels/engine.py:98
 msgid ""
 "To enable or disable the speech engine, NVDA needs to save your "
 "configuration and restart. Would you like to restart now?"
@@ -319,7 +320,7 @@ msgstr ""
 "هل تريد إعادة التشغيل الآن؟"
 
 #. Translators: The title of the dialog
-#: addon/globalPlugins/WorldVoice/panels/engine.py:96
+#: addon/globalPlugins/WorldVoice/panels/engine.py:101
 msgid "Speech Engine Change"
 msgstr "تغيير محرك الكلام"
 
@@ -350,55 +351,65 @@ msgstr "تحديد مسارات معالجة الكلام المراد تفعي�
 msgid "Speech Pipeline"
 msgstr "مسار معالجة الكلام"
 
-#: addon/globalPlugins/WorldVoice/panels/role.py:27
+#. Translators: Shown when WorldVoice was restarted or an error occurred while the Speech Role panel
+#. was open, so the panel was loaded again.
+#: addon/globalPlugins/WorldVoice/panels/role.py:25
+msgid ""
+"Changes made in the Speech Role panel since they were last applied may not "
+"have been saved. Check the settings, and make the changes again if needed."
+msgstr ""
+"ربما لم يتم حفظ التغييرات التي أُجريت في لوحة \"دور الكلام\" منذ آخر تطبيق "
+"للإعدادات. تحقق من الإعدادات، وأجرِ التغييرات مرة أخرى إذا لزم الأمر."
+
+#: addon/globalPlugins/WorldVoice/panels/role.py:63
 msgid "Speech Role"
 msgstr "دور الكلام"
 
-#: addon/globalPlugins/WorldVoice/panels/role.py:60
+#: addon/globalPlugins/WorldVoice/panels/role.py:87
 msgid "Select a language, and then configure the voice to be used:"
 msgstr "حدد لغة ، ثم قم بتكوين الصوت المطلوب استخدامه:"
 
-#: addon/globalPlugins/WorldVoice/panels/role.py:65
+#: addon/globalPlugins/WorldVoice/panels/role.py:92
 msgid "Locale Name:"
 msgstr "اللغة المحلية:"
 
-#: addon/globalPlugins/WorldVoice/panels/role.py:70
+#: addon/globalPlugins/WorldVoice/panels/role.py:97
 msgid "Voice Name:"
 msgstr "إسم الصوت:"
 
-#: addon/globalPlugins/WorldVoice/panels/role.py:72
+#: addon/globalPlugins/WorldVoice/panels/role.py:99
 msgid "Variant:"
 msgstr "النوع:"
 
-#: addon/globalPlugins/WorldVoice/panels/role.py:76
+#: addon/globalPlugins/WorldVoice/panels/role.py:103
 msgid "&Rate:"
 msgstr "ال&سرعة:"
 
-#: addon/globalPlugins/WorldVoice/panels/role.py:87
+#: addon/globalPlugins/WorldVoice/panels/role.py:114
 msgid "Rate boost"
 msgstr "زيادة السرعة"
 
-#: addon/globalPlugins/WorldVoice/panels/role.py:93
+#: addon/globalPlugins/WorldVoice/panels/role.py:120
 msgid "&Pitch:"
 msgstr "ال&حدة:"
 
-#: addon/globalPlugins/WorldVoice/panels/role.py:103
+#: addon/globalPlugins/WorldVoice/panels/role.py:130
 msgid "I&nflection:"
 msgstr "ال&تنغيم:"
 
-#: addon/globalPlugins/WorldVoice/panels/role.py:113
+#: addon/globalPlugins/WorldVoice/panels/role.py:140
 msgid "V&olume:"
 msgstr "مستوى ال&صوت:"
 
-#: addon/globalPlugins/WorldVoice/panels/role.py:126
+#: addon/globalPlugins/WorldVoice/panels/role.py:151
 msgid "Keep main engine and locale engine consistent"
 msgstr "الحفاظ على تطابق المحرك الرئيسي ومحرك اللغة المحلية"
 
-#: addon/globalPlugins/WorldVoice/panels/role.py:134
+#: addon/globalPlugins/WorldVoice/panels/role.py:158
 msgid "Keep main speech role and locale speech role consistent"
 msgstr "الحفاظ على تطابق دور الكلام الرئيسي ودور الكلام المحلي"
 
-#: addon/globalPlugins/WorldVoice/panels/role.py:142
+#: addon/globalPlugins/WorldVoice/panels/role.py:165
 msgid "Keep parameter settings consistent between different speech roles"
 msgstr "الحفاظ على تطابق إعدادات المعايير بين أدوار الكلام المختلفة"
 
@@ -414,7 +425,7 @@ msgstr "الم&حرك"
 msgid "Detect language based on Unicode characters"
 msgstr "كشف اللغة على أساس أحرف يونيكود"
 
-#: addon/synthDrivers/WorldVoice/__init__.py:493
+#: addon/synthDrivers/WorldVoice/__init__.py:517
 msgid "default"
 msgstr "إفتراضي"
 
