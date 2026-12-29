@@ -254,13 +254,13 @@ def test_token_cancel_context_queued_behind_ordinary_speech_retires(env, monkeyp
 	env.driver.speak(("ordinary",))
 	env.native.wait_calls(1)
 	admitted = Event()
-	submit = env.driver._segmentHost.submit_native
+	submit = env.driver._segmentHost._submit_native
 
 	def observed_submit(operation, commands):
 		submit(operation, commands)
 		admitted.set()
 
-	monkeypatch.setattr(env.driver._segmentHost, "submit_native", observed_submit)
+	monkeypatch.setattr(env.driver._segmentHost, "_submit_native", observed_submit)
 	token, _, old_events = speak(env)
 	assert admitted.wait(WAIT_TIMEOUT)
 	token.cancel()
@@ -380,13 +380,13 @@ def test_failed_segment_purges_native_before_successor_admission(env):
 
 
 def test_accepted_successor_receives_failure_after_playback_fault(env, monkeypatch):
-	real_barrier = env.driver._segmentHost.wait_playback_drained
+	real_barrier = env.driver._segmentHost._wait_playback_drained
 
 	def failed_barrier(operation):
 		real_barrier(operation)
 		raise RuntimeError("SAPI5 playback barrier failed")
 
-	monkeypatch.setattr(env.driver._segmentHost, "wait_playback_drained", failed_barrier)
+	monkeypatch.setattr(env.driver._segmentHost, "_wait_playback_drained", failed_barrier)
 	_, _first, old_events = speak(env)
 	env.native.wait_calls(1)
 	_, successor, next_events = speak(env, segment=18)

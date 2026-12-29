@@ -116,7 +116,7 @@ class _Sapi5Strategy(NativeStrategy):
 			BaseSynthDriver.speak(driver, commands)
 			request = driver._speakRequests[-1]
 			if record.native is None:
-				# Segments arrive through the lifecycle's submit_native hook.
+				# Segments arrive through the lifecycle's _submit_native hook.
 				record.native = _SapiRequest()
 			record.native.request = request
 			driver._queued.add(id(request), record)

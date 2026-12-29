@@ -102,7 +102,7 @@ class Hooks:
 		self.release_playback = Event()
 		self.release_playback.set()
 
-	def submit_native(self, operation, commands):
+	def _submit_native(self, operation, commands):
 		self.submit_entered.set()
 		assert self.release_submit.wait(HOLD_TIMEOUT)
 		self.submitted.append((operation, commands))
@@ -111,7 +111,7 @@ class Hooks:
 		if len(self.submitted) == 2:
 			self.second_submitted.set()
 
-	def request_stop(self, operation):
+	def _request_stop(self, operation):
 		assert not operation.is_valid()
 		self.stop_calls += 1
 		self.stop_entered.set()
@@ -121,7 +121,7 @@ class Hooks:
 		if self.stop_error:
 			raise self.stop_error
 
-	def wait_native_boundary(self, operation):
+	def _wait_native_boundary(self, operation):
 		if self.submitted[0][0] is operation:
 			self.boundary_entered.set()
 			assert self.release_boundary.wait(HOLD_TIMEOUT)
@@ -130,7 +130,7 @@ class Hooks:
 		if self.boundary_error:
 			raise self.boundary_error
 
-	def wait_playback_drained(self, operation):
+	def _wait_playback_drained(self, operation):
 		self.playback_calls += 1
 		self.playback_entered.set()
 		assert self.release_playback.wait(HOLD_TIMEOUT)
@@ -596,7 +596,7 @@ def test_terminate_invalidates_queued_and_active_before_worker_shutdown(env, mon
 	first, first_context = accept(1, first_sink)
 	queued, _ = accept(2)
 	active, _ = accept(3)
-	original_boundary = hooks.wait_native_boundary
+	original_boundary = hooks._wait_native_boundary
 
 	def boundary(operation):
 		if operation is active:
@@ -605,7 +605,7 @@ def test_terminate_invalidates_queued_and_active_before_worker_shutdown(env, mon
 		else:
 			original_boundary(operation)
 
-	monkeypatch.setattr(hooks, "wait_native_boundary", boundary)
+	monkeypatch.setattr(hooks, "_wait_native_boundary", boundary)
 	original_cancel = lifecycle.cancel
 
 	def paused_cancel(operation):
@@ -724,12 +724,12 @@ def test_a_producer_is_refused_after_a_faulted_operation_retired(env):
 	leases = []
 	error = RuntimeError("submit failed")
 
-	def submit_native(operation, commands):
+	def _submit_native(operation, commands):
 		# The fault is latched while this lease is still out: run() does not wait for it.
 		leases.append(lifecycle.admit_producer(operation))
 		raise error
 
-	hooks.submit_native = submit_native
+	hooks._submit_native = _submit_native
 	operation, _ = accept(18)
 	Call(lambda: lifecycle.run(operation, ("faulted",))).finish()
 	events.wait_for_count(1)

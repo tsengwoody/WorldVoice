@@ -688,13 +688,13 @@ def test_reset_after_terminate_keeps_the_host_terminated(env):
 
 def break_boundary_hook(env, monkeypatch):
 	"""Make the host's native boundary hook fail after it ran, through ``monkeypatch``."""
-	boundary = env.host.wait_native_boundary
+	boundary = env.host._wait_native_boundary
 
 	def broken(operation):
 		boundary(operation)
 		raise RuntimeError("hook failed")
 
-	monkeypatch.setattr(env.host, "wait_native_boundary", broken)
+	monkeypatch.setattr(env.host, "_wait_native_boundary", broken)
 
 
 def test_reset_recovers_from_a_lifecycle_fault(env, monkeypatch):
@@ -783,7 +783,7 @@ def test_boundary_hook_ignores_an_operation_without_a_record(env):
 	token = env.scheduler.CancellationToken()
 	context = env.rt.models.PlaybackContext(object(), 32)
 	operation = env.host._lifecycle.accept(context, token, lambda event: None)
-	env.host.wait_native_boundary(operation)
+	env.host._wait_native_boundary(operation)
 
 
 def test_leased_player_passes_on_done_by_keyword_and_records_its_error(env):

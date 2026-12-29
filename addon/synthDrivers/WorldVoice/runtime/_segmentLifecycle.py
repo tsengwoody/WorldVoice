@@ -35,10 +35,10 @@ log = logging.getLogger(__name__)
 
 
 class SegmentEngineHooks(Protocol):
-	def submit_native(self, operation: "SegmentOperation", commands: SpeechCommands) -> None: ...
-	def request_stop(self, operation: "SegmentOperation") -> None: ...
-	def wait_native_boundary(self, operation: "SegmentOperation") -> None: ...
-	def wait_playback_drained(self, operation: "SegmentOperation") -> None: ...
+	def _submit_native(self, operation: "SegmentOperation", commands: SpeechCommands) -> None: ...
+	def _request_stop(self, operation: "SegmentOperation") -> None: ...
+	def _wait_native_boundary(self, operation: "SegmentOperation") -> None: ...
+	def _wait_playback_drained(self, operation: "SegmentOperation") -> None: ...
 
 
 class SegmentOperation:
@@ -288,7 +288,7 @@ class SegmentLifecycle:
 					stop_done.wait()
 				elif needs_playback:
 					try:
-						self._hooks.wait_playback_drained(operation)
+						self._hooks._wait_playback_drained(operation)
 					except Exception as error:  # noqa: BLE001 - latched as a lifecycle fault
 						self._latch_fault(operation, error)
 					else:
@@ -303,11 +303,11 @@ class SegmentLifecycle:
 			operation._submitted = True
 		try:
 			try:
-				self._hooks.submit_native(operation, commands)
+				self._hooks._submit_native(operation, commands)
 			finally:
 				operation._submit_done.set()
 			self._stop_if_cancelled(operation)
-			self._hooks.wait_native_boundary(operation)
+			self._hooks._wait_native_boundary(operation)
 			self._stop_if_cancelled(operation)
 			self.close_admission(operation)
 			with self._condition:
@@ -452,10 +452,10 @@ class SegmentLifecycle:
 
 		def stop():
 			try:
-				self._hooks.request_stop(operation)
+				self._hooks._request_stop(operation)
 				if submitting:
 					operation._submit_done.wait()
-					self._hooks.request_stop(operation)
+					self._hooks._request_stop(operation)
 			except Exception as error:  # noqa: BLE001 - latched as a lifecycle fault
 				self._latch_fault(operation, error)
 			finally:

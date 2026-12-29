@@ -470,13 +470,13 @@ def test_segment_accepted_before_terminate_stays_silent(env, monkeypatch):
 	# terminate() must silence work it already accepted before that work can
 	# observe the terminated flag (its conversion would then fail).
 	host = env.driver._segmentHost
-	original_submit = host.submit_native
+	original_submit = host._submit_native
 
 	def submit_after_terminate_flag(operation, commands):
 		eventually(lambda: segment_terminated(env.driver))
 		return original_submit(operation, commands)
 
-	monkeypatch.setattr(host, "submit_native", submit_after_terminate_flag)
+	monkeypatch.setattr(host, "_submit_native", submit_after_terminate_flag)
 	cancel_entered, release_cancel = Event(), Event()
 	original_cancel = env.driver.cancel
 

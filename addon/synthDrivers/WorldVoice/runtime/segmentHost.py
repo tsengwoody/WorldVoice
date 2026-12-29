@@ -570,10 +570,10 @@ class SegmentHost:
 
 	# SegmentEngineHooks ---------------------------------------------------
 
-	def submit_native(self, operation: SegmentOperation, commands: SpeechCommands) -> None:
+	def _submit_native(self, operation: SegmentOperation, commands: SpeechCommands) -> None:
 		self.enqueue(commands, operation)
 
-	def request_stop(self, operation: SegmentOperation) -> None:
+	def _request_stop(self, operation: SegmentOperation) -> None:
 		with self._condition:
 			record = self._records.get(operation)
 			if record is not None:
@@ -587,7 +587,7 @@ class SegmentHost:
 		if active:
 			self._strategy.stop_native(self, record)
 
-	def wait_native_boundary(self, operation: SegmentOperation) -> None:
+	def _wait_native_boundary(self, operation: SegmentOperation) -> None:
 		with self._condition:
 			record = self._records.get(operation)
 		if record is None:
@@ -597,7 +597,7 @@ class SegmentHost:
 		if record.error is not None:
 			self._lifecycle_of(operation).fail(operation, record.error)
 
-	def wait_playback_drained(self, operation: SegmentOperation) -> None:
+	def _wait_playback_drained(self, operation: SegmentOperation) -> None:
 		with self._condition:
 			record = self._records.get(operation)
 		if record is None:
