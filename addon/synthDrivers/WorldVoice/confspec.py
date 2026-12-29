@@ -7,6 +7,7 @@ also does, so the section has its spec before any settings panel reads it.
 from .languageDetection.settings import DETECTION_CONFSPEC
 from .pipeline.registry import LOG_SWITCHES
 from .pipeline.settings import PIPELINE_CONFSPEC
+from .voices.mainLocalePolicy import CONSISTENCY_CONFSPEC
 from .voices.settingsRepository import VOICE_CONFSPEC
 
 
@@ -15,9 +16,7 @@ def installConfspec(conf):
 	conf.spec["WorldVoice"] = {
 		"autoLanguageSwitching": {
 			**DETECTION_CONFSPEC,
-			"keepMainLocaleVoiceConsistent": "boolean(default=true)",
-			"keepMainLocaleParameterConsistent": "boolean(default=false)",
-			"keepMainLocaleEngineConsistent": "boolean(default=true)",
+			**CONSISTENCY_CONFSPEC,
 		},
 		"pipeline": dict(PIPELINE_CONFSPEC),
 		"role": {},

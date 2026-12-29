@@ -20,15 +20,16 @@ def test_confspec_sections():
 		"completion",
 		"voices",
 	]
-	# test_detection_settings.py and test_pipeline_settings_service.py pin the two tables used here.
+	# test_detection_settings.py and test_pipeline_settings_service.py pin two of the tables.
 	detection = pristine_module("languageDetection.settings").DETECTION_CONFSPEC
-	pipeline = pristine_module("pipeline.settings").PIPELINE_CONFSPEC
-	assert list(spec["autoLanguageSwitching"].items()) == [
-		*detection.items(),
+	consistency = pristine_module("voices.mainLocalePolicy").CONSISTENCY_CONFSPEC
+	assert list(consistency.items()) == [
 		("keepMainLocaleVoiceConsistent", "boolean(default=true)"),
 		("keepMainLocaleParameterConsistent", "boolean(default=false)"),
 		("keepMainLocaleEngineConsistent", "boolean(default=true)"),
 	]
+	pipeline = pristine_module("pipeline.settings").PIPELINE_CONFSPEC
+	assert list(spec["autoLanguageSwitching"].items()) == [*detection.items(), *consistency.items()]
 	assert spec["pipeline"] == pipeline
 	assert spec["role"] == {}
 	assert spec["engine"] == {"__many__": "boolean(default=false)"}

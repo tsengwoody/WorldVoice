@@ -6,12 +6,35 @@ from typing import Any
 from ..locales import primary_language
 from ..runtime.voiceSettings import PARAMETER_NAMES
 
+# The options are stored beside the detection settings; confspec.py adds these to that section.
+CONSISTENCY_CONFSPEC = {
+	"keepMainLocaleVoiceConsistent": "boolean(default=true)",
+	"keepMainLocaleParameterConsistent": "boolean(default=false)",
+	"keepMainLocaleEngineConsistent": "boolean(default=true)",
+}
 
-def _flags(conf_provider: Callable[[], Any]) -> Any:
-	return conf_provider()["WorldVoice"]["autoLanguageSwitching"]
+
+class _Consistency:
+	"""One option; ``enabled`` is its flag in the configuration that is active at that moment."""
+
+	_KEY: str
+
+	def __init__(self, conf_provider: Callable[[], Any]):
+		self._conf_provider = conf_provider
+
+	def _section(self) -> Any:
+		return self._conf_provider()["WorldVoice"]["autoLanguageSwitching"]
+
+	@property
+	def enabled(self) -> bool:
+		return bool(self._section()[self._KEY])
+
+	@enabled.setter
+	def enabled(self, value: bool) -> None:
+		self._section()[self._KEY] = value
 
 
-class EngineConsistency:
+class EngineConsistency(_Consistency):
 	"""keepMainLocaleEngineConsistent: role choices come from the main voice's engine.
 
 	Only the main voice's engine's roles speak (``admits``); other engines' roles stay stored.
@@ -22,16 +45,8 @@ class EngineConsistency:
 	_KEY = "keepMainLocaleEngineConsistent"
 
 	def __init__(self, conf_provider: Callable[[], Any]):
-		self._conf_provider = conf_provider
+		super().__init__(conf_provider)
 		self.preview: bool | None = None
-
-	@property
-	def enabled(self) -> bool:
-		return bool(_flags(self._conf_provider)[self._KEY])
-
-	@enabled.setter
-	def enabled(self, value: bool) -> None:
-		_flags(self._conf_provider)[self._KEY] = value
 
 	def visible(self, table, default_engine: str) -> list:
 		active = self.enabled if self.preview is None else self.preview
@@ -44,23 +59,15 @@ class EngineConsistency:
 		return not self.enabled or engine == default_engine
 
 
-class VoiceConsistency:
+class VoiceConsistency(_Consistency):
 	"""keepMainLocaleVoiceConsistent: the main locale's role follows the main voice."""
 
 	_KEY = "keepMainLocaleVoiceConsistent"
 
 	def __init__(self, conf_provider: Callable[[], Any], roles, language: Callable[[], str]):
-		self._conf_provider = conf_provider
+		super().__init__(conf_provider)
 		self._roles = roles
 		self._language = language
-
-	@property
-	def enabled(self) -> bool:
-		return bool(_flags(self._conf_provider)[self._KEY])
-
-	@enabled.setter
-	def enabled(self, value: bool) -> None:
-		_flags(self._conf_provider)[self._KEY] = value
 
 	def main_locale(self, voice) -> str:
 		return primary_language(voice.language or self._language())
@@ -70,21 +77,10 @@ class VoiceConsistency:
 			self._roles.assign(self.main_locale(voice), voice.name)
 
 
-class ParameterConsistency:
+class ParameterConsistency(_Consistency):
 	"""keepMainLocaleParameterConsistent: every voice speaks with the main voice's parameters."""
 
 	_KEY = "keepMainLocaleParameterConsistent"
-
-	def __init__(self, conf_provider: Callable[[], Any]):
-		self._conf_provider = conf_provider
-
-	@property
-	def enabled(self) -> bool:
-		return bool(_flags(self._conf_provider)[self._KEY])
-
-	@enabled.setter
-	def enabled(self, value: bool) -> None:
-		_flags(self._conf_provider)[self._KEY] = value
 
 	def values_of(self, store, base_name: str) -> dict:
 		"""The main voice's parameters every voice follows: all but the variant."""

@@ -2,7 +2,9 @@
 
 from types import SimpleNamespace
 
+import pytest
 from addon_loader import WORLDVOICE, alias_package, load_source
+from nvda_profiles import ProfiledConf
 from nvda_stubs import worldvoice_conf
 
 
@@ -24,6 +26,29 @@ def flags(**values):
 	# A flag the test leaves out keeps the confspec default.
 	switching = {key: value for key, value in given.items() if value is not None}
 	return {**worldvoice_conf(autoLanguageSwitching=switching), "speech": {"WorldVoice": {"rate": 70}}}
+
+
+@pytest.mark.parametrize(
+	("name", "arguments", "key", "default"),
+	[
+		("EngineConsistency", (), "keepMainLocaleEngineConsistent", True),
+		("VoiceConsistency", (None, None), "keepMainLocaleVoiceConsistent", True),
+		("ParameterConsistency", (), "keepMainLocaleParameterConsistent", False),
+	],
+)
+def test_an_option_is_stored_in_the_profile_that_is_active_now(monkeypatch, name, arguments, key, default):
+	normal, word = {}, {}
+	conf = ProfiledConf(normal, word=word)
+	policy = getattr(load_policy(monkeypatch), name)(lambda: conf, *arguments)
+	assert policy.enabled is default
+	policy.enabled = default
+	conf.activate("word")
+	policy.enabled = not default
+	assert policy.enabled is not default
+	assert (normal, word) == ({}, {"WorldVoice": {"autoLanguageSwitching": {key: not default}}})
+	assert conf.dirty == {"word"}
+	conf.activate()
+	assert policy.enabled is default
 
 
 def test_engine_consistency_admits_other_engines_only_when_saved_off(monkeypatch):
