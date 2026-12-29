@@ -255,18 +255,19 @@ Each voice is read and written in one step under its own lock. No behaviour chan
 
 ## 10. Values only tried in the Speech Role panel (D6)
 
-Present: moving a slider changes the shared state at once, so the user hears it. `VoiceManager.terminate` then stores every value that differs from the stored one (`W:voices/manager.py:135-140`), with no regard for an open edit. A synthesizer change, a profile switch that changes the synthesizer, or a configuration reset while the panel is open therefore stores values the user never confirmed. When the panel is destroyed without OK or Cancel, `_onDestroy` (`G:panels/role.py:452-456`) closes the edit without undoing it, with the same result later: NVDA ends the interface before the speech (`N:core.py:1099`, `:1128`).
+Present: moving a slider changes the shared state at once, so the user hears it. `VoiceManager.terminate` then stores every value that differs from the stored one (`W:voices/manager.py:135-140`), with no regard for an open edit. Another synthesizer, a profile with another synthesizer or output device, or another output device in NVDA's audio settings therefore stores values the user never confirmed, if the panel is open meanwhile.
+
+NVDA's exit and a configuration reset store nothing of this kind, today and in 2024.1. On exit NVDA saves its configuration (`N:core.py:1101`) before it ends the speech (`:1128`), so what WorldVoice writes then reaches no file. On a reset it ends the speech (`:348`) and then loads the configuration again (`:367`). So `_onDestroy`, which closes the edit without undoing it, needs no change.
 
 Design:
 
 - `VoiceSettingsStore.end_edit()` discards an open edit and closes it; without one it does nothing. `VoiceManager.terminate(commit=True)` calls it before the loop. `begin_edit` takes the values of that moment as the baseline (`W:runtime/voiceSettings.py:190-197`), so values not yet stored before the edit are kept and stored as before.
-- `_onDestroy` discards first when the panel is `_edited` and still current (`_closePresenter(discard=...)` exists already). After a successful save `_edited` is false, so nothing is undone.
 - The panel must handle an edit that has ended. `close` does nothing for a closed edit (`:222-225`), but `discard` raises `RuntimeError` (`:206-210`). A reload discards only while `_isCurrent()`; `onDiscard`, which NVDA calls on Cancel, did not ask, and would now have reported an error after WorldVoice had ended. It asks too.
-- Not changed: a change of the main voice's rate, pitch or volume in the settings ring saves every value of that voice that is not saved yet (`_setVoiceParameter`), so also one that was tried for this voice in the open panel.
+- Not changed (decided): a value changed through NVDA is saved together with every value of the main voice that is not saved yet, so also with one that was tried for this voice in the open panel; Cancel then does not undo it. This goes for everything that passes `_setVoiceParameter`: rate, pitch, volume, inflection, rate boost and variant, in the settings ring and in NVDA's Voice panel. With "keep parameters consistent" stored as on, it saves the unsaved values of every voice.
 
 The message of the panel that changes may be lost becomes fully true; today they can be stored in spite of it.
 
-Tests first: terminate with an open edit stores nothing of it and still stores what was pending before; terminate after Apply keeps the applied values; destroying an edited panel restores the values; destroying it after OK does not.
+Tests first: terminate with an open edit stores nothing of it and still stores what was pending before; terminate after Apply keeps the applied values.
 
 **The wait factor (found while planning, fixed here).** Cancel also undid a wait factor changed meanwhile. The baseline of an edit holds every value of a voice, `waitfactor` too, and the setter of `VoiceManager.waitfactor` changed only the value. The way to it is ordinary use: open the panel, change the global wait factor in the settings ring, press Cancel. The voice then kept the old wait factor, while the configuration and the ring showed the new one, until the pipeline settings were applied again. Only voices of an engine that declares the capability `waitfactor` are affected (`docs/engine-interface.md`). The setter now also moves the baseline, `state.checkpoint({"waitfactor": value})`: the wait factor is no part of such an edit.
 

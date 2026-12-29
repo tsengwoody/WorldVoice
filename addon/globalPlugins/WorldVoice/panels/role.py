@@ -413,8 +413,7 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 	def _onDestroy(self, event):
 		# Child control destruction also bubbles through the panel.
 		if event.GetEventObject() is self:
-			# Without OK or Cancel, for example when NVDA exits, the changes would be saved later on.
-			self._closePresenter(discard=self._edited and self._isCurrent())
+			self._closePresenter()
 		event.Skip()
 
 	def onSave(self):

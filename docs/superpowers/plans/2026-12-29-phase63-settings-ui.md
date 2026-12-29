@@ -182,8 +182,8 @@ Test side: `nvda_stubs.NormalConf(dict)`, NVDA's `config.conf` with only the nor
 
 **Interfaces:** Produces `VoiceSettingsStore.end_edit() -> None`.
 
-- [ ] Step 1: `test_ending_worldvoice_drops_values_that_were_only_tried`, `test_values_changed_before_the_edit_are_still_stored`, `test_ending_worldvoice_after_apply_keeps_the_applied_values`, `test_a_ring_change_during_an_open_edit_is_kept_by_nvda`; for the panel `test_destroying_an_edited_panel_undoes_the_edit`, `test_destroying_it_after_ok_undoes_nothing`. Expected: FAIL, the tried value is stored.
-- [ ] Step 2: `end_edit` discards and closes the open edit; `terminate(commit=True)` calls it before the loop; `_onDestroy` discards when the panel is `_edited` and current. Expected: pass. Commit `fix: store no voice setting that was only tried`.
+- [ ] Step 1: `test_ending_worldvoice_drops_values_that_were_only_tried`, `test_values_changed_before_the_edit_are_still_stored`, `test_ending_worldvoice_after_apply_keeps_the_applied_values`, `test_a_ring_change_during_an_open_edit_is_kept_by_nvda`. Expected: FAIL, the tried value is stored.
+- [ ] Step 2: `end_edit` discards and closes the open edit; `terminate(commit=True)` calls it before the loop; `onDiscard` leaves the edit of an ended WorldVoice alone. Expected: pass. Commit `fix: store no voice setting that was only tried`.
 - [ ] Step 3: Cancel also undoes a wait factor changed meanwhile (§10). `test_cancel_keeps_a_wait_factor_changed_meanwhile`. Expected: FAIL, the old wait factor. The setter of `VoiceManager.waitfactor` also moves the baseline. Expected: pass. Commit `fix: keep a wait factor changed while the Speech Role panel is open`.
 
 ### After batch B
