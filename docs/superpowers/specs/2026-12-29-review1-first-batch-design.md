@@ -70,7 +70,9 @@ Say-all profiles are covered: the reader enters its trigger directly (`N:speech/
 
 This overrides one non-goal of `2026-10-04-phase5h-6-settings-design.md:66` (scope on a profile switch).
 
-**What the user hears:** each profile keeps its own detection timing and pipeline scope as soon as it becomes active. The say-all pause survives "Revert to saved configuration". After a reset to factory defaults the pause is 0, and it works again as soon as the user sets it, without a restart.
+**What the user hears:** each profile keeps its own detection timing and pipeline scope as soon as it becomes active. The say-all pause survives "Revert to saved configuration". ~~After a reset to factory defaults the pause is 0, and it works again as soon as the user sets it, without a restart.~~ After a reset to factory defaults the pause is the default one, also without a restart.
+
+*Correction (2026-12-29, Ruling of T10): the default factor is 10, not 0 (`W:pipeline/settings.py`), so say-all pauses for 110 ms (10 + 100, `W:pipeline/sayAll.py`).*
 
 ## 3. Order of work inside the settings dialog
 
@@ -245,7 +247,7 @@ T9 needs T8, and T10 needs T9; the others are independent. After each batch: the
 **Manual checks in NVDA** (the tests use fake wx and a fake NVDA):
 1. Two profiles, both with detection on, timing "after" and "before": mixed text is split after switching in each direction.
 2. Another synthesizer, two profiles with different scopes: "12345" follows the scope in both directions.
-3. Say-all wait factor 50: the pause is there after NVDA+Ctrl+R, and after a factory reset (from the menu and by keyboard) once the factor is set again. Undo the reset at the end.
+3. Say-all wait factor 50: the pause is there after NVDA+Ctrl+R~~, and after a factory reset (from the menu and by keyboard) once the factor is set again~~. After a factory reset (from the menu and by keyboard) the default, shorter pause is there at once, without setting the factor (corrected 2026-12-29, see §2.3). Undo the reset at the end.
 4. Speech Engine panel: the sequences of item 3, and "Yes" with a change in a panel opened later.
 5. Spell a mixed title, selection and clipboard; NVDA+Tab twice on a control without a name says "blank".
 6. A gesture for each of the two commands, on a secure screen.
