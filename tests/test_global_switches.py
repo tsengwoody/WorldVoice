@@ -111,6 +111,29 @@ def test_switches_follow_the_configuration_nvda_loads(env):
 	assert (old, new) == (section("log", enable="True"), section("log", enable=True))
 
 
+@pytest.mark.parametrize("names", [(), ("word",)], ids=["normal-first", "profile-first"])
+def test_storing_keeps_nothing_from_the_last_time(env, names):
+	# One object for the whole run of NVDA: a remembered configuration, or a remembered way to it,
+	# would store the later switches in the profile or in a configuration that is gone.
+	base, word = {}, section("engine", VE="False")
+	conf = env.configure(base, *names, word=word)
+	switches = env.module.engine_switches
+	switches.store({"VE": True})
+
+	conf.activate(*(() if names else ("word",)))
+	conf["WorldVoice"]["engine"]
+	switches.store({"SAPI5": True})
+	assert (base, word) == (section("engine", VE=True, SAPI5=True), section("engine", VE="False"))
+
+	new = {}
+	conf.load(new)
+	conf["WorldVoice"]["engine"]
+	switches.store({"OneCore": True})
+	conf["WorldVoice"]["pipeline"]["x"] = 5
+	assert new == {"WorldVoice": {"engine": {"OneCore": True}, "pipeline": {"x": 5}}}
+	assert base == section("engine", VE=True, SAPI5=True)
+
+
 @pytest.mark.parametrize(
 	("stored", "expected"),
 	[

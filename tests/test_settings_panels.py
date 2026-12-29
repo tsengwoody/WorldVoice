@@ -948,6 +948,14 @@ def test_the_normal_configuration_has_nvdas_name(monkeypatch):
 	assert dialog.title == "add-on WorldVoice - Settings: Speech Pipeline (NVDA normal configuration)"
 
 
+def test_the_title_names_the_profile_activated_last(monkeypatch):
+	# One chosen by hand and one triggered by the application; NVDA writes the changes to the second.
+	conf = ProfiledConf({}, word=Profile({}, "word"), excel=Profile({}, "excel"))
+	conf.activate("word", "excel")
+	_env, dialog = open_dialog(monkeypatch, conf)
+	assert dialog.title == "WorldVoice - Settings: Speech Pipeline (excel)"
+
+
 @pytest.mark.parametrize("name", ["50% {quiet}", "100%s", "a (b) & c", "中文"])
 def test_the_title_shows_any_profile_name_as_it_is(monkeypatch, name):
 	conf = ProfiledConf({}, chosen=Profile({}, name))
