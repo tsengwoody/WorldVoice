@@ -1,6 +1,7 @@
 """The Unicode detection panel's shared characters choice, script choices, and what it saves."""
 
 import ast
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -295,7 +296,8 @@ def test_shared_characters_choice_is_enabled_without_shared_voices(env):
 
 def test_the_panel_reads_no_configuration_itself(env):
 	# It reaches the detection keys only through the settings service.
-	assert not hasattr(env.panels.detection, "config")
+	config = sys.modules["config"]
+	assert not any(value is config or value is config.conf for value in vars(env.panels.detection).values())
 
 
 def test_the_dialog_reads_the_tables_without_the_detector():

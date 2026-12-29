@@ -255,16 +255,20 @@ def registered_pipeline(monkeypatch, module, stages=None):
 
 
 def stage_settings(**given):
-	"""What the stages read: every setting at its default and every pause 0, except what is given.
+	"""What the stages read: every setting but the factors at its default, every pause 0, except what is given.
 
 	A pause is given by its method's name and its length: scaled_number_wait=10. Tests change the
 	result; the real PipelineSettings is frozen.
 	"""
 	real = pristine_module("pipeline.settings")
 	waits = {name: 0 for name in vars(real.PipelineSettings) if name.startswith("scaled_")}
-	unknown = given.keys() - waits.keys() - real.DEFAULT_PIPELINE_SETTINGS.keys()
+	# A stage reads a pause, never the factor it is made of, so there is no factor here to read.
+	plain = {
+		key: value for key, value in real.DEFAULT_PIPELINE_SETTINGS.items() if not key.endswith("_factor")
+	}
+	unknown = given.keys() - waits.keys() - plain.keys()
 	assert not unknown, f"no setting or pause of the pipeline: {unknown}"
-	values = {**real.DEFAULT_PIPELINE_SETTINGS, **waits, **given}
+	values = {**plain, **waits, **given}
 	return SimpleNamespace(
 		**{name: partial(int, value) if name in waits else value for name, value in values.items()},
 	)

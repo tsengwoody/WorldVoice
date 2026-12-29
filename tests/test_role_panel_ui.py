@@ -382,6 +382,8 @@ def test_a_move_edits_once(ui):
 def test_engine_consistency_reloads_the_locales(ui):
 	panel = ui.panel
 	ui.presenter.locale_names = [("zh", "Chinese")]
+	# The other boxes are ticked, so a handler that reads another box fails.
+	panel._keepConsistentCheckBox.SetValue(True)
 	panel._keepEngineConsistentCheckBox.SetValue(False)
 	fire(panel._keepEngineConsistentCheckBox, "EVT_CHECKBOX", panel=panel)
 
@@ -393,8 +395,8 @@ def test_engine_consistency_reloads_the_locales(ui):
 def test_voice_and_parameter_consistency_reach_the_presenter(ui):
 	panel = ui.panel
 	choose(panel, panel._localesChoice, 0)
-	# The other option is ticked all the while, so only False shows which box is read.
-	for ticked in (True, False):
+	# The other boxes are ticked whenever one is cleared, so a handler that reads another box fails.
+	for ticked in (False, True):
 		panel._keepConsistentCheckBox.SetValue(ticked)
 		fire(panel._keepConsistentCheckBox, "EVT_CHECKBOX", panel=panel)
 	ui.presenter.instances["tom"].rate = 77
@@ -402,8 +404,8 @@ def test_voice_and_parameter_consistency_reach_the_presenter(ui):
 	fire(panel._keepParameterConsistentCheckBox, "EVT_CHECKBOX", panel=panel)
 
 	assert ui.presenter.calls == [
-		("setVoiceConsistency", True),
 		("setVoiceConsistency", False),
+		("setVoiceConsistency", True),
 		("setParameterConsistency", False),
 	]
 	# The shown parameters are reread: with consistency off each role has its own.

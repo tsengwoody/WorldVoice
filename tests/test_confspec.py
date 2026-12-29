@@ -1,6 +1,7 @@
 """The [WorldVoice] confspec NVDA gets: its sections, in order, and the owners each one comes from."""
 
 import ast
+from types import SimpleNamespace
 
 from nvda_stubs import CONFSPEC_SOURCE, pristine_module, worldvoice_spec
 from pipeline_harness import LOG_SWITCH_ORDER
@@ -9,8 +10,12 @@ PERCENT = "integer(default=50,min=0,max=100)"
 
 
 def test_confspec_sections():
+	conf = SimpleNamespace(spec={"speech": {}})
+	pristine_module("confspec").installConfspec(conf)
+	# Only the WorldVoice section is set; NVDA's own sections stay.
+	assert list(conf.spec) == ["speech", "WorldVoice"]
 	# These are the keys and defaults of every user's nvda.ini.
-	spec = worldvoice_spec()
+	spec = conf.spec["WorldVoice"]
 	assert list(spec) == [
 		"autoLanguageSwitching",
 		"pipeline",
