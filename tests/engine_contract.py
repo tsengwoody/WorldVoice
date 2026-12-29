@@ -12,7 +12,7 @@ from threading import Condition, Thread, get_ident
 from types import ModuleType, SimpleNamespace
 
 import pytest
-from runtime_harness import lifecycle_hooks, segment_host, segment_lifecycle
+from runtime_harness import lifecycle_hooks, pending_records, segment_host, segment_lifecycle
 from waiting import WAIT_TIMEOUT, eventually, stays_false
 
 
@@ -260,6 +260,33 @@ def test_the_drain_profile_uses_the_shared_lifecycle(engine, monkeypatch):
 	assert selected.index_range is not None
 	assert warnings == []
 	assert engine.native_call_count() == 0
+
+
+def test_with_drain_switched_off_ordinary_speech_is_done_once(engine, monkeypatch):
+	"""With the hidden setting legacyDone, WorldVoice speaks through speak() and synthDoneSpeaking."""
+	policy = fresh_policies(monkeypatch).CompletionPolicy(
+		nvdaVersion="2026.1",
+		logger=SimpleNamespace(warning=lambda *args: None),
+		forceUnverifiedDrain=False,
+	)
+	assert policy.select(engine.outer.Voice, engine.core).mode is engine.models.CompletionMode.LEGACY_DONE
+	# The modules of an engine may hold different stand-ins for NVDA's notification.
+	notifications = {
+		id(notification): notification
+		for module in tuple(sys.modules.values())
+		if (notification := getattr(module, "__dict__", {}).get("synthDoneSpeaking")) is not None
+	}
+	done, condition = [], Condition()
+	for notification in notifications.values():
+		monkeypatch.setattr(notification, "notify", lambda synth=None, **others: done.append(synth))
+
+	engine.speak_ordinary(("hello",))
+	engine.complete_ordinary()
+
+	eventually(lambda: bool(done), message="speech was never done")
+	stays_false(condition, lambda: len(done) > 1, message=lambda: f"done more than once: {done}")
+	assert done == [engine.core]
+	eventually(lambda: pending_records(segment_host(engine.core)) == (), message="the host kept the speech")
 
 
 def fresh_discovery(monkeypatch):

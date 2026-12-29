@@ -176,6 +176,17 @@ def test_storing_replaces_a_refused_switch(env, names):
 	assert base == section("log", enable=False)
 
 
+@pytest.mark.parametrize("names", [(), ("word",)], ids=["normal", "profile"])
+def test_the_completion_switch_is_stored_in_the_normal_configuration(env, names):
+	# No panel does it: a user types this in NVDA's Python console, whatever profile is active.
+	base, word = {}, {}
+	env.configure(base, *names, word=word)
+	switches = env.module.completion_switches
+	switches.store({"legacyDone": True})
+	assert switches.is_on("legacyDone")
+	assert (base, word) == (section("completion", legacyDone=True), {})
+
+
 def test_stored_hands_out_a_copy(env):
 	base = section("engine", VE="True")
 	env.configure(base)
@@ -226,7 +237,7 @@ def other_readers(source):
 			continue
 		use = parents[node]
 		section = use.slice if isinstance(use, ast.Subscript) and use.value is node else None
-		if not isinstance(section, ast.Constant) or section.value in ("engine", "log"):
+		if not isinstance(section, ast.Constant) or section.value in ("engine", "log", "completion"):
 			lines.append(node.lineno)
 	return lines
 
@@ -239,6 +250,7 @@ def other_readers(source):
 		('section = conf_provider()["WorldVoice"]', True),
 		('conf.get("WorldVoice", {})["log"]', True),
 		('conf.get("WorldVoice").get("log")', True),
+		('config.conf["WorldVoice"]["completion"]', True),
 		('config.conf["WorldVoice"]["pipeline"]', False),
 		('config.conf["speech"]["WorldVoice"]["voice"] = name', False),
 		('conf.spec["WorldVoice"] = {}', False),
@@ -248,7 +260,7 @@ def test_other_readers_finds_each_way_to_the_section(line, found):
 	assert other_readers(line) == ([1] if found else [])
 
 
-def test_only_the_global_switches_take_the_engine_and_log_sections():
+def test_only_the_global_switches_take_their_sections():
 	found = {
 		name: lines
 		for name, path in without_vendored(addon_files()).items()

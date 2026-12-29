@@ -69,6 +69,24 @@ have `needsVoiceReload()`, which returns true when its current voice has to be s
 Without a `drainProfile` this is all: WorldVoice waits for `synthDoneSpeaking`. With one, the core also has
 `get_segment_drain_support` and `speak_segment`, and `useWasapi` when the profile is `wasapi_dependent`.
 
+## Testing without DRAIN
+
+WorldVoice calls it DRAIN when it waits until a segment has been played, and LEGACY_DONE when it waits for
+`synthDoneSpeaking`. An engine with a `drainProfile` has to work with both, because WorldVoice falls back to
+LEGACY_DONE when `get_segment_drain_support` says no.
+
+A setting without a place in the settings dialogs switches DRAIN off for all engines. Type this in NVDA's Python
+console, save NVDA's configuration and restart NVDA:
+
+```python
+from synthDrivers.WorldVoice.globalSwitches import completion_switches
+completion_switches.store({"legacyDone": True})
+```
+
+`False` switches DRAIN on again. The setting is `legacyDone` in the section `completion` of `WorldVoice`, in NVDA's
+normal configuration; one in a configuration profile has no effect. While it is on, NVDA's log has a warning with
+"LEGACY_DONE" for each engine that would use DRAIN.
+
 ## When an engine fails
 
 When `speak` raises, or a segment is reported as failed, WorldVoice stops the playback, skips the rest of that

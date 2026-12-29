@@ -24,7 +24,15 @@ def test_confspec_sections():
 	# Only the WorldVoice section is set; NVDA's own sections stay.
 	assert list(conf.spec) == ["speech", "WorldVoice"]
 	spec = conf.spec["WorldVoice"]
-	assert list(spec) == ["autoLanguageSwitching", "pipeline", "role", "engine", "log", "voices"]
+	assert list(spec) == [
+		"autoLanguageSwitching",
+		"pipeline",
+		"role",
+		"engine",
+		"log",
+		"completion",
+		"voices",
+	]
 	assert spec["autoLanguageSwitching"] == {
 		"a": "string(default=x)",
 		"keepMainLocaleVoiceConsistent": "boolean(default=true)",
@@ -41,6 +49,7 @@ def test_confspec_sections():
 		"s1": "boolean(default=false)",
 		"s2": "boolean(default=false)",
 	}
+	assert spec["completion"] == {"legacyDone": "boolean(default=false)"}
 	assert spec["voices"] == {"__many__": {"rate": "integer(default=50)"}}
 	assert spec["voices"]["__many__"] is not OWNERS["VOICE_CONFSPEC"]
 

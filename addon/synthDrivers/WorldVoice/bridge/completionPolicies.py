@@ -8,8 +8,8 @@ never establishes completion semantics or a safe integer range.
 A wrapper opts into DRAIN by declaring ``Voice.drainProfile``; its opened core
 then decides through ``get_segment_drain_support``. This is separate from
 physical playback certification. No installed wrapper profile is verified yet,
-so DRAIN for them is a forced activation controlled by ``forceUnverifiedDrain``;
-turning it off restores LEGACY_DONE for every one.
+so DRAIN for them is a forced activation controlled by ``forceUnverifiedDrain``, which
+the hidden setting legacyDone turns off; that restores LEGACY_DONE for every one.
 """
 
 import logging
@@ -97,7 +97,7 @@ class CompletionPolicy:
 			return DrainSupport(
 				False,
 				support.profile,
-				f"Unverified DRAIN is disabled by force_unverified_drain: {support.reason}",
+				f"DRAIN is switched off by the setting legacyDone: {support.reason}",
 			)
 		return support
 

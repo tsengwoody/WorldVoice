@@ -697,7 +697,7 @@ def test_entry_point_imports_real_ledger_and_completion_policy(monkeypatch, nvda
 		assert sys.path == path_before
 		# Importing the package installs the confspec: the global plugin's import of a submodule
 		# runs this, also when another synth is active and its panels read [WorldVoice].
-		sections = ["autoLanguageSwitching", "pipeline", "role", "engine", "log", "voices"]
+		sections = ["autoLanguageSwitching", "pipeline", "role", "engine", "log", "completion", "voices"]
 		assert list(config_stub.conf.spec["WorldVoice"]) == sections
 		ledger = importlib.import_module(package + ".bridge.indexLedger")
 		policies = importlib.import_module(package + ".bridge.completionPolicies")

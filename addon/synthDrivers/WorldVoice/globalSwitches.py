@@ -1,4 +1,5 @@
-"""The switches that are the same in every configuration profile: the speech engines and the pipeline log.
+"""The switches that are the same in every configuration profile: the speech engines, the pipeline log and
+the completion of speech.
 
 config.conf reads a setting from the profile activated last that has it, and writes it to the one
 activated last. A switch kept that way would depend on the profile that happens to be active when the
@@ -73,6 +74,8 @@ class GlobalSwitches:
 
 engine_switches = GlobalSwitches("engine")
 log_switches = GlobalSwitches("log")
+# In no panel: docs/engine-interface.md says what legacyDone is for and how to set it.
+completion_switches = GlobalSwitches("completion")
 
 
 def report_profile_switches(conf_provider: Callable[[], Any] = lambda: config.conf, logger=log) -> None:

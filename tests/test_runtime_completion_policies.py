@@ -168,8 +168,7 @@ def test_disabled_force_switch_reports_the_wrapper_reason(env):
 	)
 	assert support.supported is False and support.profile == "test-profile"
 	assert support.reason == (
-		"Unverified DRAIN is disabled by force_unverified_drain: "
-		"DRAIN explicitly enabled; playback is unverified"
+		"DRAIN is switched off by the setting legacyDone: DRAIN explicitly enabled; playback is unverified"
 	)
 	assert contract.mode is env.models.CompletionMode.LEGACY_DONE
 	assert policies_of(env).CompletionPolicy().forceUnverifiedDrain is True

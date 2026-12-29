@@ -369,17 +369,22 @@ def assemble(monkeypatch, engines, *, supported=True, index_range=(1, 9999)):
 	repo = MemoryRepository()
 	store = rt.voice_settings.VoiceSettingsStore(repo)
 
+	# What the hidden setting legacyDone does.
+	switched_off = importlib.import_module(PACKAGE + ".bridge.completionPolicies").CompletionPolicy(
+		nvdaVersion="2026.1",
+		logger=SimpleNamespace(warning=lambda *args: None),
+		forceUnverifiedDrain=False,
+	)
+
 	def completion_for(cls, core):
-		if supported and cls.drainProfile is not None:
-			# Explicit fake-native callback exclusion evidence, not certification
-			# of any installed SDK or physical Windows playback profile.
-			return rt.models.CompletionContract(
-				rt.models.CompletionMode.DRAIN,
-				rt.models.IndexRange(*index_range),
-			)
-		# Exercise the generic fallback independently of the wrappers' own
-		# drain support checks.
-		return rt.models.CompletionContract()
+		if not supported or cls.drainProfile is None:
+			return switched_off.select(cls, core)
+		# Explicit fake-native callback exclusion evidence, not certification
+		# of any installed SDK or physical Windows playback profile.
+		return rt.models.CompletionContract(
+			rt.models.CompletionMode.DRAIN,
+			rt.models.IndexRange(*index_range),
+		)
 
 	manager = manager_module.VoiceManager(
 		tasks,

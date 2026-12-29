@@ -36,7 +36,7 @@ from .bridge.nvdaEvents import NvdaEventBridge
 from .bringup import Teardown, patch_attribute, timed
 from .confspec import installConfspec
 from .engineRegistry import ready_engine_classes
-from .globalSwitches import engine_switches, report_profile_switches
+from .globalSwitches import completion_switches, engine_switches, report_profile_switches
 from .languageDetection.detector import LanguageDetector
 from .languageDetection.settings import detection_settings
 from .numberLanguage import FOLLOW
@@ -245,7 +245,11 @@ class SynthDriver(BaseSynthDriver):
 
 			report_profile_switches()
 			with timed(nvdaLog, "VoiceManager"):
-				self._completionPolicy = CompletionPolicy(nvdaVersion=versionInfo.version, logger=nvdaLog)
+				self._completionPolicy = CompletionPolicy(
+					nvdaVersion=versionInfo.version,
+					logger=nvdaLog,
+					forceUnverifiedDrain=not completion_switches.is_on("legacyDone"),
+				)
 				self._voiceManager = VoiceManager(
 					task_manager=self._taskManager,
 					settings=self._settingsStore,

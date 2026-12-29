@@ -22,8 +22,9 @@ def _bringup():
 
 
 def _global_switches(config, log):
-	"""The real engine switches and the report of the switches left in profiles, over config.conf."""
-	names = ["GlobalSwitches", "engine_switches", "log_switches", "report_profile_switches"]
+	"""The real switches and the report of those left in profiles, over config.conf."""
+	switches = ["engine_switches", "log_switches", "completion_switches"]
+	names = ["GlobalSwitches", *switches, "report_profile_switches"]
 	namespace = {
 		"config": config,
 		"log": log,
@@ -34,7 +35,7 @@ def _global_switches(config, log):
 		"Any": Any,
 	}
 	module = load_definitions(WORLDVOICE / "globalSwitches.py", names, namespace)
-	return {name: module[name] for name in ("engine_switches", "report_profile_switches")}
+	return {name: module[name] for name in names[1:]}
 
 
 def _construction_environment(failure, changes, close_error=None):
@@ -153,6 +154,11 @@ def _construction_environment(failure, changes, close_error=None):
 
 	repositories = []
 	filter_changes = []
+	completion_options = []
+
+	def completion_policy(**options):
+		completion_options.append(options)
+		return types.SimpleNamespace(select=lambda voice_class, core: None)
 
 	def change_filter(what, handler):
 		changes.append(f"filter {what}")
@@ -197,12 +203,15 @@ def _construction_environment(failure, changes, close_error=None):
 		"WorldVoiceVoiceSettingsPanel": object(),
 		"TaskManager": TaskManager,
 		"VoiceManager": VoiceManager,
-		"CompletionPolicy": lambda **options: types.SimpleNamespace(select=lambda voice_class, core: None),
+		"CompletionPolicy": completion_policy,
 		"versionInfo": types.SimpleNamespace(version="test"),
 		"ready_engine_classes": ready_engine_classes,
 		**_global_switches(
 			config,
-			types.SimpleNamespace(info=lambda message: logged.append(("info", message))),
+			types.SimpleNamespace(
+				info=lambda message: logged.append(("info", message)),
+				debugWarning=lambda message: logged.append(("debugWarning", message)),
+			),
 		),
 		"IndexLedger": Ledger,
 		"NvdaEventBridge": Bridge,
@@ -243,6 +252,7 @@ def _construction_environment(failure, changes, close_error=None):
 		config=config,
 		engine_configs=engine_configs,
 		filter_changes=filter_changes,
+		completion_options=completion_options,
 	)
 
 
@@ -419,6 +429,28 @@ def test_the_engines_of_the_normal_configuration_are_loaded(enabled):
 	built.config.conf.activate("word")
 	load_synth_class(built.environment)()
 	assert built.engine_configs == [{"VE": enabled}]
+
+
+@pytest.mark.parametrize(
+	("base", "word", "drain", "reports"),
+	[
+		({}, {}, True, 0),
+		({"legacyDone": "True"}, {}, False, 0),
+		({"legacyDone": "False"}, {}, True, 0),
+		({"legacyDone": "ja"}, {}, True, 1),
+		({}, {"legacyDone": "True"}, True, 0),
+	],
+	ids=["not-set", "on", "off", "damaged", "in-a-profile"],
+)
+def test_the_completion_setting_is_read_when_worldvoice_starts(base, word, drain, reports):
+	built = _construction_environment(None, [])
+	word = Profile({"WorldVoice": {"completion": word}}, "word")
+	built.config.conf = ProfiledConf({"WorldVoice": {"completion": base}}, word=word)
+	built.config.conf.activate("word")
+	load_synth_class(built.environment)()
+	(options,) = built.completion_options
+	assert options["forceUnverifiedDrain"] is drain
+	assert [level for level, _message in built.logged] == ["debugWarning"] * reports
 
 
 def test_switches_left_in_a_profile_are_reported_when_worldvoice_starts():

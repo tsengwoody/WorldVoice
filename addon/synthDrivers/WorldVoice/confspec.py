@@ -28,5 +28,6 @@ def installConfspec(conf):
 			"enable": "boolean(default=false)",
 			**{key: "boolean(default=false)" for key in LOG_SWITCHES},
 		},
+		"completion": {"legacyDone": "boolean(default=false)"},
 		"voices": {"__many__": dict(VOICE_CONFSPEC)},
 	}
