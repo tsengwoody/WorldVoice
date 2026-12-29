@@ -75,10 +75,10 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	def createMenu(self):
 		self.submenuWorldVoice = wx.Menu()
 
-		item = self.submenuWorldVoice.Append(wx.ID_ANY, _("&Settings"), _("Settings."))
-		gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self.popupSpeechSettingsDialog, item)
-		item = self.submenuWorldVoice.Append(wx.ID_ANY, _("&File Import"), _("Import File."))
-		gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self.onFileImport, item)
+		self.settingsItem = self.submenuWorldVoice.Append(wx.ID_ANY, _("&Settings"), _("Settings."))
+		gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self.popupSpeechSettingsDialog, self.settingsItem)
+		self.importItem = self.submenuWorldVoice.Append(wx.ID_ANY, _("&File Import"), _("Import File."))
+		gui.mainFrame.sysTrayIcon.Bind(wx.EVT_MENU, self.onFileImport, self.importItem)
 
 		self.submenuItem = gui.mainFrame.sysTrayIcon.menu.Insert(
 			2,
@@ -90,6 +90,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	def removeMenu(self):
 		if self.submenuItem is not None:
 			try:
+				# wx finds a binding by the id of its item, so this comes before the items are destroyed.
+				for item in (self.settingsItem, self.importItem):
+					gui.mainFrame.sysTrayIcon.Unbind(wx.EVT_MENU, item)
 				gui.mainFrame.sysTrayIcon.menu.Remove(self.submenuItem)
 			except (
 				AttributeError

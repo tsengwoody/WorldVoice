@@ -67,6 +67,27 @@ def test_terminating_removes_and_destroys_the_menu(monkeypatch):
 	assert env.calls[-2:] == [("unpatch",), ("detach",)]
 
 
+def test_terminating_unbinds_the_menu_items(monkeypatch):
+	# After "Reload plugins" the tray icon lives on; a binding would keep the ended plugin alive.
+	env = plugin(monkeypatch)
+	other = ("EVT_MENU", object(), env.nvda_items[0])
+	env.tray.bindings.append(other)
+	env.plugin.terminate()
+	assert env.tray.bindings == [other]
+	assert env.logged == []
+
+
+def test_a_missing_tray_icon_stops_no_cleanup(monkeypatch):
+	env = plugin(monkeypatch)
+	item = env.plugin.submenuItem
+	del env.gui.mainFrame.sysTrayIcon
+
+	env.plugin.terminate()
+
+	assert item.destroyed is True
+	assert env.calls[-2:] == [("unpatch",), ("detach",)]
+
+
 def test_a_menu_nvda_already_dismantled_is_still_destroyed(monkeypatch):
 	env = plugin(monkeypatch)
 	item = env.plugin.submenuItem

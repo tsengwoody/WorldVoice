@@ -735,6 +735,8 @@ class MenuItem:
 
 	def Destroy(self):
 		self.destroyed = True
+		for item in self.submenu.items if self.submenu else ():
+			item.Destroy()
 
 
 class Menu:
@@ -1132,6 +1134,17 @@ def load_global_plugin(monkeypatch, *, secure=False, log_enabled=False):
 
 	tray = SimpleNamespace(menu=Menu(), bindings=[])
 	tray.Bind = lambda event, handler, item: tray.bindings.append((event, handler, item))
+
+	def unbind(event, source):
+		"""Disconnect the handler of source, as wx does; an item without its C++ object has no id."""
+		if source.destroyed:
+			raise RuntimeError("wrapped C/C++ object of type MenuItem has been deleted")
+		kept = [binding for binding in tray.bindings if (binding[0], binding[2]) != (event, source)]
+		found = len(kept) < len(tray.bindings)
+		tray.bindings[:] = kept
+		return found
+
+	tray.Unbind = unbind
 	env.gui.mainFrame.sysTrayIcon = tray
 	env.tray = tray
 
