@@ -1,17 +1,20 @@
 """The NVDA names the eSpeak, SAPI5 and OneCore wrappers list, checked on each NVDA release (phase 51)."""
 
+import ast
 import re
 import subprocess
+import sys
 import textwrap
 from types import ModuleType
 
 import pytest
-from addon_loader import ROOT
+from addon_loader import ADDON, ROOT
 from nvda_releases import (
 	ENGINES,
 	NVDA,
 	RELEASES,
 	WORKING_TREE,
+	has_import,
 	host_names,
 	release_missing,
 	release_source,
@@ -21,7 +24,7 @@ from nvda_releases import (
 # The first NVDA release with every name the engine lists (phase 51 spec §1.1). SAPI5's wrapper is
 # built on the request-queue worker NVDA 2025.3 introduced: on older NVDA, Voice.ready() uses
 # NVDA's own SAPI5 driver instead (tests/test_sapi5_old_nvda.py).
-FIRST_COMPLETE = {"Espeak": "2024.1", "SAPI5": "2025.3", "OneCore": "2024.1"}
+FIRST_COMPLETE = {"Espeak": "2024.2", "SAPI5": "2025.3", "OneCore": "2024.2"}
 VERSIONS = (*RELEASES, WORKING_TREE)
 
 AGREEMENT_SOURCE = textwrap.dedent(
@@ -197,12 +200,12 @@ SAPI5_CLASS_MISSING_2025_1 = SAPI5_CLASS_MISSING_2025_2 | {"_initWasapiAudio"}
 @pytest.mark.parametrize(
 	("version", "module_names", "class_names", "count"),
 	[
-		("2024.1", SAPI5_MODULE_MISSING_2024, SAPI5_CLASS_MISSING_2025_1, 22),
+		("2024.2", SAPI5_MODULE_MISSING_2024, SAPI5_CLASS_MISSING_2025_1, 22),
 		("2024.4", SAPI5_MODULE_MISSING_2024, SAPI5_CLASS_MISSING_2025_1, 22),
 		("2025.1", SAPI5_MODULE_MISSING_2025, SAPI5_CLASS_MISSING_2025_1, 16),
 		("2025.2", SAPI5_MODULE_MISSING_2025, SAPI5_CLASS_MISSING_2025_2, 15),
 	],
-	ids=["2024.1", "2024.4", "2025.1", "2025.2"],
+	ids=["2024.2", "2024.4", "2025.1", "2025.2"],
 )
 def test_sapi5_names_missing_before_2025_3_are_exact(version, module_names, class_names, count):
 	expected = sorted(
@@ -211,6 +214,45 @@ def test_sapi5_names_missing_before_2025_3_are_exact(version, module_names, clas
 	)
 	assert len(expected) == count
 	assert release_missing("SAPI5", version) == tuple(expected)
+
+
+# The add-on's own packages, and what NVDA ships beside its source.
+NOT_NVDA_SOURCE = (
+	"synthDrivers.WorldVoice",
+	"globalPlugins.WorldVoice",
+	"wx",
+	"configobj",
+	*sys.stdlib_module_names,
+)
+
+
+def _imports_at_load(node):
+	"""(module, name or None, line) of each absolute import outside a function."""
+	for child in ast.iter_child_nodes(node):
+		if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
+			continue
+		if isinstance(child, ast.Import):
+			yield from ((alias.name, None, child.lineno) for alias in child.names)
+		elif isinstance(child, ast.ImportFrom) and not child.level:
+			yield from ((child.module, alias.name, child.lineno) for alias in child.names)
+		else:
+			yield from _imports_at_load(child)
+
+
+def test_the_oldest_release_has_every_nvda_name_imported_at_load():
+	# One name that is missing there keeps the whole synth, an engine or the global plugin from loading.
+	places = {}
+	for path in sorted(ADDON.rglob("*.py")):
+		for module, name, line in _imports_at_load(ast.parse(path.read_text(encoding="utf-8"))):
+			if not any(module == other or module.startswith(other + ".") for other in NOT_NVDA_SOURCE):
+				places.setdefault((module, name), f"{path.relative_to(ADDON)}:{line}")
+	assert ("speech.extensions", "filter_speechSequence") in places
+	missing = [
+		f"{place} {module}.{name}"
+		for (module, name), place in places.items()
+		if not has_import(RELEASES[0], module, name)
+	]
+	assert missing == [], f"NVDA {RELEASES[0]}, the oldest supported, lacks what WorldVoice imports"
 
 
 def test_missing_release_tag_fails_with_fetch_hint():

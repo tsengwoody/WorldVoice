@@ -29,7 +29,7 @@ def load_service(monkeypatch, answers=None, conf=None):
 			mainFrame="NVDA's main window",
 			messageBox=lambda *args: asked.append(args) or answers.pop(0),
 		),
-		# NVDA 2024.1 has displayDialogAsModal only here.
+		# NVDA 2024.2 has displayDialogAsModal only here.
 		"gui.message": types.SimpleNamespace(displayDialogAsModal=display),
 		"wx": types.SimpleNamespace(YES=2, NO=8, CANCEL=16),
 		"logHandler": types.SimpleNamespace(

@@ -132,7 +132,7 @@ pytest_add_cli_args = ["--ignore=tests/test_hygiene_guards.py"]
 required-version = "==0.16.3"
 # The add-on runs on NVDA's Python, not the tooling Python that requires-python in [project]
 # describes; ruff would otherwise take its 3.13 as the target and ask for syntax older NVDA
-# versions cannot run. NVDA 2024.1, the minimum in buildVars.py, runs Python 3.11.
+# versions cannot run. NVDA 2024.2, the minimum in buildVars.py, runs Python 3.11.
 target-version = "py311"
 line-length = 110
 

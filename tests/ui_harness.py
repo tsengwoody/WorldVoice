@@ -1221,7 +1221,8 @@ def load_global_plugin(monkeypatch, *, secure=False, log_enabled=False):
 	env.gui.IndeterminateProgressDialog = IndeterminateProgressDialog
 
 	class ExecAndPump(threading.Thread):
-		"""NVDA 2024.1's: errors are raised again here, but the function's result is lost."""
+		"""NVDA's: errors are raised again here. NVDA keeps the function's result in funcRes, which is
+		left out, as the plugin does not read it."""
 
 		def __init__(self, func, *args, **kwargs):
 			super().__init__()

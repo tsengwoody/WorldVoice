@@ -35,7 +35,6 @@ NVDA = REF / "nvda"
 # never change the synth driver files (phase 51 spec §5). Add each new release here when ref/nvda
 # is updated; a test fails while the newest feature release in ref/nvda's tags is not here.
 RELEASES = (
-	"2024.1",
 	"2024.2",
 	"2024.3",
 	"2024.4",
@@ -52,29 +51,64 @@ host_names = load_source(None, "hostNames_for_releases", WORLDVOICE / "runtime/h
 
 
 @functools.cache
-def release_source(version: str, file: str) -> str:
-	"""synthDrivers/<file> of NVDA release <version>, or of the ref/nvda working tree."""
+def nvda_file(version: str, path: str) -> str | None:
+	"""source/<path> of NVDA release <version>, or of the ref/nvda working tree; None without one."""
 	if version == WORKING_TREE:
-		return (NVDA / "source/synthDrivers" / file).read_text(encoding="utf-8")
-	tag = f"release-{version}"
+		file = NVDA / "source" / path
+		return file.read_text(encoding="utf-8") if file.is_file() else None
 	result = subprocess.run(
-		["git", "-C", str(NVDA), "show", f"{tag}:source/synthDrivers/{file}"],
+		["git", "-C", str(NVDA), "show", f"release-{version}:source/{path}"],
 		capture_output=True,
 		text=True,
 		encoding="utf-8",
 		check=False,
 	)
-	if result.returncode != 0:
+	return result.stdout if result.returncode == 0 else None
+
+
+def release_source(version: str, file: str) -> str:
+	"""synthDrivers/<file> of NVDA release <version>, or of the ref/nvda working tree."""
+	source = nvda_file(version, f"synthDrivers/{file}")
+	if source is None:
 		pytest.fail(
-			f"ref/nvda has no {tag} (or no {file} in it): {result.stderr.strip()}. The NVDA-name "
+			f"ref/nvda has no release-{version} (or no {file} in it). The NVDA-name "
 			"check covers every supported NVDA release; fetch NVDA's release tags with "
 			"`git -C ref/nvda fetch --tags` or use a full clone.",
 		)
-	return result.stdout
+	return source
 
 
 def _stored_names(code: CodeType, opnames=frozenset({"STORE_NAME"})) -> set[str]:
 	return {instruction.argval for instruction in dis.get_instructions(code) if instruction.opname in opnames}
+
+
+def _compiled(source: str, label: str) -> CodeType:
+	with warnings.catch_warnings():
+		# Old sources may hold escapes a newer Python warns about.
+		warnings.simplefilter("ignore", SyntaxWarning)
+		return compile(source, label, "exec")
+
+
+def _module_bound(code: CodeType) -> set[str]:
+	"""The names the module's body binds."""
+	# A name a function declares `global` is stored with STORE_GLOBAL at module level too (NVDA's
+	# _espeak.py: player, isSpeaking and others); a module-level `global` statement does the same.
+	return _stored_names(code, frozenset({"STORE_NAME", "STORE_GLOBAL"}))
+
+
+def has_import(version: str, module: str, name: str | None) -> bool:
+	"""Whether NVDA <version> has the module and, unless it is None, the name in it: one its body
+	binds (static view) or a module of the package. NVDA's `import *` lines are not followed."""
+
+	def source_of(dotted: str) -> str | None:
+		path = dotted.replace(".", "/")
+		package = nvda_file(version, f"{path}/__init__.py")
+		return package if package is not None else nvda_file(version, f"{path}.py")
+
+	source = source_of(module)
+	if source is None or name is None:
+		return source is not None
+	return name in _module_bound(_compiled(source, module)) or source_of(f"{module}.{name}") is not None
 
 
 def static_missing(
@@ -87,13 +121,8 @@ def static_missing(
 	class_names: Iterable[str],
 ) -> tuple[str, ...]:
 	"""The listed names source lacks, in missing_host_names' format."""
-	with warnings.catch_warnings():
-		# Old sources may hold escapes a newer Python warns about.
-		warnings.simplefilter("ignore", SyntaxWarning)
-		module_code = compile(source, module_label, "exec")
-	# A name a function declares `global` is stored with STORE_GLOBAL at module level too (NVDA's
-	# _espeak.py: player, isSpeaking and others); a module-level `global` statement does the same.
-	module_bound = _stored_names(module_code, frozenset({"STORE_NAME", "STORE_GLOBAL"}))
+	module_code = _compiled(source, module_label)
+	module_bound = _module_bound(module_code)
 	class_bound = set()
 	for const in module_code.co_consts:
 		if isinstance(const, CodeType) and const.co_name == class_name:

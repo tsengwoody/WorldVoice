@@ -13,7 +13,7 @@ from addon_loader import REF
 NVDA = REF / "nvda/source/gui/settingsDialogs.py"
 GUI_HELPER = REF / "nvda/source/gui/guiHelper.py"
 NVDA_CONTROLS = REF / "nvda/source/gui/nvdaControls.py"
-# ref/nvda 84756356c, and the same in release-2024.1: AutoSettingsMixin._updateValueForControl. The Voice
+# ref/nvda 84756356c, and the same in release-2024.2: AutoSettingsMixin._updateValueForControl. The Voice
 # panel's override calls it, after renewing the options of a list. When this fails, check that it still
 # takes the options from _<id>s, selects by position and leaves the items of <id>List to the caller;
 # then update the fingerprint.

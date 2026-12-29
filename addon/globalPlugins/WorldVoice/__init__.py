@@ -158,7 +158,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		try:
 			progress = gui.IndeterminateProgressDialog(gui.mainFrame, _("Import File"), pleaseWait)
 			try:
-				# NVDA 2024.1's ExecAndPump does not hand back what the function returns.
+				# The list brings the result out; ExecAndPump also keeps it, in funcRes.
 				systemUtils.ExecAndPump(lambda: tooNew.extend(import_archive(path)))
 			finally:
 				try:

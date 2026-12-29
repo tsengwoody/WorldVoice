@@ -200,11 +200,11 @@ def test_sapi5_imports_and_uses_nvdas_driver_without_audio_stream_class(monkeypa
 			)
 			logger = RecordingLogger()
 			patch.setattr(outer, "log", logger)
-			patch.setitem(sys.modules, "versionInfo", SimpleNamespace(version="2024.1.0"))
+			patch.setitem(sys.modules, "versionInfo", SimpleNamespace(version="2024.2.0"))
 			assert outer.Voice.ready() is True
 			assert outer.Voice.synthDriverClass is adapter.env.base.SynthDriver
 			assert outer.Voice.drainProfile is None
-		message = sapi5_fallback_message("2024.1.0", "synthDrivers.sapi5.SynthDriverAudioStream")
+		message = sapi5_fallback_message("2024.2.0", "synthDrivers.sapi5.SynthDriverAudioStream")
 		assert logger.records == [("info", message)]
 	finally:
 		adapter.close()
