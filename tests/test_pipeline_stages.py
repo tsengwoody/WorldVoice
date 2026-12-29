@@ -1,5 +1,6 @@
 """STAGES is the single order and log-key source, and stages read settings from their arguments."""
 
+import contextlib
 import sys
 from types import SimpleNamespace
 
@@ -136,8 +137,7 @@ def test_handler_asks_for_the_settings_of_the_contexts_synth(monkeypatch):
 
 
 def test_a_failing_log_write_neither_silences_the_stage_nor_floods_the_log(monkeypatch):
-	# NVDA's Filter.apply keeps the input after an exception; the stage has read that generator
-	# already, so a raised write would leave every later stage and the synth with nothing.
+	# The stage's handler skips a stage that raises, so a raised write would cost the stage's effect.
 	module, _ = load_pipeline_module(monkeypatch, punctuation_settings(0))
 	sys.modules["config"].conf["WorldVoice"]["log"] = {"enable": True, "speechViewer": True}
 	failing = [OSError("disk full")]
@@ -164,6 +164,125 @@ def test_a_failing_log_write_neither_silences_the_stage_nor_floods_the_log(monke
 	failing[0] = UnicodeEncodeError("utf-8", "\ud800", 0, 1, "surrogates not allowed")
 	assert stage.handler(iter(["d"])) == ["D"]
 	assert len(errors) == 2, "a new outage after a successful write was not logged"
+
+
+def nvda_filter(handlers, sequence):
+	"""What NVDA's speech.speak gets from its filter: Filter.apply logs a handler that raises and keeps
+	the value from before it (extensionPoints/__init__.py)."""
+	for handler in handlers:
+		with contextlib.suppress(Exception):
+			sequence = handler(sequence)
+	return list(sequence)
+
+
+def shape(sequence):
+	return [
+		item
+		if isinstance(item, str)
+		else (type(item).__name__, getattr(item, "time", None), getattr(item, "lang", None))
+		for item in sequence
+	]
+
+
+def recorded_errors(monkeypatch, module):
+	errors = []
+	log = SimpleNamespace(error=lambda *args, **kwargs: errors.append((args, kwargs)), debug=print)
+	monkeypatch.setattr(module.registry, "log", log)
+	return errors
+
+
+def every_stage_acts(monkeypatch, roles):
+	"""The pipeline with settings and an input that give every stage but speech_viewer something to do."""
+	settings = pause_settings("value")
+	settings.scaled_item_wait = lambda: 30
+	settings.scaled_unspaced_script_space_wait = lambda: 40
+	settings.segment_length = 12
+	settings.scaled_segment_wait = lambda: 50
+	module, _ = load_pipeline_module(monkeypatch, settings)
+	monkeypatch.setattr(
+		sys.modules["speechDictHandler"],
+		"processText",
+		lambda text: text.replace("cat", "dog"),
+	)
+	context = number_context(module, "zh_TW") if roles else module.GENERIC_CONTEXT
+	monkeypatch.setattr(module.registry, "current_context", lambda: context)
+	return module, ["a cat, 12,345 and 1 2", "中文 日本", "the quick brown fox jumps over"]
+
+
+STAGE_NAMES = [
+	"apply_speech_dictionaries",
+	"remove_thousands_separators",
+	"inject_numbers",
+	"inject_unspaced_script_space_pause",
+	"item_wait_factor",
+	"inject_punctuation_pause",
+	"number_wait_factor",
+	"inject_segment_pause",
+	"speech_viewer",
+]
+
+
+@pytest.mark.parametrize("roles", [True, False], ids=["worldvoice", "other"])
+@pytest.mark.parametrize("after_first_item", [False, True], ids=["before", "after"])
+@pytest.mark.parametrize("name", STAGE_NAMES)
+def test_a_failing_stage_is_skipped(monkeypatch, name, after_first_item, roles):
+	module, sequence = every_stage_acts(monkeypatch, roles)
+	errors = recorded_errors(monkeypatch, module)
+	assert [stage.fn.__name__ for stage in module.STAGES] == STAGE_NAMES
+	index = STAGE_NAMES.index(name)
+	stage = module.STAGES[index]
+
+	def failing(speech_sequence, settings, ctx):
+		result = iter(stage.fn(speech_sequence, settings, ctx))
+		if after_first_item:
+			yield next(result)
+		raise RuntimeError("a bug in the stage")
+
+	failing.__name__ = name
+	handlers = [stage.handler for stage in module.STAGES]
+	without = shape(nvda_filter(handlers[:index] + handlers[index + 1 :], iter(sequence)))
+	if name != "speech_viewer":
+		assert without != shape(nvda_filter(handlers, iter(sequence))), "the stage had nothing to do"
+	handlers[index] = module.Stage(stage.log_key, failing).handler
+	assert shape(nvda_filter(handlers, iter(sequence))) == without
+	((message, *arguments), options) = errors[0]
+	assert len(errors) == 1 and name in message % tuple(arguments) and options == {"exc_info": True}
+
+
+def test_a_failing_stage_is_logged_once_per_outage(monkeypatch):
+	module, _ = load_pipeline_module(monkeypatch, punctuation_settings(0))
+	errors = recorded_errors(monkeypatch, module)
+	monkeypatch.setattr(module.registry, "current_context", lambda: number_context(module, "main"))
+	failing = [True]
+
+	def stage_function(sequence, settings, ctx):
+		if failing[0]:
+			raise RuntimeError("a bug in the stage")
+		return sequence
+
+	first, second = (module.Stage("speech_viewer", stage_function) for _ in range(2))
+	assert [first.handler(["a"]) for _ in range(2)] == [["a"]] * 2
+	assert len(errors) == 1, "every failure of one outage was logged"
+	second.handler(["a"])
+	assert len(errors) == 2, "the outage of one stage hid the failure of another"
+	failing[0] = False
+	first.handler(["a"])
+	failing[0] = True
+	first.handler(["a"])
+	assert len(errors) == 3, "a new outage after a success was not logged"
+
+
+def test_unreadable_settings_leave_the_text_as_it_was(monkeypatch):
+	module, _ = load_pipeline_module(monkeypatch, punctuation_settings(0))
+	recorded_errors(monkeypatch, module)
+
+	def refuse(supports_roles):
+		raise KeyError("pipeline")
+
+	monkeypatch.setattr(module.registry, "pipeline_settings", SimpleNamespace(effective=refuse))
+	handlers = [stage.handler for stage in module.STAGES]
+	assert handlers[0](iter(["a", "b"])) == ["a", "b"]
+	assert nvda_filter(handlers, iter(["a", "b"])) == ["a", "b"]
 
 
 @pytest.mark.parametrize(

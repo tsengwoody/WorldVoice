@@ -60,11 +60,10 @@ def apply_speech_dictionaries(speech_sequence, settings: "PipelineSettings", ctx
 
 
 class _LogWriter:
-	"""Write pipeline log rows without letting a failed write reach NVDA's filter.
+	"""Write pipeline log rows without letting a failed write reach the stage's handler.
 
-	NVDA's Filter.apply keeps the input after an exception, and a logged stage has read that
-	generator already, so a raised write would leave the rest of the pipeline nothing to speak.
-	The first failure of an outage is logged; the next successful write ends the outage.
+	The handler skips a stage that raises, so a raised write would cost the utterance that stage's
+	effect. The first failure of an outage is logged; the next successful write ends the outage.
 	"""
 
 	def __init__(self):
@@ -110,12 +109,32 @@ def _run_logged(label, fn, speech_sequence, settings, ctx, switches=None):
 
 
 def _stage_handler(log_key, fn, switches):
+	"""The filter handler that runs fn, or skips it for an utterance fn fails on.
+
+	The input and the result are read here, into lists: read lazily, a stage's exception would surface
+	in a later handler, and NVDA's Filter.apply would keep a generator that has nothing left to speak.
+	So a stage must not change the list it gets, which is spoken when the stage fails. The first
+	failure of an outage is logged; the next success of the same stage ends the outage.
+	"""
+	failing = False
+
 	def handler(speech_sequence):
-		ctx = current_context()
-		settings = pipeline_settings.effective(ctx.supports_roles)
-		result = _run_logged(log_key, fn, speech_sequence, settings, ctx, switches)
-		# Only WorldVoice tells the pauses apart; another synth gets plain breaks.
-		return result if ctx.supports_roles else _plain_breaks(result)
+		nonlocal failing
+		speech_sequence = list(speech_sequence)
+		try:
+			ctx = current_context()
+			settings = pipeline_settings.effective(ctx.supports_roles)
+			result = _run_logged(log_key, fn, speech_sequence, settings, ctx, switches)
+			# Only WorldVoice tells the pauses apart; another synth gets plain breaks.
+			result = list(result) if ctx.supports_roles else _plain_breaks(result)
+		except Exception:
+			if not failing:
+				# The function's name: two stages share a log key.
+				log.error("WorldVoice: pipeline stage %s failed and was skipped", fn.__name__, exc_info=True)
+			failing = True
+			return speech_sequence
+		failing = False
+		return result
 
 	# Not functools.wraps: NVDA binds filter values against inspect.signature,
 	# which would follow __wrapped__ to the three-argument stage function.
