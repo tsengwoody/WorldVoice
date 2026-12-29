@@ -348,7 +348,7 @@ The scripts are run once. None is kept as a test.
 | 33 further faults found, chosen after the helpers were built | 30 | 32 |
 | mutmut on the four modules: mutants, survivors | 387, 2 | 387, the same 2 |
 | 49 faults of the final review found | 43 | 41; 46 with its fixes |
-| Private names of the product in tests | 785 uses, 73 files | 781 uses, 71 files |
+| Private names of the product in tests | 785 uses, 73 files | 782 uses, 71 files |
 | Made-up setting of §1: failing tests | 26 in 6 files | 23 in 5 files; 1 after its row, the missing translation |
 
 Fewer lines go than in the prototype because this result has the new tests of §7.3, the sixth policy test and the recording synthesizer of §7.2, which the prototype lacked, and not part E, which the prototype had.
@@ -358,7 +358,7 @@ Fewer lines go than in the prototype because this result has the new tests of §
   - Four are found again, by tests or a helper corrected after the review: `installConfspec` replacing NVDA's whole specification (W1), the detection panel reading the configuration through `from config import conf` (W5), the parameter option of the role panel sent with the state of the voice box (W6), and a stage that applies the global factor a second time (W7). A fifth, the engine option sent with the state of the voice box (W6b), the base missed too.
   - Two stay missed on purpose (D6): the checkboxes read outside the guarded store (W3), and a store that swallows `KeyboardInterrupt` (W4).
   - One stays missed: the segment stage taking the group size when the segment length is 0 (W9). The base found it only because its stand-in for that stage had two names. A stand-in with only the given names would find it, but 288 tests rely on the defaults.
-- `test_terminated_driver_is_collected_while_late_native_callback_stays_callable` (`T:test_onecore_segment_drain.py`) failed now and then under load, on the base too. The cause was the test, and nothing in the add-on: it collected garbage once, right after `terminate()`, while the thread that delivers segment events could still be ending, and that thread holds the driver. It now collects until the driver is gone.
+- `test_terminated_driver_is_collected_while_late_native_callback_stays_callable` (`T:test_onecore_segment_drain.py`) failed now and then under load, on the base too. The cause was the test, and nothing in the add-on: it collected garbage once, right after `terminate()`, while a thread that delivers segment events could still be ending, and that thread holds the driver. `terminate()` joins that thread, but a segment that ends later starts it again. It now collects until the driver is gone.
 - The two mutmut survivors change nothing: `min_value < result` instead of `<=` for settings whose default is their smallest value, and a spin control without `min`, which is 0 by default in wx.
 - mutmut ran in a scratch copy with the 47 (after: 46) test files about settings, panels, policies and stages. With its settings in `pyproject.toml` it stops at once, on the base too: `test_nvda_release_names.py` and `test_ui_structure.py` read the rewritten source.
 - The 46 calls of §6 gave the same values. The collected ids differ only by the tests of §4.3, §5 and §7.3, the import test of §7.2 and the three cases of the sixth policy test.

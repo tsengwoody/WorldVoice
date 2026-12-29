@@ -980,7 +980,7 @@ def test_terminated_driver_is_collected_while_late_native_callback_stays_callabl
 	env.driver = None
 
 	def collected():
-		# The thread that delivers segment events holds the driver until it ends, soon after terminate().
+		# A segment that ends after terminate() starts the delivery thread again; it holds the driver until it ends.
 		gc.collect()
 		return driver_ref() is None
 

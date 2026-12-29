@@ -287,7 +287,7 @@ One look for part F, together with the other checks of 7.2:
 | F4 | 已修：`cbac7654`，照建議。W5 修改前沒有抓到，修改後 1 個失敗；W5b 前後都抓到 |
 | F5 | 已修：和這份記錄同一個 commit。spec §7.3 改寫為真正的原因（NVDA 儲存面板時不會發生 `KeyboardInterrupt`，也沒有 lint 規則會回報），§14 拿掉那一句。§10.3 補上這次 review 的 49 個錯誤：修改前的分支漏掉七個原本抓得到的，其中四個已補回，W3、W4 依 D6 刻意不測，W9 不處理。`dc941944` 的 commit 說明寫著 lint 規則涵蓋這種情況，那句話不對；commit 不改寫，以這裡為準 |
 
-**review 之外：OneCore 的已知失敗。** 已修：`7d0115be`。`test_terminated_driver_is_collected_while_late_native_callback_stays_callable` 在電腦忙碌時偶爾失敗，原因在測試，不是附加元件沒有釋放資源：`terminate()` 之後只回收一次，而傳送語音段事件的執行緒（`WorldVoiceSegmentDelivery`）可能還沒結束，它結束之前會一直握著 driver。測試等待的是另一條執行緒（`WorldVoice OneCore`）。現在改為重複回收，直到 driver 消失。
+**review 之外：OneCore 的已知失敗。** 已修：`7d0115be`。`test_terminated_driver_is_collected_while_late_native_callback_stays_callable` 在電腦忙碌時偶爾失敗，原因在測試，不是附加元件沒有釋放資源：`terminate()` 之後只回收一次，而傳送語音段事件的執行緒（`WorldVoiceSegmentDelivery`）可能還沒結束，它結束之前會一直握著 driver。`terminate()` 會等這條執行緒，但語音段若在那之後才結束，會再啟動一條新的，測試遇到的是這一條。測試等待的是另一條執行緒（`WorldVoice OneCore`）。現在改為重複回收，直到 driver 消失。
 
 - 三個迴圈同時跑加了記錄的舊測試，270 次中有 3 次回收一次還不夠（舊的測試在這時會失敗）；三次都是工作執行緒已經結束、傳送執行緒還在，再回收一次就釋放了。新的測試 270 次都通過。
 - 在暫存的副本中讓傳送執行緒晚 50 毫秒結束：舊的測試 10 次都失敗，新的 10 次都通過。改讓工作執行緒晚 50 毫秒結束：新舊都是 10 次通過。
