@@ -274,3 +274,23 @@ One look for part F, together with the other checks of 7.2:
 - The author's 63 faults were not run again; I read the two lists.
 - configobj: the copy in the scratchpad (5.1.0.dev0), not the one NVDA ships.
 - How often the known failure shows inside the whole suite: seven whole runs, all passed. The comparison above is of the test alone under load.
+
+## 修正記錄
+
+日期：2026-12-29。每一項都先對照程式確認，五項的描述都正確。「修改前」是 `105bc92a`，「修改後」是 `cbac7654`；錯誤用 review 的 `faults.py` 一次放一個，跑相關的測試檔。
+
+| 項目 | 處理 |
+|---|---|
+| F1 | 已修：`cbac7654`，照建議，另外在語音引擎選項的測試加一行註解說明原因。W6、W6b 修改前都沒有抓到，修改後各有 1 個測試失敗；W6d、W6e、W6f、W6g 前後都抓到 |
+| F2 | 已修：`cbac7654`。做法同建議，但測試接著直接檢查同一次 `installConfspec` 寫入的 `conf.spec["WorldVoice"]`，不再另外呼叫 `worldvoice_spec()`。W1 修改前沒有抓到（456 個通過），修改後 1 個失敗 |
+| F3 | 已修：`cbac7654`，照建議，docstring 也同步；spec §6 補上。W7 修改前沒有抓到，修改後 224 個失敗；W8 從 13 個變 232 個，W8b 從 15 個變 233 個。W9 照 review 的判斷不處理 |
+| F4 | 已修：`cbac7654`，照建議。W5 修改前沒有抓到，修改後 1 個失敗；W5b 前後都抓到 |
+| F5 | 已修：和這份記錄同一個 commit。spec §7.3 改寫為真正的原因（NVDA 儲存面板時不會發生 `KeyboardInterrupt`，也沒有 lint 規則會回報），§14 拿掉那一句。§10.3 補上這次 review 的 49 個錯誤：修改前的分支漏掉七個原本抓得到的，其中四個已補回，W3、W4 依 D6 刻意不測，W9 不處理。`dc941944` 的 commit 說明寫著 lint 規則涵蓋這種情況，那句話不對；commit 不改寫，以這裡為準 |
+
+**review 之外：OneCore 的已知失敗。** 已修：`7d0115be`。`test_terminated_driver_is_collected_while_late_native_callback_stays_callable` 在電腦忙碌時偶爾失敗，原因在測試，不是附加元件沒有釋放資源：`terminate()` 之後只回收一次，而傳送語音段事件的執行緒（`WorldVoiceSegmentDelivery`）可能還沒結束，它結束之前會一直握著 driver。測試等待的是另一條執行緒（`WorldVoice OneCore`）。現在改為重複回收，直到 driver 消失。
+
+- 三個迴圈同時跑加了記錄的舊測試，270 次中有 3 次回收一次還不夠（舊的測試在這時會失敗）；三次都是工作執行緒已經結束、傳送執行緒還在，再回收一次就釋放了。新的測試 270 次都通過。
+- 在暫存的副本中讓傳送執行緒晚 50 毫秒結束：舊的測試 10 次都失敗，新的 10 次都通過。改讓工作執行緒晚 50 毫秒結束：新舊都是 10 次通過。
+- callback 一直握著 driver 時，新的測試 3 次都失敗，訊息和以前相同。
+
+修正後的完整測試：`TOTAL {'passed': 3355, 'skipped': 1} 81s 128 files`。產品程式沒有改；引擎測試不使用這次改到的檔案，所以沒有重跑。

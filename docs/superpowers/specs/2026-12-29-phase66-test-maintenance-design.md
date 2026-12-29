@@ -194,18 +194,18 @@ In `T:pipeline_harness.py`:
 
 ```python
 def stage_settings(**given) -> SimpleNamespace:
-	"""What the stages read: every setting at its default and every pause 0, except what is given.
+	"""What the stages read: every setting but the factors at its default, every pause 0, except what is given.
 
 	A pause is given by its method's name and its length: scaled_number_wait=10. Tests change the
 	result; the real PipelineSettings is frozen.
 	"""
 ```
 
-The names come from `pristine_module("pipeline.settings")`: the defaults, and every method of `PipelineSettings` that starts with `scaled_`. An unknown name fails. A new pause is therefore known without an edit.
+The names come from `pristine_module("pipeline.settings")`: the defaults without the factors, which no stage may read, and every method of `PipelineSettings` that starts with `scaled_`. An unknown name fails. A new pause is therefore known without an edit.
 
 The six functions of §3.2 stay as short local functions, because each has its own defaults (a pause of 10, 50 or 250) and about 30 further places replace single methods. Each only names what it sets. The three local functions now called `stage_settings` become `make_settings`. `seg` in `T:test_pipeline_segment_pause.py:41` uses the helper too.
 
-Checked: 46 calls of the old and new functions, each parameter changed once, give the same twelve values.
+Checked: 46 calls of the old and new functions, each parameter changed once, give the same values for the twelve names the old functions had.
 
 ## 7. Part D: one way to open a panel
 
@@ -239,7 +239,7 @@ Those of parts A and B are in §4.3 and §5.
 | `:87` without restart | `test_engine_panel_asks_once_when_the_restart_is_declined` |
 | `:97` `[write]` failed store | **new** `test_engine_panel_does_not_restart_when_the_switches_were_not_stored` |
 | `:97` `[read]` a checkbox fails when read | none (D6). A panel being saved has its controls |
-| `:115` Ctrl+C during a save | none (D6). Ruff's `BLE001` and `E722` report a handler that would catch it without a stated reason |
+| `:115` Ctrl+C during a save | none (D6). NVDA raises no `KeyboardInterrupt` inside a panel's save. No lint rule covers it: ruff does not report an `except BaseException:` that logs the error |
 | `test_pipeline_log.py:105` declined logging unticks the box | `test_log_panel_declined_enable_never_stores_logging_on`, which gains: box unticked, stage boxes disabled |
 | `test_pipeline_panels.py:43` one update with every value | **new** `test_pipeline_panel_stores_every_edited_control_in_one_update`, which also replaces `test_settings_panels.py:313` |
 | `:81`, `:128` cancel restores, also after Apply | **new** `test_cancel_restores_what_the_settings_ring_changed_since_the_last_save` (`T:test_voice_settings_panel.py`) |
@@ -341,18 +341,24 @@ The scripts are run once. None is kept as a test.
 
 | | Before | After |
 |---|---|---|
-| Lines in `T:` | 48,889 | 48,441 (−448) |
+| Lines in `T:` | 48,889 | 48,459 (−430) |
 | Lines in `addon/` | | −5 |
 | Collected tests | 3,365 | 3,356 |
 | The 30 faults of §10.1 found | 30 | 30 |
 | 33 further faults found, chosen after the helpers were built | 30 | 32 |
 | mutmut on the four modules: mutants, survivors | 387, 2 | 387, the same 2 |
+| 49 faults of the final review found | 43 | 41; 46 with its fixes |
 | Private names of the product in tests | 785 uses, 73 files | 781 uses, 71 files |
 | Made-up setting of §1: failing tests | 26 in 6 files | 23 in 5 files; 1 after its row, the missing translation |
 
 Fewer lines go than in the prototype because this result has the new tests of §7.3, the sixth policy test and the recording synthesizer of §7.2, which the prototype lacked, and not part E, which the prototype had.
 
 - The 33 further faults are in the panels, the stored settings, the detection settings, the global switches and the policies. Two that the base misses are found now: the segment length not saved by the Voice panel, and the voice option of the role panel sent with the state of the parameter option. The one both miss lets the detection panel offer languages with a region; it changes nothing, as all candidates are languages without one.
+- The 49 faults of the final review showed what the author's lists had not: seven that the base finds were missed.
+  - Four are found again, by tests or a helper corrected after the review: `installConfspec` replacing NVDA's whole specification (W1), the detection panel reading the configuration through `from config import conf` (W5), the parameter option of the role panel sent with the state of the voice box (W6), and a stage that applies the global factor a second time (W7). A fifth, the engine option sent with the state of the voice box (W6b), the base missed too.
+  - Two stay missed on purpose (D6): the checkboxes read outside the guarded store (W3), and a store that swallows `KeyboardInterrupt` (W4).
+  - One stays missed: the segment stage taking the group size when the segment length is 0 (W9). The base found it only because its stand-in for that stage had two names. A stand-in with only the given names would find it, but 288 tests rely on the defaults.
+- `test_terminated_driver_is_collected_while_late_native_callback_stays_callable` (`T:test_onecore_segment_drain.py`) failed now and then under load, on the base too. The cause was the test, and nothing in the add-on: it collected garbage once, right after `terminate()`, while the thread that delivers segment events could still be ending, and that thread holds the driver. It now collects until the driver is gone.
 - The two mutmut survivors change nothing: `min_value < result` instead of `<=` for settings whose default is their smallest value, and a spin control without `min`, which is 0 by default in wx.
 - mutmut ran in a scratch copy with the 47 (after: 46) test files about settings, panels, policies and stages. With its settings in `pyproject.toml` it stops at once, on the base too: `test_nvda_release_names.py` and `test_ui_structure.py` read the rewritten source.
 - The 46 calls of §6 gave the same values. The collected ids differ only by the tests of §4.3, §5 and §7.3, the import test of §7.2 and the three cases of the sixth policy test.
@@ -406,4 +412,4 @@ Run, on a copy of the branch, one process and single test files at a time, on Li
 
 Not run: the full suite in one go, `prek`, mutmut, anything on Windows.
 
-Only read: that `BLE001` covers the removed test of Ctrl+C; the numbers of §3.5, taken from `git log`; the earlier decisions in `storage/`.
+Only read: the numbers of §3.5, taken from `git log`; the earlier decisions in `storage/`.
