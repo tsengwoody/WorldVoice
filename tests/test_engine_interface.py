@@ -9,6 +9,7 @@ import dataclasses
 import importlib
 import inspect
 import re
+from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -17,7 +18,6 @@ from addon_loader import ROOT, WORLDVOICE, alias_package
 from engine_interface import (
 	ATTRIBUTE,
 	FIELD,
-	FIRST_VERSION,
 	INTERFACE,
 	PROPERTY,
 	RECEIVED,
@@ -100,9 +100,9 @@ def test_the_public_interface_is_unchanged(load, module, name, public):
 def test_every_later_name_records_its_version():
 	names = list(listed_names())
 	assert sorted(SINCE.keys() - set(names)) == []
-	# The number of names of FIRST_VERSION never changes.
-	first = [name for name in names if since(name) == FIRST_VERSION]
-	assert len(first) == 102, "A new name needs its version in SINCE."
+	# The number of a released version never changes. A member without a version of its own counts as old
+	# as its class, so only these numbers show that a version is missing.
+	assert Counter(map(since, names)) == {"7.1": 102, "7.2": 10}, "A new name needs its version in SINCE."
 
 
 def test_segments_go_to_the_host_the_core_keeps_in_its_public_attribute(load):
