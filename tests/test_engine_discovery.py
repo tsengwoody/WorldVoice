@@ -91,12 +91,17 @@ def test_failures_are_logged_and_timed(discovery, monkeypatch, tmp_path):
 
 
 def failing_voice(monkeypatch, name, module_name):
-	"""An engine whose ready() raises the error set as its attribute error."""
+	"""An engine whose ready() raises the error set as its attribute error, from elsewhere with deep set."""
+
+	def fail(error):
+		raise error
 
 	def ready(cls):
+		if cls.deep:
+			fail(cls.error)
 		raise cls.error
 
-	voice = type("Voice", (), {"engine": name, "ready": classmethod(ready)})
+	voice = type("Voice", (), {"engine": name, "ready": classmethod(ready), "deep": False})
 	engine_module(monkeypatch, module_name, voice)
 	return voice
 
@@ -106,13 +111,24 @@ def test_a_load_failure_has_its_traceback_once(discovery, monkeypatch, tmp_path)
 	voice = failing_voice(monkeypatch, "Broken", "fake_broken")
 	engine = spec(discovery, "Broken", "fake_broken", tmp_path)
 	log = Log()
-	for message in ("boom", "boom", "bang", "boom"):
-		voice.error = RuntimeError(message)
+
+	def load(error, deep=False):
+		"""What is logged about it, and whether that has a traceback."""
+		voice.error, voice.deep = error, deep
+		log.traced.clear()
 		assert discovery.load_engine_class(engine, log) is None
-	line = "Failed to load ready state for Broken: {}"
-	errors = [message for level, message in log.lines if level == "error"]
-	assert errors == [line.format(message) for message in ("boom", "boom", "bang", "boom")]
-	assert log.traced == [line.format("boom"), line.format("bang")]
+		return log.lines[-2], len(log.traced)
+
+	def line(message):
+		return ("error", f"Failed to load ready state for Broken: {message}")
+
+	assert load(RuntimeError("no handle 0x10")) == (line("no handle 0x10"), 1)
+	# The same failure, although its message is never the same twice.
+	assert load(RuntimeError("no handle 0x20")) == (line("no handle 0x20"), 0)
+	# Another kind of error, and the same kind from another place.
+	assert load(OSError("no handle 0x30")) == (line("no handle 0x30"), 1)
+	assert load(RuntimeError("no handle 0x40"), deep=True) == (line("no handle 0x40"), 1)
+	assert load(RuntimeError("no handle 0x50")) == (line("no handle 0x50"), 0)
 
 
 def test_the_same_failure_of_two_engines_has_a_traceback_for_each(discovery, monkeypatch, tmp_path):
