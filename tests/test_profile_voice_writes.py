@@ -177,7 +177,8 @@ def connect_detection(monkeypatch, synth, env):
 		"deduplicate_language_command": unchanged,
 		"lang_cmd_to_voice": unchanged,
 		"normalizeNvdaCommands": unchanged,
-		"queue_speech_sequence": lambda *args: None,
+		"isSilent": None,
+		"queue_speech_sequence": lambda *args, **options: None,
 	}.items():
 		monkeypatch.setitem(type(synth).speak.__globals__, name, value)
 	synth.addDetectedLanguageCommands = detect

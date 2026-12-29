@@ -190,6 +190,7 @@ def _synth(monkeypatch, *, timing="after", uwv=True):
 		"detect_with_number_language": modules.number_stages.detect_with_number_language,
 		"queue_speech_sequence": modules.builder.queue_speech_sequence,
 		"normalizeNvdaCommands": modules.commands.normalizeNvdaCommands,
+		"isSilent": modules.commands.isSilent,
 		"detection_settings": detection_settings,
 		"SpeechContext": modules.context.SpeechContext,
 		"GENERIC_CONTEXT": modules.context.GENERIC_CONTEXT,
@@ -225,16 +226,15 @@ def _synth(monkeypatch, *, timing="after", uwv=True):
 	return synth, modules
 
 
-def test_detection_after_nvda_switches_voices_and_keeps_indexes_with_the_following_text(monkeypatch):
+def test_detection_after_nvda_switches_voices_and_an_index_ends_the_text_before_it(monkeypatch):
 	synth, _ = _synth(monkeypatch, timing="after")
 	index = IndexCommand(1)
 	synth.speak(["Hello 世界", index, BreakCommand(200), "bye"])
 	# The detector switches to Chinese for 世界 and back for "bye"; the reorder moves that
-	# switch before the index and break, so they belong to the English text that follows.
+	# switch before the index and break. The index says nothing, so it needs no English segment.
 	assert synth._taskManager.calls == [
 		("speech", "A:en", ("Hello ",)),
-		("speech", "B:zh", ("世界",)),
-		("speech", "A:en", (index,)),
+		("speech", "B:zh", ("世界", index)),
 		("break", 0.2),
 		("speech", "A:en", ("bye",)),
 		"submit",
@@ -511,7 +511,7 @@ FOLLOW_ROWS = [
 	pytest.param(
 		["中 12. Next"],
 		{"settings": PUNCTUATION},
-		[(ZH, "中 12 ."), "|", (ZH, " "), (EN, "Next")],
+		[(ZH, "中 12 ."), "|", (EN, " Next")],
 		id="next",
 	),
 	pytest.param(
@@ -997,7 +997,7 @@ def test_a_number_language_still_takes_a_sign_after_a_space(monkeypatch, timing,
 			"zh",
 			"en",
 			"面積 30 m²",
-			[(ZH, "面積   "), (EN, "30  "), (ZH, " "), (EN, "m "), (ZH, "上標"), (EN, "2"), (ZH, "   ")],
+			[(ZH, "面積   "), (EN, "30   m "), (ZH, "上標"), (EN, "2   ")],
 			id="superscript",
 		),
 	],

@@ -29,7 +29,7 @@ from synthDriverHandler import (
 	synthIndexReached,
 )
 
-from .bridge.commands import normalizeNvdaCommands
+from .bridge.commands import isSilent, normalizeNvdaCommands
 from .bridge.completionPolicies import CompletionPolicy
 from .bridge.indexLedger import IndexLedger
 from .bridge.nvdaEvents import NvdaEventBridge
@@ -383,6 +383,7 @@ class SynthDriver(BaseSynthDriver):
 			normalizeNvdaCommands(speechSequence),
 			self._voiceManager.default_voice_name,
 			self._voiceManager.resolve_playback,
+			is_silent=isSilent,
 		)
 
 	def _detectLanguages(self, speechSequence):
