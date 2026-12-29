@@ -277,7 +277,7 @@ Present: `onSave` returns when no WorldVoice is running (`G:panels/detection.py:
 
 Design: `onSave` returns only for `self.disable` (the panel opened without WorldVoice and shows a notice). `detection_settings.update` takes any part of its three arguments and needs no running synthesizer (`W:languageDetection/settings.py:72-109`). The panel remembers the selection of each choice when it is shown and passes only the changed ones; after saving, the present selections become the new reference.
 
-A stored timing that WorldVoice does not know is today rewritten by any save, and an unknown stored mode is not. With this design neither is touched unless the user changes the choice. `tests/test_unicode_panel.py:229-235` states the present rule in a comment, and `test_save_writes_each_enabled_choice` expects the unchanged Arabic choice to be written; both change.
+A stored timing that WorldVoice does not know is today rewritten by any save, and an unknown stored mode is not. With this design neither is touched unless the user changes the choice. An unknown timing stops the detection while the panel shows the first choice, and OK no longer repairs that; accepted, since only a damaged or hand-edited configuration gets there. `tests/test_unicode_panel.py:229-235` states the present rule in a comment, and `test_save_writes_each_enabled_choice` expects the unchanged Arabic choice to be written; both change.
 
 Tests first: save with another synthesizer active stores the change; saving without a change writes nothing; after a profile switch only the changed choice reaches the new profile; Apply followed by OK writes once.
 
@@ -288,6 +288,10 @@ Tests first: save with another synthesizer active stores the change; saving with
 `G:pipelineLog.py:59-67` uses `wx.MessageBox` and `wx.LogError`. Both go around `gui.messageBox`, which brings NVDA to the front, gives the focus back and tells NVDA that a question is open. `MessageBox` is also inside the `try`, so an error of the box itself would be reported as a failed export.
 
 Design: `gui.messageBox(text, caption, style)` for both results, after the `try`. No parent is passed: NVDA 2024.1 calls `prePopup` and `postPopup` only then, and uses its main window as the parent anyway. The error also goes to `log.error` with its traceback. No new string: the texts stay, the captions are "Success" and "Speech Pipeline Logging". The file dialog is shown with `displayDialogAsModal`, imported from `gui.message`: 2024.1 has it there but does not export it from `gui`. It calls `prePopup` and `postPopup` only for a dialog **without** a parent, so the file dialog is made without one. `tests/test_pipeline_log.py:171-172` replaces the two wx functions and changes.
+
+The three questions of the same file (turn the log on, export it, turn it off at the start) lose their parent for the same reason. This matters before NVDA 2025.1; since then NVDA's message boxes make no difference.
+
+Because NVDA now knows that the export's dialogs are open, it refuses a restart meanwhile, and only its log says so. One OK can ask for both: the Speech Engine panel queues the restart, and the export opens first. So the panel queues `restartOnceDialogsClose`, which asks `isModalMessageBoxActive` (`gui.message`, also in 2024.1) and tries again 200 ms later until nothing is open.
 
 ### 12.2 Say-all
 
@@ -321,8 +325,8 @@ Design: keep the two items and call `sysTrayIcon.Unbind(wx.EVT_MENU, item)` befo
 
 * **滑桿的按鍵方向與 NVDA 相同：** 語音流程面板與語音角色面板的滑桿，按鍵方向現在和 NVDA 語音設定面板的滑桿一樣：向上鍵與 Page Up 增加，向下鍵與 Page Down 減少，Home 到最大值，End 到最小值。這和以前的方向相反，請重新適應。
 * **語音引擎與日誌的開關不再隨組態設定檔改變：** 語音引擎的啟用狀態，以及語音流程日誌的開關與要記錄的項目，現在一律存在一般組態，在每個組態設定檔中都相同。先前只在某個組態設定檔中啟用的語音引擎，現在是停用的，請到語音引擎面板重新啟用並重新啟動 NVDA；主要語音角色或地區語音角色原本使用該語音引擎時，也請重新選擇語音。
-* **設定對話框的標題顯示正在修改的組態：** WorldVoice 設定對話框的標題，現在會顯示目前的面板，以及正在修改的是一般組態還是哪一個組態設定檔。語音引擎與日誌面板一律顯示一般組態。
-* **「未選擇」以介面語言顯示：** 在語音角色面板中，還沒有選擇語音的地區以前固定顯示英文「no-select」，現在會以 NVDA 的介面語言顯示，例如「未選擇」。
+* **設定對話框的標題顯示正在修改的組態：** WorldVoice 設定對話框的標題，現在會顯示目前的面板，以及正在修改的是一般組態還是哪一個組態設定檔。語音引擎面板與日誌紀錄面板一律顯示一般組態。
+* **「未選擇」以介面語言顯示：** 在語音角色面板中，還沒有選擇語音的地區，以前固定顯示英文「no-select」，現在會以 NVDA 的介面語言顯示，例如「未選擇」。
 * **切換合成器時不再存入試聽中的參數：** 在語音角色面板調整語音參數試聽，還沒有按確定或套用時，如果改用其他合成器、更換音訊輸出裝置，或切換到使用其他合成器的組態設定檔，這些參數現在不會存入設定，語音會恢復原本的參數。
 * **使用其他合成器時也儲存 Unicode 偵測面板的變更：** 面板開啟後改用其他合成器時，按下確定現在仍會儲存變更，不再沒有提示就略過。面板只儲存您更動過的選項；開啟面板後切換組態設定檔時，不會再把其他選項存進新的組態設定檔。
 
@@ -348,7 +352,7 @@ The two most important are 1 and 2: no test on Linux can show them, and the Spee
 8. With a rate changed there and not confirmed, exit NVDA: no error in the log.
 9. With a voice whose engine has its own wait factor (`waitfactor`): open Speech Role, change the global wait factor in the settings ring, press Cancel: the new factor stays.
 10. With a profile active, turn an engine off and restart: it is off with and without the profile. Turn the pipeline log on by command and end the profile: it is still on.
-11. Turn the log off and export it, once to a normal folder and once to a place without write access: the focus goes into the file dialog and into the message, and afterwards back to the program used before. The failure is in NVDA's log too.
+11. Turn the log off and export it, once to a normal folder and once to a place without write access: the focus goes into the file dialog and into the message, and afterwards back to the program used before. The failure is in NVDA's log too. Then turn the log off and export it while changing an engine and agreeing to the restart, all with one OK: NVDA restarts after the last message of the export is closed. In NVDA 2024.x, turn the log on and off by command in another program: each question comes to the front, and the focus goes back afterwards.
 12. Reload the plugins (NVDA+Control+F3): the WorldVoice menu is there once and both entries work. Say-all still works and pauses once after each part, also after NVDA has gone back to its saved configuration. If an add-on that changes say-all is at hand, it still does so.
 13. In Unicode Detection change a choice, switch to another synthesizer, press OK, switch back: the change is there.
 14. In NVDA's Speech panel choose another engine and another voice: the lists, the variants and the values follow.
