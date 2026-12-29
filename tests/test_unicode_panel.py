@@ -45,8 +45,10 @@ def build(env, languages, stored, table=None):
 		"sharedCharactersMode": "follow",
 		**stored,
 	}
-	conf = {"WorldVoice": {"autoLanguageSwitching": switching}}
-	service = env.settings_module.DetectionSettingsService(lambda: conf)
+	built = SimpleNamespace(switching=switching)
+	# built.switching is the section of the configuration active now, built.running the synthesizer.
+	conf = lambda: {"WorldVoice": {"autoLanguageSwitching": built.switching}}
+	service = env.settings_module.DetectionSettingsService(conf)
 	notified = []
 	service.subscribe(lambda settings, changed: notified.append(changed))
 	manager = SimpleNamespace(
@@ -54,14 +56,14 @@ def build(env, languages, stored, table=None):
 		locales_to_names_map={locale: f"<{locale}>" for locale in languages},
 		catalog=SimpleNamespace(readable_name=lambda locale: f"name of {locale}"),
 	)
-	synth = Synth(manager)
+	built.synth = built.running = Synth(manager)
 	environment = {
 		"SettingsPanel": object,
 		"_": lambda text: text,
 		"wx": SimpleNamespace(Choice=Choice, CheckBox=CheckBox),
 		"guiHelper": SimpleNamespace(BoxSizerHelper=BoxSizerHelper),
 		"config": SimpleNamespace(conf=NoConfig()),
-		"worldvoice_synth": lambda: synth,
+		"worldvoice_synth": lambda: built.running,
 		"DETECTION_SCRIPTS": table if table is not None else env.script_languages.DETECTION_SCRIPTS,
 		"SCRIPT_LANGUAGES": env.script_languages.SCRIPT_LANGUAGES,
 		"SHARED_CHARACTERS_MODES": env.script_languages.SHARED_CHARACTERS_MODES,
@@ -71,13 +73,8 @@ def build(env, languages, stored, table=None):
 	panel = object.__new__(environment["UnicodeDetectionSettingsPanel"])
 	sizer = Sizer()
 	panel.makeSettings(sizer)
-	return SimpleNamespace(
-		panel=panel,
-		added=sizer.controls(),
-		switching=switching,
-		synth=synth,
-		notified=notified,
-	)
+	built.panel, built.added, built.notified = panel, sizer.controls(), notified
+	return built
 
 
 LANGUAGES = ["en", "fr", "zh", "ja", "ar", "en_US", "uk", "ru", "ru_RU", "mr", "hi"]
@@ -112,7 +109,7 @@ def test_controls_choices_and_selections(env):
 	assert devanagari.choices == ["<hi>", "<mr>"] and devanagari.selection == 1
 
 
-def test_save_writes_each_enabled_choice(env):
+def test_save_writes_each_changed_choice(env):
 	built = build(env, LANGUAGES, STORED)
 	built.added[1].Select(0)
 	built.added[2].Select(1)
@@ -126,6 +123,72 @@ def test_save_writes_each_enabled_choice(env):
 		built.switching["cyrillicCharactersLanguage"],
 		built.switching["devanagariCharactersLanguage"],
 	) == ("en", "zh", "ar", "ru", "hi")
+
+
+def test_changes_are_stored_while_another_synthesizer_speaks(env):
+	built = build(env, LANGUAGES, STORED)
+	built.added[1].Select(0)
+	built.added[MODE].Select(1)
+	built.running = None
+	built.panel.onSave()
+	assert built.switching["latinCharactersLanguage"] == "en"
+	assert built.switching["sharedCharactersMode"] == "main"
+
+
+@pytest.mark.parametrize(
+	"stored",
+	[STORED, {"detectLanguageTiming": "later", "sharedCharactersMode": "nearest"}],
+)
+def test_saving_without_a_change_writes_nothing(env, stored):
+	# An unknown stored timing or mode, of a later version, stays; the panel shows another one.
+	built = build(env, LANGUAGES, stored)
+	before = dict(built.switching)
+	built.panel.onSave()
+	assert (built.switching, built.notified) == (before, [])
+
+
+def test_only_the_changed_choice_reaches_the_profile_that_is_active_now(env):
+	built = build(env, LANGUAGES, STORED)
+	shown = built.switching
+	before = dict(shown)
+	word = built.switching = {
+		**before,
+		"latinCharactersLanguage": "en",
+		"cjkCharactersLanguage": "zh",
+		"detectLanguageTiming": "before",
+		"sharedCharactersMode": "main",
+	}
+	expected = {**word, "cyrillicCharactersLanguage": "ru"}
+	built.added[4].Select(0)
+	built.panel.onSave()
+	assert (built.switching, shown) == (expected, before)
+
+
+def test_apply_and_ok_write_once(env):
+	built = build(env, LANGUAGES, STORED)
+	built.added[1].Select(0)
+	built.panel.onSave()
+	assert built.notified == [{"script_language"}]
+	# Changed elsewhere after Apply: OK leaves it alone.
+	built.switching["latinCharactersLanguage"] = "fr"
+	built.panel.onSave()
+	assert (built.switching["latinCharactersLanguage"], len(built.notified)) == ("fr", 1)
+	# And going back to the first choice is a change again.
+	built.switching["latinCharactersLanguage"] = "en"
+	built.added[1].Select(1)
+	built.panel.onSave()
+	assert built.switching["latinCharactersLanguage"] == "fr"
+
+
+def test_choices_that_could_not_be_stored_are_stored_by_the_next_save(env):
+	built = build(env, LANGUAGES, STORED)
+	built.added[1].Select(0)
+	section, built.switching = built.switching, None
+	with pytest.raises(TypeError):
+		built.panel.onSave()
+	built.switching = section
+	built.panel.onSave()
+	assert section["latinCharactersLanguage"] == "en"
 
 
 @pytest.mark.parametrize(
@@ -224,15 +287,6 @@ def test_saving_the_shared_characters_choice(env):
 	built.panel.onSave()
 	assert built.switching["sharedCharactersMode"] == "main"
 	assert any("shared_characters_mode" in changed for changed in built.notified)
-
-
-def test_saving_follow_keeps_an_unknown_stored_mode(env):
-	# An unknown stored mode reads as follow, so saving follow writes nothing and the value stays for
-	# a later version that knows it; an unknown timing is rewritten.
-	built = build(env, LANGUAGES, {"sharedCharactersMode": "nearest"})
-	built.panel.onSave()
-	assert built.switching["sharedCharactersMode"] == "nearest"
-	assert not any("shared_characters_mode" in changed for changed in built.notified)
 
 
 def test_shared_characters_choice_is_enabled_without_shared_voices(env):

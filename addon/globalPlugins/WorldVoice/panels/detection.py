@@ -88,6 +88,7 @@ class UnicodeDetectionSettingsPanel(SettingsPanel):
 			self._DLTChoice.Select(self._DetectLanguageTimingValue.index(self._DetectLanguageTiming))
 		except ValueError:
 			self._DLTChoice.Select(0)
+		self._shown = self._selected()
 
 	def _script_labels(self):
 		return {
@@ -121,18 +122,36 @@ class UnicodeDetectionSettingsPanel(SettingsPanel):
 			choice.Disable()
 		return choice, locales
 
-	def onSave(self):
-		if self.disable or worldvoice_synth() is None:
-			return
-		# The driver subscribes to these settings and re-registers detection when the timing changes.
-		detection_settings.update(
-			script_language={
+	def _selected(self):
+		"""The values the choices show: the language of each script with a choice, the timing, the mode."""
+		return (
+			{
 				script: locales[choice.GetCurrentSelection()]
 				for script, (choice, locales) in self._scriptChoices.items()
 				if choice.IsEnabled()
 			},
-			timing=self._DetectLanguageTimingValue[self._DLTChoice.GetCurrentSelection()],
-			shared_characters_mode=SHARED_CHARACTERS_MODES[
-				self._sharedCharactersChoice.GetCurrentSelection()
-			],
+			self._DetectLanguageTimingValue[self._DLTChoice.GetCurrentSelection()],
+			SHARED_CHARACTERS_MODES[self._sharedCharactersChoice.GetCurrentSelection()],
 		)
+
+	def onSave(self):
+		"""Store what the user changed, whatever synthesizer speaks now.
+
+		Only that: another configuration profile may be active by now, and the other choices still show
+		the values of the former one.
+		"""
+		if self.disable:
+			return
+		selected = languages, timing, mode = self._selected()
+		shownLanguages, shownTiming, shownMode = self._shown
+		# The driver subscribes to these settings and re-registers detection when the timing changes.
+		detection_settings.update(
+			script_language={
+				script: language
+				for script, language in languages.items()
+				if language != shownLanguages[script]
+			},
+			timing=timing if timing != shownTiming else None,
+			shared_characters_mode=mode if mode != shownMode else None,
+		)
+		self._shown = selected
