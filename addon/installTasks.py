@@ -44,8 +44,8 @@ def _importCoreArchive(archivePath, workspacePath):
 		log.exception(f"An unexpected error occurred while processing '{os.path.basename(archivePath)}'")
 
 	finally:
-		# The source archive must be removed regardless of success or failure
-		# to prevent re-installation on every startup.
+		# NVDA runs onInstall once for each installation, so the archive is not needed again, whether
+		# or not it could be unpacked. It would only take up space.
 		try:
 			os.remove(archivePath)
 			log.info(f"Source archive '{os.path.basename(archivePath)}' removed.")
@@ -53,6 +53,15 @@ def _importCoreArchive(archivePath, workspacePath):
 			log.warning(
 				f"Could not remove source archive '{os.path.basename(archivePath)}' (it may be locked): {e}",
 			)
+
+
+def _turnOffAutoLanguageSwitching():
+	"""Turn it off in the base configuration, which every profile without a value of its own follows."""
+	profiles = config.conf.profiles
+	# NVDA writes what is assigned to config.conf into the profile activated last. A profile may be active
+	# because of the program the add-on was opened from.
+	speech = config.conf["speech"] if len(profiles) == 1 else profiles[0].setdefault("speech", {})
+	speech["autoLanguageSwitching"] = False
 
 
 def onInstall():
@@ -73,7 +82,7 @@ def onInstall():
 		# automatic language switching on, NVDA would add its own LangChangeCommand set from
 		# document markup on top. Turn it off once; users may turn it back on, and WorldVoice
 		# honours both command types.
-		config.conf["speech"]["autoLanguageSwitching"] = False
+		_turnOffAutoLanguageSwitching()
 
 	coreDir = os.path.join(os.path.dirname(__file__), "core")
 	if not os.path.isdir(coreDir):
