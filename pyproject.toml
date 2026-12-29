@@ -94,6 +94,7 @@ source_paths = [
 	"addon/synthDrivers/WorldVoice/bridge/indexCodec.py",
 	"addon/synthDrivers/WorldVoice/bridge/engineAdapter.py",
 	"addon/synthDrivers/WorldVoice/bridge/commands.py",
+	"addon/synthDrivers/WorldVoice/globalSwitches.py",
 	"addon/synthDrivers/WorldVoice/voices/settingsRepository.py",
 	"addon/synthDrivers/WorldVoice/voices/mainLocalePolicy.py",
 	"addon/synthDrivers/WorldVoice/voices/roles.py",

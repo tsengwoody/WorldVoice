@@ -74,6 +74,7 @@ CORE = tuple(
 		"languageDetection/",
 		"pipeline/",
 		"voices/",
+		"globalSwitches.py",
 		"listeners.py",
 		"locales.py",
 		"numberLanguage.py",

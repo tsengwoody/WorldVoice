@@ -64,3 +64,39 @@ def test_nvda_setitem_skips_a_value_equal_to_the_unvalidated_current_one():
 	assert [type(statement) for statement in skip.body] == [ast.Return]
 	# A leaf's write and dirty mark come only after that check (the earlier ones are for sections).
 	assert source.index("str(val) == str(curVal)") < source.rindex("self.manager._markWriteProfileDirty()")
+
+
+# globalSwitches.py writes into the first of NVDA's profiles by hand while another profile is active.
+# test_global_switches.py runs NVDA's sections; these are the facts about the configuration manager
+# around them.
+
+
+def _config_manager(name):
+	return ast.unparse(_method(ast.parse(_source("config/__init__.py")), "ConfigManager", name))
+
+
+def test_nvda_writes_a_setting_to_the_profile_activated_last():
+	tree = ast.parse(_source("config/__init__.py"))
+	update = ast.unparse(_method(tree, "AggregatedSection", "_getUpdateSection"))
+	assert update.splitlines()[1].strip() == "profile = self.profiles[-1]"
+
+
+def test_nvda_always_saves_the_normal_configuration_which_is_the_first_profile():
+	save = _method(ast.parse(_source("config/__init__.py")), "ConfigManager", "save")
+	(writes,) = [node for node in save.body if isinstance(node, ast.Try)]
+	# The first statement, so no mark that something has changed is asked for.
+	assert ast.unparse(writes.body[0]) == (
+		"self._writeProfileToFile(self.profiles[0].filename, self.profiles[0])"
+	)
+	assert "self.profiles.append(profile)" in _config_manager("_initBaseConf")
+
+
+def test_nvda_looks_at_every_profile_again_after_a_switch():
+	# So a section written into the normal configuration by hand is seen from then on.
+	switch = _config_manager("_handleProfileSwitch")
+	assert "self.rootSection = AggregatedSection(self, (), self.spec, self.profiles)" in switch
+
+
+def test_a_reset_starts_a_new_list_of_profiles():
+	reset = _config_manager("reset")
+	assert reset.index("self.profiles = []") < reset.index("self._initBaseConf(")
