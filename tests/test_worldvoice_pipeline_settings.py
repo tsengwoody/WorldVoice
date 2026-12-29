@@ -163,6 +163,11 @@ def test_load_settings_reapplies_waitfactor_without_writing_pipeline(monkeypatch
 			writes.append(value)
 
 	synth._voiceManager = Manager()
+	monkeypatch.setattr(
+		synth_class,
+		"refreshLanguageDetection",
+		lambda self: recorded.append(("refresh", list(writes))),
+	)
 	if aborted:
 
 		def abort(self, onlyChanged=False):
@@ -172,9 +177,10 @@ def test_load_settings_reapplies_waitfactor_without_writing_pipeline(monkeypatch
 	with pytest.raises(KeyError) if aborted else contextlib.nullcontext():
 		synth.loadSettings(onlyChanged=True)
 	# Re-applied even though the value did not change: after the voices reload, and before their
-	# values count as loaded, so a panel's Cancel goes back to this wait factor.
+	# values count as loaded, so a panel's Cancel goes back to this wait factor. Detection is
+	# refreshed last, also when NVDA could not load every setting.
 	assert writes == [0]
-	assert recorded == [("reload", []), ("adopt", [0])]
+	assert recorded == [("reload", []), ("adopt", [0]), ("refresh", [0])]
 
 
 def test_global_wait_change_reaches_the_voice_manager(monkeypatch):

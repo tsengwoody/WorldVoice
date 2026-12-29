@@ -136,13 +136,73 @@ def test_ending_the_synth_after_a_switch_writes_nothing(build, before):
 NVDA_SETTINGS = ("voice", "variant", "rate", "pitch", "volume")
 
 
+class SpeechFilter:
+	"""NVDA's filter_speechSequence: a handler registered again keeps its place, and one that is not
+	registered may be unregistered."""
+
+	def __init__(self):
+		self.handlers = []
+
+	def register(self, handler):
+		if handler not in self.handlers:
+			self.handlers.append(handler)
+
+	def unregister(self, handler):
+		if handler in self.handlers:
+			self.handlers.remove(handler)
+
+
+def connect_detection(monkeypatch, synth, env):
+	"""Give synth the filter and the stored timing that decide where detection runs.
+
+	env.detections() speaks one utterance, through NVDA's filter and then the synth, and returns how
+	often language detection ran for it.
+	"""
+	speech_filter = SpeechFilter()
+	detected = []
+
+	def detect(sequence):
+		detected.append(sequence)
+		return sequence
+
+	def timing():
+		stored = env.conf["WorldVoice"]["autoLanguageSwitching"]
+		return SimpleNamespace(timing=stored.get("detectLanguageTiming", "after"))
+
+	unchanged = lambda sequence, *args: sequence
+	for name, value in {
+		"filter_speechSequence": speech_filter,
+		"order_move_to_start_register": lambda: None,
+		"detection_settings": SimpleNamespace(get=timing),
+		"inject_langchange_reorder": unchanged,
+		"deduplicate_language_command": unchanged,
+		"lang_cmd_to_voice": unchanged,
+		"normalizeNvdaCommands": unchanged,
+		"queue_speech_sequence": lambda *args: None,
+	}.items():
+		monkeypatch.setitem(type(synth).speak.__globals__, name, value)
+	synth.addDetectedLanguageCommands = detect
+	synth.speechContext = lambda: None
+	synth._terminated, synth._taskManager = False, None
+
+	def detections():
+		detected.clear()
+		sequence = ["text"]
+		for handler in speech_filter.handlers:
+			sequence = handler(sequence)
+		synth.speak(sequence)
+		return len(detected)
+
+	env.detections = detections
+
+
 @pytest.fixture
 def start(build, monkeypatch):
 	"""Start the real SynthDriver over a ProfiledConf, loading its settings with NVDA's own loadSettings."""
 
 	def make(base, *names, engine="VE", optional=(), **profiles):
 		env = build(base, engine=engine, wait_factor=True, capabilities=optional, **profiles)
-		offered = (*NVDA_SETTINGS, *optional)
+		offered = (*NVDA_SETTINGS, *optional, "uwv")
 		synth_class, _ = load_synth(monkeypatch, env.conf)
 
 		def change_voice(synth, voice):
@@ -157,6 +217,7 @@ def start(build, monkeypatch):
 		synth.isSupported = lambda name: name in offered
 		synth.name, synth._configSection = "WorldVoice", "speech"
 		synth._voiceManager, synth._voice = env.manager, None
+		connect_detection(monkeypatch, synth, env)
 		env.conf.activate(*names)
 		synth.loadSettings()
 
@@ -197,6 +258,26 @@ def configuration(voices=None, consistent=None, **speech):
 	if consistent is not None:
 		result["WorldVoice"]["autoLanguageSwitching"] = {"keepMainLocaleParameterConsistent": str(consistent)}
 	return result
+
+
+def with_timing(profile, timing):
+	"""profile with a stored language detection timing."""
+	profile["WorldVoice"]["autoLanguageSwitching"] = {"detectLanguageTiming": timing}
+	return profile
+
+
+@pytest.mark.parametrize(("normal", "word"), [("after", "before"), ("before", "after")])
+def test_detection_runs_once_after_a_switch_to_another_timing(start, normal, word):
+	# uwv is on in both, so NVDA does not set it on the switch.
+	env = start(
+		with_timing(configuration(voice="VE:a"), normal),
+		word=with_timing(configuration(), word),
+	)
+	runs = [env.detections()]
+	for names in (("word",), ()):
+		env.switch(*names)
+		runs.append(env.detections())
+	assert runs == [1, 1, 1]
 
 
 def test_a_voice_loaded_but_not_used_follows_the_profile(start):
@@ -398,6 +479,12 @@ def with_engine_settings(profile, roles, **engines):
 	profile["WorldVoice"]["role"] = {locale: {"voice": voice} for locale, voice in roles.items()}
 	profile["WorldVoice"]["engine"] = engines
 	return profile
+
+
+def test_a_first_load_that_fails_early_keeps_its_own_error(start):
+	# NVDA's spec has no inflection here, so its loadSettings stops before it reaches uwv.
+	with pytest.raises(KeyError, match="inflection"):
+		start(configuration(voice="VE:a"), optional=("inflection",))
 
 
 def test_the_settings_of_a_missing_engine_wait_for_its_return(start):

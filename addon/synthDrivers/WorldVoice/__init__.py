@@ -342,6 +342,8 @@ class SynthDriver(BaseSynthDriver):
 			self._applyPipelineSettings(pipeline_settings.get())
 			if not cancelling:
 				manager.adopt_loaded_parameters()
+			# NVDA skips settings whose value did not change, so uwv may not have done this.
+			self.refreshLanguageDetection()
 
 	def _applyPipelineSettings(self, settings):
 		manager = self._voiceManager
@@ -507,6 +509,9 @@ class SynthDriver(BaseSynthDriver):
 	def _set_rateBoost(self, enable):
 		self._setVoiceParameter("rateBoost", enable)
 
+	# Until NVDA has loaded the setting: loadSettings refreshes detection also when it stops before that.
+	_uwv = False
+
 	def _get_uwv(self):
 		return self._uwv
 
@@ -525,7 +530,8 @@ class SynthDriver(BaseSynthDriver):
 	def refreshLanguageDetection(self):
 		"""Register language detection as an NVDA filter only when it runs before NVDA's processing.
 
-		Called when uwv or the detection timing changes.
+		Called when uwv or the detection timing changes, and each time NVDA loads the settings, such as
+		on a profile switch. Repeating it changes nothing.
 		"""
 		if self.uwv and self._detectLanguageTiming() == "before":
 			filter_speechSequence.register(self.addDetectedLanguageCommands)

@@ -53,6 +53,7 @@ def _spec():
 				"rate": number,
 				"pitch": number,
 				"volume": number,
+				"uwv": "boolean(default=true)",
 			},
 		},
 	}
