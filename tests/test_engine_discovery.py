@@ -163,7 +163,7 @@ def test_discovery_reads_internal_then_external_engines_and_their_manifests(disc
 	specs = discovery.discover_engine_specs(internal, "pkg.driver", external, logger=log)
 
 	assert specs == [
-		# Bundled engines are subpackages of the running add-on: they need no folder on sys.path.
+		# Bundled engines are subpackages of the running add-on: they are imported by their name.
 		discovery.EngineSpec("Alpha", "Alpha Engine", "internal", "pkg.driver.Alpha", None, True),
 		# An empty label falls back to the name; a string flag is read as a boolean.
 		discovery.EngineSpec("Beta", "Beta", "internal", "pkg.driver.Beta", None, False),
@@ -256,16 +256,100 @@ def test_enabled_engines_import_from_their_root_and_must_be_ready_and_named(
 		spec(discovery, "Off", "fake_off", tmp_path),
 	]
 
+	path_before = list(sys.path)
+
 	loaded = discovery.load_enabled_engine_classes(specs, {"Ready": "True", "Off": False}, logger=log)
 
-	# The external engine is off by default; the config turns it on and its root joins sys.path.
+	# The external engine is off by default; the config turns it on.
 	assert list(loaded) == ["Ready"]
 	assert loaded["Ready"].__module__ == "wv_discovery_ready_engine"
-	assert root in sys.path
+	# The user's own files lie in its root. NVDA and other add-ons must not find them.
+	assert sys.path == path_before
 	warnings = [message for level, message in log.lines if level == "warning"]
 	assert warnings == ["Skipping Renamed engine candidate: Voice.engine mismatch (Other)"]
 	assert any("ready check Unready voice.ready" in message for _, message in log.lines)
 	assert not any("ready check Off" in message for _, message in log.lines)
+
+
+# Importing a package from the workspace (2026-12-29-phase62-core-engine-fixes-design.md, 5.3)
+
+ENGINE = "wv_discovery_package"
+VOICE = "\nclass Voice:\n\tready = classmethod(lambda cls: True)\n"
+
+
+@pytest.fixture
+def load_package(discovery, tmp_path):
+	"""Write the files of the engine ENGINE below its outer folder and load it; gives its module or None."""
+	outer, log = tmp_path / "workspace" / ENGINE, Log()
+
+	def load(files):
+		write(outer, files)
+		# Python tells an old .pyc from its source by the time and the size, and both may be the same here.
+		for cached in outer.rglob("*.pyc"):
+			cached.unlink()
+		engine = discovery.EngineSpec(ENGINE, ENGINE, "external", ENGINE, str(outer), True)
+		voice = discovery.load_engine_class(engine, log)
+		return voice and sys.modules[voice.__module__]
+
+	load.log = log
+	yield load
+	for name in imported_modules():
+		del sys.modules[name]
+
+
+def imported_modules():
+	return [name for name in sys.modules if name.partition(".")[0] == ENGINE]
+
+
+def test_a_workspace_engine_imports_its_own_modules(load_package):
+	source = f"from . import one\nimport {ENGINE}.two\nfrom {ENGINE}.sub.three import value\n" + VOICE
+	module = load_package(
+		{
+			f"{ENGINE}/__init__.py": source,
+			f"{ENGINE}/one.py": "",
+			f"{ENGINE}/two.py": "from . import one",
+			f"{ENGINE}/sub/__init__.py": "",
+			f"{ENGINE}/sub/three.py": "value = 3",
+		},
+	)
+	assert load_package.log.traced == []
+	assert (module.value, module.two.one) == (3, module.one)
+	# As import leaves it: resources and later imports are found through these.
+	assert module.__spec__.name == module.__package__ == ENGINE
+	assert importlib.import_module(ENGINE) is module
+	# A second look, as when the engine panel opens, does not run the package again.
+	assert load_package({}) is module
+
+
+def test_an_engine_that_failed_loads_after_its_files_are_repaired(load_package):
+	source = "from .part import value\n" + VOICE
+	assert load_package({f"{ENGINE}/__init__.py": source, f"{ENGINE}/part.py": "other = 1"}) is None
+	assert imported_modules() == []
+	assert load_package({f"{ENGINE}/__init__.py": "from . import part\n1 / 0"}) is None
+	# Half a package left here would be used by the next try.
+	assert imported_modules() == []
+
+	module = load_package({f"{ENGINE}/__init__.py": source, f"{ENGINE}/part.py": "value = 2"})
+
+	assert module.value == 2
+
+
+def test_a_module_beside_the_package_is_not_found(load_package):
+	source = "import json\ntry:\n\timport wv_beside\nexcept ImportError:\n\twv_beside = None\n" + VOICE
+	module = load_package(
+		{f"{ENGINE}/__init__.py": source, "json.py": "raise AssertionError", "wv_beside.py": ""},
+	)
+	assert module.json is json
+	assert module.wv_beside is None
+
+
+def test_a_package_without_its_init_file_is_an_error_that_names_the_engine(load_package):
+	assert load_package({f"{ENGINE}/part.py": ""}) is None
+	((level, message),) = [line for line in load_package.log.lines if line[0] != "debug"]
+	assert level == "error"
+	assert message.startswith(f"Failed to load ready state for {ENGINE}: ")
+	assert "__init__.py" in message
+	assert imported_modules() == []
 
 
 # A workspace engine is a plugin its author updates; a bundled one is fixed in WorldVoice itself.

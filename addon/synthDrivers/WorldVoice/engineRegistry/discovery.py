@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import importlib.util
 import json
 import logging
 import os
@@ -29,7 +30,7 @@ class EngineSpec:
 	label: str
 	source: str
 	module_name: str
-	# The folder a workspace engine is imported from; None for a bundled one, a subpackage of this add-on.
+	# The folder with a workspace engine's package in it; None for a bundled one, a subpackage of this add-on.
 	import_root: str | None
 	default_enabled: bool
 	# The WorldVoice version its manifest asks for, when this one is older: it is never loaded then.
@@ -203,9 +204,32 @@ def _build_engine_spec(
 
 
 def _load_module(module_name: str, import_root: str | None):
-	if import_root is not None and import_root not in sys.path:
-		sys.path.insert(0, import_root)
-	return importlib.import_module(module_name)
+	"""Import a bundled engine by its name, and a workspace engine from its folder in import_root.
+
+	import_root never joins sys.path: the user's own files lie there, and NVDA and every other add-on
+	would find a module among them.
+	"""
+	if import_root is None or module_name in sys.modules:
+		return importlib.import_module(module_name)
+	folder = os.path.join(import_root, module_name)
+	spec = importlib.util.spec_from_file_location(
+		module_name,
+		os.path.join(folder, "__init__.py"),
+		submodule_search_locations=[folder],
+	)
+	module = importlib.util.module_from_spec(spec)
+	before = set(sys.modules)
+	sys.modules[module_name] = module
+	try:
+		spec.loader.exec_module(module)
+	except BaseException:
+		# The submodules too, which import would keep: the engine panel tries again each time it opens,
+		# and must not use what is left of this try.
+		for name in set(sys.modules) - before:
+			if name == module_name or name.startswith(module_name + "."):
+				del sys.modules[name]
+		raise
+	return sys.modules[module_name]
 
 
 def discover_engine_specs(

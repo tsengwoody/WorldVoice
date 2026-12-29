@@ -25,8 +25,9 @@ place when NVDA starts the next time, before any engine is loaded. If the zip fi
 `Example/Example/__init__.py`, all `.py`, `.pyc` and `.pyd` files of the older package that it lacks are removed;
 every other file stays.
 
-The package is imported as the top-level module `Example`. Import WorldVoice by full names, such as
-`synthDrivers.WorldVoice.driver`, and NVDA as usual.
+The package is imported as the top-level module `Example`. Only the package itself can be imported, not a
+module that lies beside it in the outer folder, so put everything into the package. Import WorldVoice by full
+names, such as `synthDrivers.WorldVoice.driver`, and NVDA as usual.
 
 `Espeak`, `OneCore` and `SAPI5` belong to WorldVoice and cannot be replaced.
 
