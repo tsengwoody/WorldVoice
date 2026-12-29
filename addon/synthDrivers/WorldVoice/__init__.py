@@ -385,7 +385,7 @@ class SynthDriver(BaseSynthDriver):
 		# The number language decides the digits: the pipeline wraps each number for detection,
 		# wherever detection runs (before NVDA's processing as a filter, or after it in speak).
 		return detect_with_number_language(
-			list(speechSequence),
+			speechSequence,
 			self._languageDetector.add_detected_language_commands,
 			self.speechContext(),
 		)
