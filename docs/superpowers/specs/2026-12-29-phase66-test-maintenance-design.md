@@ -18,7 +18,7 @@ Everything below was tried in a prototype on a copy of the branch, and the numbe
 | D | One way to open a panel (§7) | −317 | **Do it** |
 | F | The three consistency options share reading and writing (§9) | −4 (product) | **Do it.** Small, no urgency |
 
-Together about 540 lines fewer in `T:` (48,889 to 48,347), 4 fewer in `addon/`, and 13 collected tests fewer (3,365 to 3,352).
+The prototype had together about 540 lines fewer in `T:` (48,889 to 48,347), 4 fewer in `addon/`, and 13 collected tests fewer (3,365 to 3,352). The result is in §10.3.
 
 What it is worth, measured by adding a made-up setting `sentence_wait_factor` to the product and running the 20 test files about settings and panels:
 
@@ -130,20 +130,20 @@ In `T:nvda_stubs.py`, lines 77 to 218 are replaced by:
 
 ```python
 @functools.cache
-def _confspec_modules():
-	"""The add-on's confspec and pipeline/settings.py, as written (not mutmut's copy), run once."""
+def _pristine_modules():
+	"""confspec.py and every add-on module it imports, as written (not mutmut's copy), loaded once."""
 
 def worldvoice_spec() -> dict:
 	"""The [WorldVoice] section installConfspec gives NVDA."""
 
-def pristine_pipeline_settings():
-	"""The module pipeline/settings.py as written: the table and its functions, for a fixture."""
+def pristine_module(name) -> ModuleType:
+	"""The add-on's module called name, such as "pipeline.settings", as written."""
 ```
 
-`_confspec_modules` loads the package from `PRISTINE_WORLDVOICE` (`T:addon_loader.py:25`) under the alias `worldvoice_confspec`, with stand-ins for the NVDA modules it imports, and removes all of them from `sys.modules` again. The stand-ins give a class for any name asked for. Nothing in these modules calls NVDA while they are imported, so that is enough.
+`_pristine_modules` loads the package from `PRISTINE_WORLDVOICE` (`T:addon_loader.py:25`) under the alias `worldvoice_as_written`, with stand-ins for the NVDA modules it imports, and removes all of them from `sys.modules` again. The stand-ins give a class for any name asked for. Nothing in these modules calls NVDA while they are imported, so that is enough.
 
 - `worldvoice_conf(**sections)` keeps its signature and its refusal of unknown keys. Its defaults are `_confspec_default` (kept) applied to `worldvoice_spec()`.
-- `pristine_stored_key_for()` goes; its one user, `T:pipeline_harness.py:235`, takes `pristine_pipeline_settings().stored_key_for`.
+- `pristine_stored_key_for()` goes; its one user, `T:pipeline_harness.py:235`, takes `pristine_module("pipeline.settings").stored_key_for`.
 - `T:nvda_profiles.py` uses `worldvoice_spec()` for its WorldVoice section. Its validator must then strip the quotes of a string default (`string(default="")`).
 
 A new NVDA import in a pipeline module needs one more name in the list of stand-ins. Without it the tests stop with `ModuleNotFoundError` and the module's name.
@@ -201,7 +201,7 @@ def stage_settings(**given) -> SimpleNamespace:
 	"""
 ```
 
-The names come from `pristine_pipeline_settings()`: the defaults, and every method of `PipelineSettings` that starts with `scaled_`. An unknown name fails. A new pause is therefore known without an edit.
+The names come from `pristine_module("pipeline.settings")`: the defaults, and every method of `PipelineSettings` that starts with `scaled_`. An unknown name fails. A new pause is therefore known without an edit.
 
 The six functions of §3.2 stay as short local functions, because each has its own defaults (a pause of 10, 50 or 250) and about 30 further places replace single methods. Each only names what it sets. The three local functions now called `stage_settings` become `make_settings`. `seg` in `T:test_pipeline_segment_pause.py:41` uses the helper too.
 
@@ -224,12 +224,14 @@ The Voice panel keeps `load_voice_panel` and `open_panel` (`T:test_voice_setting
 
 ### 7.2 Files
 
-- `T:test_unicode_panel.py`: only `build` changes; its 22 tests keep their text, except where they take the synthesizer away or check that it was left alone. What goes is the stand-in configuration that fails when the panel reads it directly. The panel does not import `config` (`G:panels/detection.py:4-16`).
+- `T:test_unicode_panel.py`: only `build` changes; its 22 tests keep their text, except where they take the synthesizer away or check that it was left alone. What goes is the stand-in configuration that fails when the panel reads it directly. That the panel does not import `config` becomes a test of its own, `test_the_panel_reads_no_configuration_itself`. The synthesizer that records every write stays.
 - `T:test_role_panel.py`: the fixture opens the panel through the dialog, with the real presenter, voice manager and store. The namespace of 16 names goes.
 - `T:test_settings_panel_save.py` is deleted.
-- In the test at `T:test_settings_panels.py:886` the comment "detection_settings is None" goes. Mutation shows the test still fails when the detection panel saves although it is disabled.
+- In the test at `T:test_settings_panels.py:886` the comment "detection_settings is None" goes. The test fails if anything reaches the detection settings.
 
 ### 7.3 Tests that go, and what shows the same
+
+Those of parts A and B are in §4.3 and §5.
 
 | Test | Replacement |
 |---|---|
@@ -241,7 +243,7 @@ The Voice panel keeps `load_voice_panel` and `open_panel` (`T:test_voice_setting
 | `test_pipeline_log.py:105` declined logging unticks the box | `test_log_panel_declined_enable_never_stores_logging_on`, which gains: box unticked, stage boxes disabled |
 | `test_pipeline_panels.py:43` one update with every value | **new** `test_pipeline_panel_stores_every_edited_control_in_one_update`, which also replaces `test_settings_panels.py:313` |
 | `:81`, `:128` cancel restores, also after Apply | **new** `test_cancel_restores_what_the_settings_ring_changed_since_the_last_save` (`T:test_voice_settings_panel.py`) |
-| `:151` characters and group size in one update before NVDA saves | **new** test of the same content over the opened panel |
+| `:151` characters and group size in one update before NVDA saves | **new** `test_saving_stores_the_characters_and_the_sizes_in_one_update_before_nvda_saves`, which adds the segment length |
 | `test_role_panel.py:35` only the panel's own end closes the presenter | **new** `test_only_the_end_of_the_panel_itself_closes_the_presenter` (`T:test_role_panel_ui.py`) |
 
 None of them is on the list of tests that must not be deleted (`storage/test-clean4.md`).
@@ -302,7 +304,7 @@ A base class rather than a descriptor `_Flag(key)`, as the review sketched: ever
 
 The pipeline settings read a damaged value as the default (`read_stored`). Giving the three options the same treatment would change behaviour for a state only a hand-edited file produces, so it is left out.
 
-The role presenter (`G:rolePresenter.py:31-33`, `:116`, `:126-129`) and the voice manager (`W:voices/manager.py:74-76`) use the same attributes and need no edit. The five tests of `T:test_main_locale_policy.py`, each kept because it alone catches a mistake, are not touched.
+The role presenter (`G:rolePresenter.py:31-33`, `:116`, `:126-129`) and the voice manager (`W:voices/manager.py:74-76`) use the same attributes and need no edit. The five tests of `T:test_main_locale_policy.py`, each kept because it alone catches a mistake, are not touched. A sixth, `test_an_option_is_stored_in_the_profile_that_is_active_now`, holds this table for each option.
 
 ## 10. Proof that the tests are not weaker
 
@@ -333,7 +335,28 @@ The panels, `confspec.py` and `languageDetection/settings.py` are not in mutmut'
 5. A configuration file written by the old code is read by the new code, and the other way round, over NVDA's own classes, with and without a profile.
 6. The made-up setting of §1: after one new row, only the missing translation may fail.
 
-The scripts are run once and their results recorded in the review file. None is kept as a test.
+The scripts are run once. None is kept as a test.
+
+### 10.3 Results of the implementation
+
+| | Before | After |
+|---|---|---|
+| Lines in `T:` | 48,889 | 48,441 (−448) |
+| Lines in `addon/` | | −5 |
+| Collected tests | 3,365 | 3,356 |
+| The 30 faults of §10.1 found | 30 | 30 |
+| 33 further faults found, chosen after the helpers were built | 30 | 32 |
+| mutmut on the four modules: mutants, survivors | 387, 2 | 387, the same 2 |
+| Private names of the product in tests | 785 uses, 73 files | 781 uses, 71 files |
+| Made-up setting of §1: failing tests | 26 in 6 files | 23 in 5 files; 1 after its row, the missing translation |
+
+Fewer lines go than in the prototype because this result has the new tests of §7.3, the sixth policy test and the recording synthesizer of §7.2, which the prototype lacked, and not part E, which the prototype had.
+
+- The 33 further faults are in the panels, the stored settings, the detection settings, the global switches and the policies. Two that the base misses are found now: the segment length not saved by the Voice panel, and the voice option of the role panel sent with the state of the parameter option. The one both miss lets the detection panel offer languages with a region; it changes nothing, as all candidates are languages without one.
+- The two mutmut survivors change nothing: `min_value < result` instead of `<=` for settings whose default is their smallest value, and a spin control without `min`, which is 0 by default in wx.
+- mutmut ran in a scratch copy with the 47 (after: 46) test files about settings, panels, policies and stages. With its settings in `pyproject.toml` it stops at once, on the base too: `test_nvda_release_names.py` and `test_ui_structure.py` read the rewritten source.
+- The 46 calls of §6 gave the same values. The collected ids differ only by the tests of §4.3, §5 and §7.3, the import test of §7.2 and the three cases of the sixth policy test.
+- Configuration files: NVDA's own `ConfigManager` and `AggregatedSection`, with configobj, wrote and read `nvda.ini` and the file of a profile. A file of the old code read by the new, and the other way round, gives the same values and the same bytes, with and without the profile, at the defaults and with all three options turned around. A damaged value, tried without a profile, raises the same error on both sides and is replaced by a write.
 
 ## 11. Tasks
 
@@ -372,6 +395,8 @@ Each task ends with the test files it changed; the full suite and `prek run --al
 | `ORDER`, `LOG_SWITCH_ORDER` | already one list each, for the stages |
 
 ## 14. What was run and what was only read
+
+This is about the design; §10.3 has the implementation.
 
 Run, on a copy of the branch, one process and single test files at a time, on Linux with the interpreter there (Python 3.14):
 
