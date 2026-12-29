@@ -17,6 +17,7 @@ import speechDictHandler
 from logHandler import log
 from speech.extensions import filter_speechSequence
 
+from ..globalSwitches import log_switches
 from . import speechDictionary
 from .breaks import _plain_breaks
 from .context import SpeechContext, current_context
@@ -26,7 +27,7 @@ from .punctuation import inject_punctuation_pause
 from .recorder import PipelineLog
 from .segments import inject_segment_pause
 from .sequence import SpeechCmd
-from .settings import pipeline_settings, read_stored, stored_key_for
+from .settings import pipeline_settings, stored_key_for
 from .unspaced import inject_unspaced_script_space_pause
 
 if TYPE_CHECKING:
@@ -88,10 +89,8 @@ def _run_logged(label, fn, speech_sequence, settings, ctx, switches=None):
 	"""Run one stage, logged under *label* when debugging or recording and any of *switches* (stored
 	keys of the log section; by default the switch of *label*) is on."""
 	debug = config.conf["general"]["loggingLevel"] == "DEBUG"
-	section = config.conf["WorldVoice"]["log"]
-	# A switch NVDA refuses on read is off, so a bad stored value never stops the stage.
-	recording = read_stored(section, "enable", False)
-	switched_on = any(read_stored(section, key, False) for key in switches or (stored_key_for(label),))
+	recording = log_switches.is_on("enable")
+	switched_on = any(log_switches.is_on(key) for key in switches or (stored_key_for(label),))
 	if not ((debug or recording) and switched_on):
 		return fn(speech_sequence, settings, ctx)
 	_id = uuid.uuid4().hex

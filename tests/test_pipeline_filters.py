@@ -7,7 +7,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
-from nvda_stubs import RefusingSection
+from nvda_profiles import ProfiledConf
 from pipeline_harness import load_pipeline_module, load_settings_module, punctuation_settings, symbol_name
 
 
@@ -683,15 +683,31 @@ def test_run_logged_records_only_when_switched_on(env, monkeypatch, level, enabl
 	assert written == writes
 
 
+@pytest.mark.parametrize("on", [True, False])
+def test_run_logged_follows_the_switches_of_the_normal_configuration(env, monkeypatch, on):
+	def log(value):
+		return {"WorldVoice": {"log": {"enable": str(value), "numberMode": str(value)}}}
+
+	conf = ProfiledConf({**log(on), "general": {"loggingLevel": "INFO"}}, word=log(not on))
+	conf.activate("word")
+	monkeypatch.setattr(sys.modules["config"], "conf", conf)
+	written = []
+	monkeypatch.setattr(
+		env.module.registry,
+		"pl",
+		SimpleNamespace(write=lambda _id, label, timing, seq: written.append(timing)),
+	)
+	stage = lambda sequence, settings, ctx: iter(sequence)
+	env.module._run_logged("number_mode", stage, ["in"], env.settings, env.module.GENERIC_CONTEXT)
+	assert written == (["before", "after"] if on else [])
+
+
 def test_an_invalid_log_switch_reads_off(env, monkeypatch):
 	# NVDA refuses a stored "maybe" for a boolean on every read; the stage still runs, unlogged.
-	settings_module = load_settings_module(monkeypatch, {"WorldVoice": {"pipeline": {}}})
-	monkeypatch.setattr(env.module.registry, "read_stored", settings_module.read_stored)
-	error = sys.modules["configobj.validate"].VdtTypeError("maybe")
-	# The settings loader registered a config of its own; the pipeline keeps the one it imported.
-	conf = env.module.config.conf
+	conf = sys.modules["config"].conf
 	conf["general"]["loggingLevel"] = "DEBUG"
-	conf["WorldVoice"]["log"] = RefusingSection({}, {"enable": error, "numberMode": error})
+	conf["WorldVoice"]["log"] = {"enable": "maybe", "numberMode": "maybe"}
+	monkeypatch.setattr(env.module.log, "debugWarning", lambda *args: None, raising=False)
 	debugged = []
 	monkeypatch.setattr(env.module.log, "debug", lambda *args, **kwargs: debugged.append(args))
 	result = env.module._run_logged(

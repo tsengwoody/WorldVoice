@@ -15,7 +15,7 @@ import pytest
 from addon_loader import REF, WORLDVOICE, alias_package
 from detector_harness import master_detection
 from hypothesis import HealthCheck, example, given, settings, strategies as st
-from nvda_stubs import StubModules, configobj_stub, worldvoice_conf
+from nvda_stubs import NormalConf, StubModules, configobj_stub, worldvoice_conf
 from pipeline_harness import load_nvda_character_processing, nvda_normalize_language, symbol_name
 from worldvoice_harness import chosen_voice, load_synth_class, number_language_choice_class, voice_manager
 
@@ -165,10 +165,10 @@ def _load_modules(monkeypatch, conf):
 
 
 def _synth(monkeypatch, *, timing="after", uwv=True):
-	conf = {
-		"general": {"loggingLevel": "INFO"},
-		**worldvoice_conf(autoLanguageSwitching={"detectLanguageTiming": timing}),
-	}
+	conf = NormalConf(
+		worldvoice_conf(autoLanguageSwitching={"detectLanguageTiming": timing}),
+		general={"loggingLevel": "INFO"},
+	)
 	modules = _load_modules(monkeypatch, conf)
 	pipeline = modules.pipeline
 	detection_settings = modules.detection_settings.DetectionSettingsService(lambda: conf)

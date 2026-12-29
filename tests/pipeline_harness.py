@@ -11,7 +11,13 @@ from types import SimpleNamespace
 
 import pytest
 from addon_loader import REF, WORLDVOICE, alias_package, load_definitions, load_source
-from nvda_stubs import StubModules, configobj_stub, pristine_stored_key_for, worldvoice_conf
+from nvda_stubs import (
+	NormalConf,
+	StubModules,
+	configobj_stub,
+	pristine_stored_key_for,
+	worldvoice_conf,
+)
 
 CHARACTER_PROCESSING = REF / "nvda/source/characterProcessing.py"
 
@@ -114,6 +120,7 @@ def load_pipeline_module(monkeypatch, settings):
 		"synthDriverHandler",
 		"synthDrivers",
 		"synthDrivers.WorldVoice",
+		"synthDrivers.WorldVoice.globalSwitches",
 		"synthDrivers.WorldVoice.speechCommands",
 		"synthDrivers.WorldVoice.numberLanguage",
 		"synthDrivers.WorldVoice.unicodeScripts.lookup",
@@ -141,7 +148,8 @@ def load_pipeline_module(monkeypatch, settings):
 		sys.modules.pop(name, None)
 
 	config = stubs.module("config")
-	config.conf = {"general": {"loggingLevel": "INFO"}, **worldvoice_conf()}
+	config.conf = NormalConf(worldvoice_conf(), general={"loggingLevel": "INFO"})
+	configobj_stub(stubs)
 
 	globalVars = stubs.module("globalVars")
 	globalVars.speechDictionaryProcessing = True
@@ -222,7 +230,6 @@ def load_pipeline_module(monkeypatch, settings):
 
 	settingsModule = stubs.module("synthDrivers.WorldVoice.pipeline.settings")
 	settingsModule.pipeline_settings = SimpleNamespace(effective=lambda supports_roles: settings)
-	settingsModule.read_stored = lambda section, key, default: section.get(key, default)
 	# The real derivation, so the stages read their log switches under the stored keys.
 	settingsModule.stored_key_for = pristine_stored_key_for()
 
