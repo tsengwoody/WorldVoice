@@ -1,14 +1,15 @@
 """The Log Record panel: the speech pipeline log and a switch for each logged stage."""
 
-from collections import OrderedDict
-
 import addonHandler
 import wx
+from gui import guiHelper
+from gui.settingsDialogs import SettingsPanel
+from synthDrivers.WorldVoice.globalSwitches import log_switches
 from synthDrivers.WorldVoice.pipeline.registry import LOG_SWITCHES
 from synthDrivers.WorldVoice.pipeline.settings import PIPELINE_SETTINGS
 
 from ..pipelineLog import askExport, confirmEnable, pipelineLogService
-from .base import BaseSettingsPanel
+from .base import storeSwitches
 
 addonHandler.initTranslation()
 
@@ -26,13 +27,11 @@ _SETTING_NAMES = {spec.stored_key: spec.display_name or spec.label for spec in P
 _LOG_LABELS = {key: _SETTING_NAMES.get(key) or _STAGE_LOG_LABELS.get(key, key) for key in LOG_SWITCHES}
 
 
-class LogSettingsPanel(BaseSettingsPanel):
+class LogSettingsPanel(SettingsPanel):
 	# Translators: Title of a setting dialog.
 	title = _("Log Record")
-	field = "log"
-	settings = OrderedDict(  # noqa: RUF012
-		(key, {"label": _LOG_LABELS[key]}) for key in LOG_SWITCHES
-	)
+	# It changes the normal configuration, whatever profile is active; the dialog's title says so.
+	isGlobal = True
 
 	def makeSettings(self, sizer):
 		self._enableCheckbox = wx.CheckBox(
@@ -48,22 +47,19 @@ class LogSettingsPanel(BaseSettingsPanel):
 
 		self.Bind(wx.EVT_CHECKBOX, self.onEnableCheckboxChange, self._enableCheckbox)
 		self._enableCheckbox.SetValue(pipelineLogService.enabled)
-		super().makeSettings(groupSizer)
+		helper = guiHelper.BoxSizerHelper(self, sizer=groupSizer)
+		self._checkBoxes: dict[str, wx.CheckBox] = {}
+		for key in LOG_SWITCHES:
+			checkBox = self._checkBoxes[key] = helper.addItem(wx.CheckBox(self, label=_LOG_LABELS[key]))
+			checkBox.SetValue(log_switches.is_on(key))
 		self.onEnableCheckboxChange(None)
 
 	def onEnableCheckboxChange(self, event):
-		if self._enableCheckbox.GetValue():
-			self.sliderEnable()
-		else:
-			self.sliderDisable()
+		self._enableStages(self._enableCheckbox.GetValue())
 
-	def sliderEnable(self):
-		for k in self.settings:
-			getattr(self, k + "CheckBox").Enable()
-
-	def sliderDisable(self):
-		for k in self.settings:
-			getattr(self, k + "CheckBox").Disable()
+	def _enableStages(self, enabled: bool) -> None:
+		for checkBox in self._checkBoxes.values():
+			checkBox.Enable(enabled)
 
 	def isValid(self) -> bool:
 		if self._enableCheckbox.GetValue() and not pipelineLogService.enabled:
@@ -81,13 +77,9 @@ class LogSettingsPanel(BaseSettingsPanel):
 	def onSave(self):
 		enabledBefore = pipelineLogService.enabled
 		enabledAfter = self._enableCheckbox.GetValue()
-		# Written on every save, like the stage switches: NVDA skips an unchanged value and replaces a
-		# refused one.
-		# isValid already confirmed turning logging on, or unticked the box when it was declined.
-		if enabledAfter:
-			pipelineLogService.enable()
-		else:
-			pipelineLogService.disable()
-		if enabledBefore and not enabledAfter and askExport():
+		# Every switch is written on every save, so that a refused value is replaced too. isValid already
+		# confirmed turning logging on, or unticked the box when it was declined.
+		stored = storeSwitches(log_switches, {"enable": self._enableCheckbox, **self._checkBoxes})
+		# The question waits for the user, so it comes last.
+		if stored and enabledBefore and not enabledAfter and askExport():
 			wx.CallAfter(pipelineLogService.export)
-		self._writeSettings()

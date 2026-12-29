@@ -772,7 +772,7 @@ def dialog_conf(**sections):
 
 
 class PipelineLog:
-	"""The pipeline log service the panels and the plugin switch."""
+	"""The pipeline log service the plugin switches."""
 
 	def __init__(self, enabled=False, calls=None):
 		self.enabled = enabled
@@ -808,9 +808,9 @@ def load_settings_dialog(
 	synth is what getSynth returns (``env.current[0]`` changes it later). engines are (name,
 	label, default) for ENGINE_SPECS, and those in too_new, {name: version}, need that newer
 	WorldVoice; waiting is WAITING_IMPORTS. available_engine_specs leaves out the names in
-	``env.unavailable_engines``, and get_engine_enabled reads the stored flag. The pipeline log
-	service and its prompts are recorded in ``env.log_calls``; tests replace RolePanelPresenter on
-	``env.panels.role``.
+	``env.unavailable_engines``, and get_engine_enabled reads the stored flag. ``env.pipeline_log`` is
+	the real pipeline log service; its export and the prompts are recorded in ``env.log_calls``. Tests
+	replace RolePanelPresenter on ``env.panels.role``.
 	"""
 	env = gui_stubs(monkeypatch, answers=answers)
 	stubs = env.stubs
@@ -876,21 +876,23 @@ def load_settings_dialog(
 		),
 		get_engine_enabled=get_engine_enabled,
 	)
-	stubs.module("synthDrivers.WorldVoice.pipeline.registry").LOG_SWITCHES = tuple(LOG_SWITCH_ORDER)
+	stubs.module(
+		"synthDrivers.WorldVoice.pipeline.registry",
+		LOG_SWITCHES=tuple(LOG_SWITCH_ORDER),
+		pl=None,
+	)
 	load_source(monkeypatch, "synthDrivers.WorldVoice.pipeline.context", WORLDVOICE / "pipeline/context.py")
 	env.log_calls = []
-	env.pipeline_log = PipelineLog(calls=env.log_calls)
 	env.export_answer = [False]
 	env.confirm_answer = [env.wx.YES]
 	package = "worldvoice_ui_test"
 	alias_package(monkeypatch, package, PLUGIN_DIR)
-	stubs.module(
-		package + ".pipelineLog",
-		pipelineLogService=env.pipeline_log,
-		askExport=lambda: env.log_calls.append("ask export") or env.export_answer[0],
-		confirmEnable=lambda *, allowCancel: (
-			env.log_calls.append(("confirm", allowCancel)) or env.confirm_answer[0]
-		),
+	pipeline_log = load_source(monkeypatch, package + ".pipelineLog", PLUGIN_DIR / "pipelineLog.py")
+	env.pipeline_log = pipeline_log.pipelineLogService
+	env.pipeline_log.export = lambda: env.log_calls.append("export")
+	pipeline_log.askExport = lambda: env.log_calls.append("ask export") or env.export_answer[0]
+	pipeline_log.confirmEnable = lambda *, allowCancel: (
+		env.log_calls.append(("confirm", allowCancel)) or env.confirm_answer[0]
 	)
 	stubs.module(package + ".rolePresenter", RolePanelPresenter=None)
 	# Loaded here, not by the relative imports, so they leave sys.modules after the test.

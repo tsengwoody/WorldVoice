@@ -9,12 +9,10 @@ from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
-from addon_loader import load_source
 from nvda_profiles import Profile, ProfiledConf
 from nvda_stubs import RefusingSection
 from pipeline_harness import LOG_SWITCH_ORDER
 from ui_harness import (
-	PLUGIN_DIR,
 	Sizer,
 	StaticText,
 	TextCtrl,
@@ -652,15 +650,21 @@ def test_engine_panel_without_such_an_engine_has_no_notice(monkeypatch):
 # LogSettingsPanel
 
 
-def log_env(monkeypatch, *, enabled, **stored):
-	conf = dialog_conf(log=stored)
+def with_log(**switches):
+	return {"WorldVoice": {"log": switches}}
+
+
+def log_env(monkeypatch, *, enabled, word=None, **stored):
+	"""The Log Record panel over NVDA's configuration; env.log is the log section of the normal one."""
+	base = with_log(enable=enabled, **stored)
+	conf = ProfiledConf(base) if word is None else profiled_conf(base, word)
 	env = load_settings_dialog(monkeypatch, conf=conf)
-	env.pipeline_log.enabled = enabled
+	env.log = base["WorldVoice"]["log"]
 	return env
 
 
 def test_log_panel_shows_one_switch_per_stage_from_config(monkeypatch):
-	env = log_env(monkeypatch, enabled=True, numberMode=True, speechViewer=True)
+	env = log_env(monkeypatch, enabled="True", numberMode="True", speechViewer=True)
 	panel, sizer = build(env, "LogSettingsPanel")
 
 	assert sizer.items[0].item is panel._enableCheckbox
@@ -676,22 +680,38 @@ def test_log_panel_shows_one_switch_per_stage_from_config(monkeypatch):
 	assert all(box.enabled for box in boxes)
 
 
+def test_log_panel_shows_and_stores_the_normal_configuration(monkeypatch):
+	word = with_log(enable="False", numberMode="False", speechViewer="True")
+	env = log_env(monkeypatch, enabled="True", numberMode="True", word=word)
+	panel, _sizer = build(env, "LogSettingsPanel")
+	assert panel._enableCheckbox.value is True
+	assert [key for key, box in panel._checkBoxes.items() if box.value] == ["numberMode"]
+
+	panel._checkBoxes["itemWaitFactor"].SetValue(True)
+	assert panel.isValid() is True
+	panel.onSave()
+
+	assert env.log == {
+		"enable": True,
+		**dict.fromkeys(LOG_SWITCH_ORDER, False),
+		"numberMode": True,
+		"itemWaitFactor": True,
+	}
+	assert (env.conf.named["word"], env.conf.dirty) == (word, set())
+
+
 def test_log_panel_save_fixes_an_invalid_switch(monkeypatch):
 	# The panel writes every switch, and NVDA compares the old value unvalidated, so saving it
 	# untouched writes the shown False over the refused "maybe" (Q3).
 	env = log_env(monkeypatch, enabled=True, numberMode="maybe", speechViewer=True)
-	error = sys.modules["configobj.validate"].VdtTypeError("maybe")
-	section = RefusingSection(env.conf["WorldVoice"]["log"], {"numberMode": error})
-	env.conf["WorldVoice"]["log"] = section
-	panel, sizer = build(env, "LogSettingsPanel")
+	panel, _sizer = build(env, "LogSettingsPanel")
 	# NVDA refuses a stored "maybe" for a boolean on read; the panel still opens, showing it unticked.
-	boxes = dict(zip(LOG_SWITCH_ORDER, sizer.items[1].item.controls(), strict=True))
-	assert boxes["numberMode"].value is False
-	assert boxes["speechViewer"].value is True
+	assert panel._checkBoxes["numberMode"].value is False
+	assert panel._checkBoxes["speechViewer"].value is True
 
 	panel.onSave()
 
-	assert (dict(section)["numberMode"], dict(section)["speechViewer"]) == (False, True)
+	assert (env.log["numberMode"], env.log["speechViewer"]) == (False, True)
 
 
 def test_log_panel_stage_switches_follow_the_enable_checkbox(monkeypatch):
@@ -700,9 +720,10 @@ def test_log_panel_stage_switches_follow_the_enable_checkbox(monkeypatch):
 	boxes = sizer.items[1].item.controls()
 	assert not any(box.enabled for box in boxes)
 
-	panel._enableCheckbox.SetValue(True)
-	fire(panel._enableCheckbox, "EVT_CHECKBOX", panel=panel)
-	assert all(box.enabled for box in boxes)
+	for ticked in (True, False):
+		panel._enableCheckbox.SetValue(ticked)
+		fire(panel._enableCheckbox, "EVT_CHECKBOX", panel=panel)
+		assert {box.enabled for box in boxes} == {ticked}
 
 
 def test_log_panel_cancelled_enable_is_unticked_and_blocks_the_save(monkeypatch):
@@ -720,17 +741,17 @@ def test_log_panel_cancelled_enable_is_unticked_and_blocks_the_save(monkeypatch)
 
 
 def test_log_panel_enabling_turns_logging_on_and_saves_the_switches(monkeypatch):
-	env = log_env(monkeypatch, enabled=False)
+	env = log_env(monkeypatch, enabled=False, itemWaitFactor="True")
 	panel, _sizer = build(env, "LogSettingsPanel")
 	panel._enableCheckbox.SetValue(True)
-	panel.numberModeCheckBox.SetValue(True)
+	panel._checkBoxes["numberMode"].SetValue(True)
+	panel._checkBoxes["itemWaitFactor"].SetValue(False)
 
 	assert panel.isValid() is True
 	panel.onSave()
 
-	assert env.log_calls == [("confirm", True), "enable"]
-	assert env.conf["WorldVoice"]["log"]["numberMode"] is True
-	assert env.conf["WorldVoice"]["log"]["itemWaitFactor"] is False
+	assert env.log_calls == [("confirm", True)]
+	assert env.log == {"enable": True, "numberMode": True, "itemWaitFactor": False}
 
 
 @pytest.mark.parametrize("export", [True, False])
@@ -743,44 +764,54 @@ def test_log_panel_disabling_offers_to_export_the_log(monkeypatch, export):
 	assert panel.isValid() is True
 	panel.onSave()
 
-	assert env.log_calls == ["disable", "ask export"]
+	assert env.log["enable"] is False
+	assert env.log_calls == ["ask export"]
 	assert env.wx.called_after == ([(env.pipeline_log.export, ())] if export else [])
 
 
-@pytest.mark.parametrize(("enabled", "write"), [(True, "enable"), (False, "disable")])
-def test_log_panel_unchanged_logging_writes_the_flag_without_prompts(monkeypatch, enabled, write):
+def test_log_panel_stores_everything_before_it_asks_about_the_export(monkeypatch):
+	# The question waits for the user, and logging goes on meanwhile by what is stored.
+	env = log_env(monkeypatch, enabled=True)
+	panel, _sizer = build(env, "LogSettingsPanel")
+	panel._enableCheckbox.SetValue(False)
+	panel._checkBoxes["numberMode"].SetValue(True)
+	at_the_question = []
+	monkeypatch.setattr(env.panels.log, "askExport", lambda: at_the_question.append(dict(env.log)))
+
+	panel.onSave()
+
+	assert at_the_question == [{"enable": False, "numberMode": True}]
+
+
+def test_log_panel_asks_nothing_when_the_switches_were_not_stored(monkeypatch):
+	env = log_env(monkeypatch, enabled=True)
+	panel, _sizer = build(env, "LogSettingsPanel")
+	panel._enableCheckbox.SetValue(False)
+
+	def fail(values):
+		raise OSError("disk")
+
+	monkeypatch.setattr(env.panels.log.log_switches, "store", fail)
+	panel.onSave()
+
+	assert (env.log_calls, env.wx.called_after) == ([], [])
+	assert env.logged == [("error", "WorldVoice: failed to save %s settings")]
+	assert len(env.beeps) == 1
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_log_panel_unchanged_logging_writes_the_flag_without_prompts(monkeypatch, enabled):
 	# Decided by the user (2026-10-22, fix/uniform-settings-save): every save writes the checkbox,
 	# like the stage switches; NVDA skips an unchanged value. Nothing is confirmed or exported.
-	env = log_env(monkeypatch, enabled=enabled)
+	env = log_env(monkeypatch, enabled=str(enabled))
 	panel, _sizer = build(env, "LogSettingsPanel")
-	panel.speechViewerCheckBox.SetValue(True)
+	panel._checkBoxes["speechViewer"].SetValue(True)
 
 	assert panel.isValid() is True
 	panel.onSave()
 
-	assert env.log_calls == [write]
-	assert env.wx.called_after == []
-	assert env.conf["WorldVoice"]["log"]["speechViewer"] is True
-
-
-def real_log_env(monkeypatch, refused=(), **stored):
-	"""The Log Record panel over the real pipeline log service and a section NVDA may refuse."""
-	env = log_env(monkeypatch, enabled=False, **stored)
-	error = sys.modules["configobj.validate"].VdtTypeError
-	section = RefusingSection(env.conf["WorldVoice"]["log"], {key: error(stored[key]) for key in refused})
-	env.conf["WorldVoice"]["log"] = section
-	monkeypatch.setattr(sys.modules["synthDrivers.WorldVoice.pipeline.registry"], "pl", None, raising=False)
-	service_module = load_source(
-		monkeypatch,
-		"worldvoice_ui_test.pipelineLogService",
-		PLUGIN_DIR / "pipelineLog.py",
-	)
-	monkeypatch.setattr(
-		env.panels.log,
-		"pipelineLogService",
-		service_module.PipelineLogService(lambda: env.conf),
-	)
-	return env, section
+	assert (env.log_calls, env.wx.called_after) == ([], [])
+	assert env.log == {"enable": str(enabled), "speechViewer": True}
 
 
 @pytest.mark.parametrize("ticked", [False, True])
@@ -788,7 +819,7 @@ def test_log_panel_save_fixes_an_invalid_enable_flag(monkeypatch, ticked):
 	# NVDA refuses a stored "maybe" on every read, so it reads as off and warns at each start
 	# until a save writes a valid boolean over it: the save writes the checkbox, and NVDA compares
 	# it with the stored value unvalidated (fix/uniform-settings-save).
-	env, section = real_log_env(monkeypatch, refused=["enable"], enable="maybe")
+	env = log_env(monkeypatch, enabled="maybe")
 	panel, _sizer = build(env, "LogSettingsPanel")
 	assert panel._enableCheckbox.value is False
 	panel._enableCheckbox.SetValue(ticked)
@@ -796,13 +827,11 @@ def test_log_panel_save_fixes_an_invalid_enable_flag(monkeypatch, ticked):
 	assert panel.isValid() is True
 	panel.onSave()
 
-	assert "enable" not in section.refused
-	assert section.written.count("enable") == 1
-	assert dict(section)["enable"] is ticked
+	assert env.log["enable"] is ticked
 
 
 def test_log_panel_declined_enable_never_stores_logging_on(monkeypatch):
-	env, section = real_log_env(monkeypatch, refused=["enable"], enable="maybe")
+	env = log_env(monkeypatch, enabled="maybe")
 	env.confirm_answer[0] = env.wx.NO
 	panel, _sizer = build(env, "LogSettingsPanel")
 	panel._enableCheckbox.SetValue(True)
@@ -810,21 +839,8 @@ def test_log_panel_declined_enable_never_stores_logging_on(monkeypatch):
 	assert panel.isValid() is True
 	panel.onSave()
 
-	assert dict(section)["enable"] is False
+	assert env.log["enable"] is False
 	assert env.log_calls == [("confirm", True)]
-
-
-@pytest.mark.parametrize("enabled", [False, True])
-def test_log_panel_save_of_an_unchanged_enable_flag_writes_nothing(monkeypatch, enabled):
-	# The panel writes the flag, and NVDA skips it because it equals the stored value.
-	env, section = real_log_env(monkeypatch, enable=enabled)
-	panel, _sizer = build(env, "LogSettingsPanel")
-
-	assert panel.isValid() is True
-	panel.onSave()
-
-	assert "enable" not in section.written
-	assert dict(section)["enable"] is enabled
 
 
 # What NVDA calls on each panel after building it; none may reach the settings it would edit.

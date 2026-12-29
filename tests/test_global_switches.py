@@ -3,6 +3,7 @@
 They run over NVDA's own AggregatedSection, whose caches decide which way of writing keeps the values.
 """
 
+import ast
 import copy
 from types import SimpleNamespace
 
@@ -10,6 +11,7 @@ import pytest
 from addon_loader import WORLDVOICE, load_source
 from nvda_profiles import Profile, ProfiledConf
 from nvda_stubs import StubModules, configobj_stub
+from source_rules import SYNTH, addon_files, without_vendored
 
 
 @pytest.fixture
@@ -174,3 +176,56 @@ def test_switches_in_active_profiles_are_reported_in_one_line(env):
 	conf.activate("excel", "empty")
 	env.module.report_profile_switches()
 	assert env.logged == []
+
+
+def other_readers(source):
+	"""The lines of source that take the WorldVoice section, but not at once one of its other sections.
+
+	The section is conf["WorldVoice"], where conf is no section itself: conf["speech"]["WorldVoice"] holds
+	NVDA's own settings of the synthesizer.
+	"""
+	tree = ast.parse(source)
+	parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+	lines = []
+	for node in ast.walk(tree):
+		if isinstance(node, ast.Subscript):
+			taken, key = node.value, node.slice
+		elif isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "get" and node.args:
+			taken, key = node.func.value, node.args[0]
+		else:
+			continue
+		if getattr(key, "value", None) != "WorldVoice":
+			continue
+		if ast.unparse(taken).endswith((".spec", "['speech']")):
+			continue
+		use = parents[node]
+		section = use.slice if isinstance(use, ast.Subscript) and use.value is node else None
+		if not isinstance(section, ast.Constant) or section.value in ("engine", "log"):
+			lines.append(node.lineno)
+	return lines
+
+
+@pytest.mark.parametrize(
+	("line", "found"),
+	[
+		('config.conf["WorldVoice"]["engine"]', True),
+		('config.conf["WorldVoice"][self.field][k] = value', True),
+		('section = conf_provider()["WorldVoice"]', True),
+		('conf.get("WorldVoice", {})["log"]', True),
+		('conf.get("WorldVoice").get("log")', True),
+		('config.conf["WorldVoice"]["pipeline"]', False),
+		('config.conf["speech"]["WorldVoice"]["voice"] = name', False),
+		('conf.spec["WorldVoice"] = {}', False),
+	],
+)
+def test_other_readers_finds_each_way_to_the_section(line, found):
+	assert other_readers(line) == ([1] if found else [])
+
+
+def test_only_the_global_switches_take_the_engine_and_log_sections():
+	found = {
+		name: lines
+		for name, path in without_vendored(addon_files()).items()
+		if (lines := other_readers(path.read_text(encoding="utf-8")))
+	}
+	assert list(found) == [SYNTH + "globalSwitches.py"]

@@ -41,7 +41,7 @@ msgstr "匯入檔案..."
 #. Translators: Summary/title for this add-on
 #. to be shown on installation and add-on information found in add-on store
 #: addon/globalPlugins/WorldVoice/__init__.py:86
-#: addon/globalPlugins/WorldVoice/panels/base.py:25 buildVars.py:21
+#: buildVars.py:21
 msgid "WorldVoice"
 msgstr "WorldVoice"
 

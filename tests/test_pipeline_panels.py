@@ -193,17 +193,17 @@ def test_log_labels_come_from_the_table(monkeypatch):
 	strings = {spec.label for spec in table.values()} | (
 		{spec.display_name for spec in table.values()} - {None}
 	)
-	# The overlap check below would pass on an empty set; each module's title shows it was read.
-	titles = {
+	# The overlap check below would pass on an empty set; one string of each module shows it was read.
+	one_of_each = {
 		"Settings",
-		"WorldVoice",
+		"Your current speech synthesizer is not WorldVoice.",
 		"Speech Pipeline",
 		"Speech Role",
 		"Unicode Detection",
 		"Speech Engine",
 		"Log Record",
 	}
-	assert titles <= dialog_msgids()
+	assert one_of_each <= dialog_msgids()
 	assert dialog_msgids() & strings == set()
 
 

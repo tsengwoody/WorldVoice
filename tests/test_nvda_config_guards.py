@@ -2,10 +2,10 @@
 
 The stored-value fallback (pipeline/settings.py read_stored) assumes NVDA validates each stored
 value when it is read, lets the validation error through get, and raises configobj's
-ValidateError. The settings saves (PipelineSettingsService.update, the Log Record and other
-checkbox panels) write every value they hold and assume NVDA's __setitem__ skips one whose str
-equals the current value read unvalidated, so an unchanged value marks no profile dirty and a
-refused one is replaced. A new NVDA that changes any of these fails here first.
+ValidateError. The settings saves (PipelineSettingsService.update, and GlobalSwitches.store for the
+Speech Engine and Log Record panels) write every value they hold and assume NVDA's __setitem__
+skips one whose str equals the current value read unvalidated, so an unchanged value marks no
+profile dirty and a refused one is replaced. A new NVDA that changes any of these fails here first.
 """
 
 import ast

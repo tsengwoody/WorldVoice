@@ -109,8 +109,7 @@ def test_log_panel_no_unticks_enable(monkeypatch):
 		GetValue=lambda: state["value"],
 		SetValue=lambda v: state.update(value=v),
 	)
-	panel.sliderEnable = lambda: enabled.append(True)
-	panel.sliderDisable = lambda: enabled.append(False)
+	panel._enableStages = enabled.append
 	assert panel.isValid() is True
 	assert state["value"] is False
 	assert enabled == [False]
