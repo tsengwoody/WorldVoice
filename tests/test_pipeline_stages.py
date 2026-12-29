@@ -1,11 +1,16 @@
 """STAGES is the single order and log-key source, and stages read settings from their arguments."""
 
-import contextlib
 import sys
 from types import SimpleNamespace
 
 import pytest
-from pipeline_harness import LOG_SWITCH_ORDER, ORDER, load_pipeline_module, punctuation_settings
+from pipeline_harness import (
+	LOG_SWITCH_ORDER,
+	ORDER,
+	load_pipeline_module,
+	punctuation_settings,
+	registered_pipeline,
+)
 
 
 class OrderedFilter:
@@ -61,7 +66,7 @@ def test_a_stage_logs_under_each_of_its_switches(monkeypatch, on):
 		lambda sequence, s, ctx: list(sequence),
 		also_logged_by=("number_language",),
 	)
-	assert stage.handler(["a"]) == ["a"]
+	assert registered_pipeline(monkeypatch, module, [stage]).apply(["a"]) == ["a"]
 	assert writes == ([("number_mode", "before"), ("number_mode", "after")] if on else [])
 
 
@@ -94,9 +99,7 @@ def test_a_number_switch_logs_its_number_stages(monkeypatch, on, pairs):
 	writes = []
 	monkeypatch.setattr(module.registry, "pl", SimpleNamespace(write=lambda *args: writes.append(args[1:3])))
 	monkeypatch.setattr(module.registry, "current_context", lambda: module.GENERIC_CONTEXT)
-	sequence = ["12,345"]
-	for stage in module.STAGES:
-		sequence = stage.handler(sequence)
+	registered_pipeline(monkeypatch, module).apply(["12,345"])
 	assert writes == [("number_mode", "before"), ("number_mode", "after")] * pairs
 
 
@@ -128,16 +131,17 @@ def test_handler_asks_for_the_settings_of_the_contexts_synth(monkeypatch):
 	)
 	seen = []
 	stage = module.Stage("speech_viewer", lambda sequence, s, ctx: seen.append((s, ctx)) or list(sequence))
+	speech_filter = registered_pipeline(monkeypatch, module, [stage])
 	roles = module.SpeechContext(supports_roles=True, language="en", number_language="default")
 	for ctx in [module.GENERIC_CONTEXT, roles]:
 		monkeypatch.setattr(module.registry, "current_context", lambda ctx=ctx: ctx)
-		assert stage.handler(["a"]) == ["a"]
+		assert speech_filter.apply(["a"]) == ["a"]
 	assert asked == [False, True]
 	assert seen == [(settings, module.GENERIC_CONTEXT), (settings, roles)]
 
 
 def test_a_failing_log_write_neither_silences_the_stage_nor_floods_the_log(monkeypatch):
-	# The stage's handler skips a stage that raises, so a raised write would cost the stage's effect.
+	# A stage that raises is skipped, so a raised write would cost the stage's effect.
 	module, _ = load_pipeline_module(monkeypatch, punctuation_settings(0))
 	sys.modules["config"].conf["WorldVoice"]["log"] = {"enable": True, "speechViewer": True}
 	failing = [OSError("disk full")]
@@ -156,23 +160,15 @@ def test_a_failing_log_write_neither_silences_the_stage_nor_floods_the_log(monke
 	)
 	monkeypatch.setattr(module.registry, "current_context", lambda: module.GENERIC_CONTEXT)
 	stage = module.Stage("speech_viewer", lambda sequence, s, ctx: [item.upper() for item in sequence])
-	assert stage.handler(iter(["a"])) == ["A"]
-	assert stage.handler(iter(["b"])) == ["B"]
+	speech_filter = registered_pipeline(monkeypatch, module, [stage])
+	assert speech_filter.apply(iter(["a"])) == ["A"]
+	assert speech_filter.apply(iter(["b"])) == ["B"]
 	assert len(errors) == 1, "every failed write of one outage was logged"
 	failing[0] = None
-	assert stage.handler(iter(["c"])) == ["C"]
+	assert speech_filter.apply(iter(["c"])) == ["C"]
 	failing[0] = UnicodeEncodeError("utf-8", "\ud800", 0, 1, "surrogates not allowed")
-	assert stage.handler(iter(["d"])) == ["D"]
+	assert speech_filter.apply(iter(["d"])) == ["D"]
 	assert len(errors) == 2, "a new outage after a successful write was not logged"
-
-
-def nvda_filter(handlers, sequence):
-	"""What NVDA's speech.speak gets from its filter: Filter.apply logs a handler that raises and keeps
-	the value from before it (extensionPoints/__init__.py)."""
-	for handler in handlers:
-		with contextlib.suppress(Exception):
-			sequence = handler(sequence)
-	return list(sequence)
 
 
 def shape(sequence):
@@ -230,7 +226,8 @@ def test_a_failing_stage_is_skipped(monkeypatch, name, after_first_item, roles):
 	errors = recorded_errors(monkeypatch, module)
 	assert [stage.fn.__name__ for stage in module.STAGES] == STAGE_NAMES
 	index = STAGE_NAMES.index(name)
-	stage = module.STAGES[index]
+	stages = module.STAGES
+	stage = stages[index]
 
 	def failing(speech_sequence, settings, ctx):
 		result = iter(stage.fn(speech_sequence, settings, ctx))
@@ -239,12 +236,15 @@ def test_a_failing_stage_is_skipped(monkeypatch, name, after_first_item, roles):
 		raise RuntimeError("a bug in the stage")
 
 	failing.__name__ = name
-	handlers = [stage.handler for stage in module.STAGES]
-	without = shape(nvda_filter(handlers[:index] + handlers[index + 1 :], iter(sequence)))
+
+	def spoken(table):
+		return shape(registered_pipeline(monkeypatch, module, table).apply(iter(sequence)))
+
+	before, after = stages[:index], stages[index + 1 :]
+	without = spoken([*before, *after])
 	if name != "speech_viewer":
-		assert without != shape(nvda_filter(handlers, iter(sequence))), "the stage had nothing to do"
-	handlers[index] = module.Stage(stage.log_key, failing).handler
-	assert shape(nvda_filter(handlers, iter(sequence))) == without
+		assert without != spoken(stages), "the stage had nothing to do"
+	assert spoken([*before, module.Stage(stage.log_key, failing), *after]) == without
 	((message, *arguments), options) = errors[0]
 	assert len(errors) == 1 and name in message % tuple(arguments) and options == {"exc_info": True}
 
@@ -255,6 +255,12 @@ def record_stages(monkeypatch, module):
 	rows = []
 	monkeypatch.setattr(module.registry, "pl", SimpleNamespace(write=lambda _id, *row: rows.append(row)))
 	return rows
+
+
+def spoken_through(monkeypatch, module, stage_function):
+	"""What the filter gives for "a", "b", each read once, when *stage_function* is the only stage."""
+	stage = module.Stage("speech_viewer", stage_function)
+	return registered_pipeline(monkeypatch, module, [stage]).apply(iter(["a", "b"]))
 
 
 @pytest.mark.parametrize("recording", [False, True])
@@ -270,7 +276,7 @@ def test_a_stage_that_changes_its_input_and_fails_changes_nothing(monkeypatch, r
 		sequence.pop()
 		raise RuntimeError("a bug in the stage")
 
-	assert module.Stage("speech_viewer", stage_function).handler(iter(["a", "b"])) == ["a", "b"]
+	assert spoken_through(monkeypatch, module, stage_function) == ["a", "b"]
 
 
 def test_a_stage_that_fails_while_its_log_is_recorded_is_skipped(monkeypatch):
@@ -283,7 +289,7 @@ def test_a_stage_that_fails_while_its_log_is_recorded_is_skipped(monkeypatch):
 		yield "changed"
 		raise RuntimeError("a bug in the stage")
 
-	assert module.Stage("speech_viewer", stage_function).handler(iter(["a", "b"])) == ["a", "b"]
+	assert spoken_through(monkeypatch, module, stage_function) == ["a", "b"]
 	assert rows == [("speech_viewer", "before", ["a", "b"])]
 	assert len(errors) == 1
 
@@ -300,14 +306,16 @@ def test_a_failing_stage_is_logged_once_per_outage(monkeypatch):
 		return sequence
 
 	first, second = (module.Stage("speech_viewer", stage_function) for _ in range(2))
-	assert [first.handler(["a"]) for _ in range(2)] == [["a"]] * 2
+	speech_filter = registered_pipeline(monkeypatch, module, [first])
+	assert [speech_filter.apply(["a"]) for _ in range(2)] == [["a"]] * 2
 	assert len(errors) == 1, "every failure of one outage was logged"
-	second.handler(["a"])
+	registered_pipeline(monkeypatch, module, [second]).apply(["a"])
 	assert len(errors) == 2, "the outage of one stage hid the failure of another"
+	speech_filter = registered_pipeline(monkeypatch, module, [first])
 	failing[0] = False
-	first.handler(["a"])
+	speech_filter.apply(["a"])
 	failing[0] = True
-	first.handler(["a"])
+	speech_filter.apply(["a"])
 	assert len(errors) == 3, "a new outage after a success was not logged"
 
 
@@ -319,9 +327,7 @@ def test_unreadable_settings_leave_the_text_as_it_was(monkeypatch):
 		raise KeyError("pipeline")
 
 	monkeypatch.setattr(module.registry, "pipeline_settings", SimpleNamespace(effective=refuse))
-	handlers = [stage.handler for stage in module.STAGES]
-	assert handlers[0](iter(["a", "b"])) == ["a", "b"]
-	assert nvda_filter(handlers, iter(["a", "b"])) == ["a", "b"]
+	assert registered_pipeline(monkeypatch, module).apply(iter(["a", "b"])) == ["a", "b"]
 
 
 @pytest.mark.parametrize(
@@ -344,9 +350,7 @@ def test_number_language_and_number_wait_pause_between_numbers(monkeypatch, text
 		voice_name_for_language={"zh": "Z", "en": "E"}.get,
 	)
 	monkeypatch.setattr(module.registry, "current_context", lambda: ctx)
-	sequence = [text]
-	for stage in module.STAGES:
-		sequence = stage.handler(sequence)
+	sequence = registered_pipeline(monkeypatch, module).apply([text])
 	first, second = numbers
 	assert [
 		getattr(item, "lang", item) if not isinstance(item, module.NumberBreakCommand) else ("NB", item.time)
@@ -367,9 +371,7 @@ def test_thousands_removal_runs_before_number_language(monkeypatch):
 		voice_name_for_language={"zh": "Z", "en": "E"}.get,
 	)
 	monkeypatch.setattr(module.registry, "current_context", lambda: ctx)
-	sequence = ["12,345,678"]
-	for stage in module.STAGES:
-		sequence = stage.handler(sequence)
+	sequence = registered_pipeline(monkeypatch, module).apply(["12,345,678"])
 	assert [getattr(item, "lang", item) for item in sequence] == ["en", "12345678", "zh"]
 
 
@@ -391,23 +393,9 @@ def test_symbol_names_without_a_number_language_voice_use_the_default_voice_loca
 		voice_locale_for_language=lambda language: "zh_TW",
 	)
 	monkeypatch.setattr(module.registry, "current_context", lambda: ctx)
-	sequence = ["2\u00d73"]
-	for stage in module.STAGES:
-		sequence = stage.handler(sequence)
+	sequence = registered_pipeline(monkeypatch, module).apply(["2\u00d73"])
 	assert [item for item in sequence if isinstance(item, str)] == ["2 multiplication sign zh tw 3"]
 	assert not any(hasattr(item, "lang") for item in sequence)
-
-
-def test_stage_handlers_bind_like_nvda_filter_dispatch(monkeypatch):
-	# NVDA's Filter.apply calls callWithSupportedKwargs, which binds the value
-	# against inspect.signature(handler); that follows __wrapped__.
-	import inspect
-
-	module, _ = load_pipeline_module(monkeypatch, punctuation_settings(0))
-	for stage in module.STAGES:
-		inspect.signature(stage.handler).bind(["text"])
-		assert stage.handler.__name__ == stage.fn.__name__
-		assert stage.handler.__doc__ == stage.fn.__doc__
 
 
 def pause_settings(number_mode, group_size=2):
@@ -416,12 +404,6 @@ def pause_settings(number_mode, group_size=2):
 	settings.scaled_number_wait = lambda: 10
 	settings.group_size = group_size
 	return settings
-
-
-def run_stages(module, sequence):
-	for stage in module.STAGES:
-		sequence = stage.handler(sequence)
-	return list(sequence)
 
 
 def break_types(sequence):
@@ -433,7 +415,7 @@ def break_types(sequence):
 def test_other_synths_get_only_plain_breaks_from_the_stages(monkeypatch):
 	module, _ = load_pipeline_module(monkeypatch, pause_settings("value"))
 	monkeypatch.setattr(module.registry, "current_context", lambda: module.GENERIC_CONTEXT)
-	result = run_stages(module, ["共 12 34 個. 5678 and 3"])
+	result = registered_pipeline(monkeypatch, module).apply(["共 12 34 個. 5678 and 3"])
 	assert break_types(result) == {("BreakCommand", 10), ("BreakCommand", 20)}
 
 
@@ -462,7 +444,7 @@ def test_a_synth_without_roles_gets_a_plain_space_pause(monkeypatch):
 	settings.scaled_unspaced_script_space_wait = lambda: 10
 	module, BreakCommand = load_pipeline_module(monkeypatch, settings)
 	monkeypatch.setattr(module.registry, "current_context", lambda: module.GENERIC_CONTEXT)
-	result = run_stages(module, ["中文 日本"])
+	result = registered_pipeline(monkeypatch, module).apply(["中文 日本"])
 	assert [(type(item), item.time) for item in result if not isinstance(item, str)] == [(BreakCommand, 10)]
 
 
@@ -536,7 +518,7 @@ def test_a_number_at_an_item_edge_keeps_the_items_apart(
 	for numlan in ("zh_TW", "main"):
 		context = number_context(module, numlan)
 		monkeypatch.setattr(module.registry, "current_context", lambda context=context: context)
-		results[numlan] = run_stages(module, list(items))
+		results[numlan] = registered_pipeline(monkeypatch, module).apply(list(items))
 	assert any(isinstance(item, module.WVLangChangeCommand) for item in results["zh_TW"])
 	assert without_wrappers(module, results["zh_TW"]) == without_wrappers(module, results["main"])
 
@@ -721,7 +703,7 @@ def test_plain_breaks_mark_only_edge_breaks(monkeypatch):
 		False,
 		False,
 	]
-	# Every stage handler plains its output again: a marked break stays marked.
+	# The output of every stage is made plain again: a marked break stays marked.
 	again = module._plain_breaks(result)
 	assert [getattr(item, "worldvoice_number_edge", False) for item in again[:4]] == [
 		True,

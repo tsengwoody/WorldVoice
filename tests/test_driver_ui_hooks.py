@@ -3,9 +3,7 @@
 import types
 
 import pytest
-from nvda_stubs import StubModules
-from pipeline_harness import load_pipeline_module, load_synth, punctuation_settings
-from ui_harness import nvda_extension_points
+from pipeline_harness import load_pipeline_module, load_synth, punctuation_settings, registered_pipeline
 
 
 @pytest.fixture
@@ -68,16 +66,15 @@ def test_a_timing_change_refreshes_language_detection(synth):
 @pytest.fixture
 def nvda_filter(synth, monkeypatch):
 	"""The synth and the real stage table over one of NVDA's own filters."""
-	registry = load_pipeline_module(monkeypatch, punctuation_settings(0))[0].registry
-	speech_filter = nvda_extension_points(monkeypatch, StubModules(monkeypatch)).Filter()
-	monkeypatch.setattr(registry, "filter_speechSequence", speech_filter)
-	for name in ("install", "uninstall"):
-		monkeypatch.setattr(registry.speechDictionary, name, lambda: None)
+	module, _ = load_pipeline_module(monkeypatch, punctuation_settings(0))
+	registry = module.registry
+	speech_filter = registered_pipeline(monkeypatch, module)
+	stages = list(speech_filter.handlers)
+	registry.unregister_stages()
 	hooks = synth.synth.refreshLanguageDetection.__globals__
 	monkeypatch.setitem(hooks, "filter_speechSequence", speech_filter)
 	synth.synth.uwv = True
 	synth.synth.addDetectedLanguageCommands = detect = lambda sequence: sequence
-	stages = [stage.handler for stage in registry.STAGES]
 	return types.SimpleNamespace(filter=speech_filter, registry=registry, detect=detect, stages=stages)
 
 

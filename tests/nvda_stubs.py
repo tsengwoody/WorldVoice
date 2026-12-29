@@ -8,7 +8,7 @@ import re
 import sys
 from types import ModuleType
 
-from addon_loader import PRISTINE_WORLDVOICE, WORLDVOICE, load_definitions
+from addon_loader import PRISTINE_WORLDVOICE, REF, WORLDVOICE, load_definitions, load_source
 
 # The file whose installConfspec(conf) assigns conf.spec["WorldVoice"].
 CONFSPEC_SOURCE = WORLDVOICE / "confspec.py"
@@ -34,6 +34,14 @@ class StubModules:
 	def translation(self):
 		"""Install the identity ``_`` that NVDA add-ons get from initTranslation."""
 		self._monkeypatch.setattr(builtins, "_", lambda text: text, raising=False)
+
+
+def nvda_extension_points(monkeypatch, stubs):
+	"""NVDA's own extensionPoints: weak references to the handlers, called with the arguments they take."""
+	stubs.module("NVDAState")
+	source = REF / "nvda/source/extensionPoints"
+	load_source(monkeypatch, "extensionPoints.util", source / "util.py")
+	return load_source(monkeypatch, "extensionPoints", source / "__init__.py")
 
 
 class NormalConf(dict):

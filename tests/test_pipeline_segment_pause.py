@@ -11,7 +11,12 @@ from types import SimpleNamespace
 
 import pytest
 from hypothesis import HealthCheck, given, settings, strategies as st
-from pipeline_harness import load_pipeline_module, load_settings_module, punctuation_settings
+from pipeline_harness import (
+	load_pipeline_module,
+	load_settings_module,
+	punctuation_settings,
+	registered_pipeline,
+)
 
 
 class IndexCommand:
@@ -289,7 +294,7 @@ def scoped_settings(scope, length=8, pause=7):
 def test_another_synth_gets_plain_breaks_at_the_cuts(monkeypatch):
 	module, BreakCommand = load_pipeline_module(monkeypatch, scoped_settings("all"))
 	monkeypatch.setattr(module.registry, "current_context", lambda: module.GENERIC_CONTEXT)
-	result = segment_stage(module).handler(["Hello world"])
+	result = registered_pipeline(monkeypatch, module, [segment_stage(module)]).apply(["Hello world"])
 	assert [item for item in result if isinstance(item, str)] == ["Hello ", "world"]
 	(pause,) = [item for item in result if not isinstance(item, str)]
 	assert type(pause) is BreakCommand

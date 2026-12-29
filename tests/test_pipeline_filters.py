@@ -8,7 +8,13 @@ from types import SimpleNamespace
 
 import pytest
 from nvda_profiles import ProfiledConf
-from pipeline_harness import load_pipeline_module, load_settings_module, punctuation_settings, symbol_name
+from pipeline_harness import (
+	load_pipeline_module,
+	load_settings_module,
+	punctuation_settings,
+	registered_pipeline,
+	symbol_name,
+)
 
 
 @pytest.fixture
@@ -527,9 +533,7 @@ def test_an_unnamed_symbol_is_left_to_the_punctuation_stage(
 	env.settings.remove_punctuation_characters = remove
 	context = roles_context(env.module, "zh_TW", "default") if roles else env.module.GENERIC_CONTEXT
 	monkeypatch.setattr(env.module.registry, "current_context", lambda: context)
-	sequence = ["12.5"]
-	for stage in env.module.STAGES:
-		sequence = stage.handler(sequence)
+	sequence = registered_pipeline(monkeypatch, env.module).apply(["12.5"])
 	assert shape(sequence) == expected
 
 

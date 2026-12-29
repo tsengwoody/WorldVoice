@@ -15,6 +15,7 @@ from nvda_stubs import (
 	NormalConf,
 	StubModules,
 	configobj_stub,
+	nvda_extension_points,
 	pristine_stored_key_for,
 	worldvoice_conf,
 )
@@ -237,6 +238,19 @@ def load_pipeline_module(monkeypatch, settings):
 	# The stage table imports every stage module.
 	importlib.import_module("synthDrivers.WorldVoice.pipeline.registry")
 	return PipelineModules(settings), BreakCommand
+
+
+def registered_pipeline(monkeypatch, module, stages=None):
+	"""One of NVDA's own filters with the pipeline of *module* registered in it as the add-on does it.
+
+	With *stages*, they are the stage table from now on.
+	"""
+	speech_filter = nvda_extension_points(monkeypatch, StubModules(monkeypatch)).Filter()
+	monkeypatch.setattr(module.registry, "filter_speechSequence", speech_filter)
+	if stages is not None:
+		monkeypatch.setattr(module.registry, "STAGES", tuple(stages))
+	module.register_stages()
+	return speech_filter
 
 
 def punctuation_settings(wait_factor, remove_characters=False):

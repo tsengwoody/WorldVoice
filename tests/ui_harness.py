@@ -17,7 +17,13 @@ from types import SimpleNamespace
 
 from addon_loader import ADDON, REF, WORLDVOICE, alias_package, load_definitions, load_source
 from nvda_profiles import nvda_source
-from nvda_stubs import NormalConf, StubModules, configobj_stub, worldvoice_conf
+from nvda_stubs import (
+	NormalConf,
+	StubModules,
+	configobj_stub,
+	nvda_extension_points,
+	worldvoice_conf,
+)
 from pipeline_harness import LOG_SWITCH_ORDER
 
 PLUGIN_DIR = ADDON / "globalPlugins/WorldVoice"
@@ -1121,14 +1127,6 @@ def load_voice_panel(monkeypatch, *, conf=None):
 		WORLDVOICE / "ui/voicePanel.py",
 	)
 	return env
-
-
-def nvda_extension_points(monkeypatch, stubs):
-	"""NVDA's own extensionPoints: weak references to the handlers, called with the arguments they take."""
-	stubs.module("NVDAState")
-	source = REF / "nvda/source/extensionPoints"
-	load_source(monkeypatch, "extensionPoints.util", source / "util.py")
-	return load_source(monkeypatch, "extensionPoints", source / "__init__.py")
 
 
 def load_global_plugin(monkeypatch, *, secure=False, log_enabled=False):

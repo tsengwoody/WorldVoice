@@ -15,7 +15,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
-from pipeline_harness import load_pipeline_module, symbol_name
+from pipeline_harness import load_pipeline_module, registered_pipeline, symbol_name
 
 
 class Marker:
@@ -471,16 +471,14 @@ def test_worked_examples_through_every_stage(monkeypatch, sequence, options, sta
 
 
 def run_handlers(monkeypatch, sequence, options, ctx_of):
-	"""Every stage handler, as NVDA runs them, in the context *ctx_of(module)* gives."""
+	"""Every stage, as NVDA's filter runs them, in the context *ctx_of(module)* gives."""
 	options = dict(options)
 	settings = make_settings(**options)
 	module, _ = load_pipeline_module(monkeypatch, settings)
 	ctx = ctx_of(module)
 	monkeypatch.setattr(module.registry, "current_context", lambda: ctx)
 	sequence = list(sequence(module)) if callable(sequence) else list(sequence)
-	for stage in module.STAGES:
-		sequence = stage.handler(sequence)
-	return shape(sequence)
+	return shape(registered_pipeline(monkeypatch, module).apply(sequence))
 
 
 @pytest.mark.parametrize(
