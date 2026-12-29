@@ -58,12 +58,17 @@ class BaseSettingsPanel(SettingsPanel):
 		return True
 
 
+def notWorldVoiceText() -> str:
+	# Translators: Shown in place of a settings panel that needs WorldVoice as the speech synthesizer, and
+	# in an error message when WorldVoice stopped being it while the panel was open.
+	return _("Your current speech synthesizer is not WorldVoice.")
+
+
 def notWorldVoiceNotice(panel, sizer):
 	"""Show the read-only note that WorldVoice is not the synthesizer in a panel that needs it."""
 	infoCtrl = wx.TextCtrl(
 		panel,
-		# Translators: Shown in place of a settings panel that needs WorldVoice as the speech synthesizer.
-		value=_("Your current speech synthesizer is not WorldVoice."),
+		value=notWorldVoiceText(),
 		style=wx.TE_READONLY | wx.TE_MULTILINE | wx.TE_WORDWRAP | wx.BORDER_NONE,
 	)
 	infoCtrl.SetBackgroundColour(panel.GetBackgroundColour())

@@ -42,6 +42,14 @@ def test_without_a_callback_only_the_message_is_shown(env):
 	assert len(env.shown) == 1
 
 
+def test_an_extra_text_follows_the_error_in_the_same_message(env):
+	env.module.reportError(RuntimeError("busy"))
+	env.module.reportError(RuntimeError("busy"), "Check the settings.")
+	(plain, *_), (extended, *_) = env.shown
+	assert "Details: busy" in plain
+	assert extended == plain + "\n\nCheck the settings."
+
+
 def test_interrupts_are_not_trapped(env):
 	def interrupt():
 		raise KeyboardInterrupt

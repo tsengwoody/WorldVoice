@@ -206,7 +206,8 @@ msgstr ""
 "匯入的檔案 {file} 尚未生效。每次啟動 NVDA 時，WorldVoice 都會再試一次。如果一"
 "直看到這則訊息，請重新啟動 Windows，或重新匯入這個檔案。"
 
-#. Translators: Shown in place of a settings panel that needs WorldVoice as the speech synthesizer.
+#. Translators: Shown in place of a settings panel that needs WorldVoice as the speech synthesizer, and
+#. in an error message when WorldVoice stopped being it while the panel was open.
 #: addon/globalPlugins/WorldVoice/panels/base.py:66
 msgid "Your current speech synthesizer is not WorldVoice."
 msgstr "您當前的語音合成器不是 WorldVoice。"
@@ -342,6 +343,16 @@ msgstr "選擇要啟用的語音流程"
 #: addon/globalPlugins/WorldVoice/panels/pipeline.py:25
 msgid "Speech Pipeline"
 msgstr "語音流程"
+
+#. Translators: Shown when WorldVoice was restarted or an error occurred while the Speech Role panel
+#. was open, so the panel was loaded again.
+#: addon/globalPlugins/WorldVoice/panels/role.py:25
+msgid ""
+"Changes made in the Speech Role panel since they were last applied may not "
+"have been saved. Check the settings, and make the changes again if needed."
+msgstr ""
+"上次套用之後，在語音角色面板所做的變更可能沒有儲存。請檢查設定，需要時再變更"
+"一次。"
 
 #: addon/globalPlugins/WorldVoice/panels/role.py:27
 msgid "Speech Role"

@@ -1,14 +1,12 @@
 """The settings UI shares one path for each concern and uses only public driver hooks."""
 
 import ast
-from types import SimpleNamespace
 
 import pytest
-from addon_loader import ADDON, WORLDVOICE, load_definitions
+from addon_loader import ADDON, WORLDVOICE
 from mutation_support import running_under_mutmut
 
 PLUGIN = ADDON / "globalPlugins/WorldVoice"
-ROLE_PANEL = PLUGIN / "panels/role.py"
 PIPELINE_PANEL = PLUGIN / "panels/pipeline.py"
 VOICE_PANEL = WORLDVOICE / "ui/voicePanel.py"
 UI_CONTROLS = WORLDVOICE / "ui/controls.py"
@@ -32,28 +30,6 @@ def test_ui_uses_only_public_driver_hooks():
 	for path in (ADDON / "globalPlugins/WorldVoice").rglob("*.py"):
 		source = path.read_text(encoding="utf-8")
 		assert "._voiceManager" not in source and ".uwv =" not in source, str(path.relative_to(ADDON))
-
-
-def _role_panel_on_save(synth, log):
-	env = {"worldvoice_synth": lambda: synth, "log": log}
-	return load_definitions(ROLE_PANEL, ["SpeechRoleSettingsPanel.onSave"], env)["onSave"]
-
-
-def test_role_panel_does_not_save_to_a_voice_manager_the_synth_replaced():
-	# The dialog is not modal: NVDA may rebuild WorldVoice (an audio device change) while it is open.
-	applied, warnings = [], []
-	log = SimpleNamespace(warning=warnings.append)
-	opened_with = object()
-	panel = SimpleNamespace(
-		disable=False,
-		_manager=opened_with,
-		_presenter=SimpleNamespace(apply=lambda: applied.append(True)),
-	)
-	_role_panel_on_save(SimpleNamespace(voiceManager=object()), log)(panel)
-	assert applied == []
-	assert len(warnings) == 1
-	_role_panel_on_save(SimpleNamespace(voiceManager=opened_with), log)(panel)
-	assert applied == [True]
 
 
 def called_names(node):

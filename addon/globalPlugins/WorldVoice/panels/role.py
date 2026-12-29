@@ -1,8 +1,9 @@
 """The Speech Role panel: the wx side of RolePanelPresenter."""
 
+from functools import wraps
+
 import addonHandler
 import config
-import gui
 import synthDriverHandler
 import wx
 from gui import guiHelper
@@ -11,16 +12,45 @@ from logHandler import log
 from synthDrivers.WorldVoice.pipeline.context import worldvoice_synth
 
 from ..rolePresenter import RolePanelPresenter
-from ..utils import guardErrors, reportError
-from .base import notWorldVoiceNotice
+from ..utils import guardErrors, reportError, showError
+from .base import notWorldVoiceNotice, notWorldVoiceText
 
 addonHandler.initTranslation()
 
 
-def gotErrorCallback(panel):
-	dialog = wx.GetTopLevelParent(panel)
-	dialog.onCancel(None)
-	wx.CallAfter(gui.mainFrame.popupSettingsDialog, type(dialog))
+def changesText() -> str:
+	return _(
+		# Translators: Shown when WorldVoice was restarted or an error occurred while the Speech Role panel
+		# was open, so the panel was loaded again.
+		"Changes made in the Speech Role panel since they were last applied may not have been saved. Check the settings, and make the changes again if needed.",
+	)
+
+
+def onRunningWorldVoice(*, navigates=False):
+	"""Decorator for an event handler of the panel: it runs only on the WorldVoice that is running now.
+
+	If that is no longer the one the panel edits, or if the handler fails, the panel loads itself again
+	and the user is told. A handler that only navigates changes nothing, so the reload completes it.
+	"""
+
+	def decorator(handler):
+		@wraps(handler)
+		def wrapper(self, event):
+			if not self._isCurrent():
+				self._followWorldVoice(lost=not navigates)
+				return
+			try:
+				handler(self, event)
+			except Exception as error:
+				log.error(f"Unhandled exception in {handler.__qualname__}", exc_info=True)
+				edited = self._edited
+				self._reload()
+				# Last, so that the focus comes back from the message to a panel that works.
+				reportError(error, changesText() if edited else None)
+
+		return wrapper
+
+	return decorator
 
 
 class SpeechRoleSettingsPanel(SettingsPanel):
@@ -38,6 +68,8 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 	_presenter = None
 	# Whether the user changed something since the last save, discard or reload.
 	_edited = False
+	# Why the last reload could not show the running WorldVoice, or None.
+	_reloadError = None
 
 	def makeSettings(self, sizer):
 		self.disable = False
@@ -196,6 +228,7 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 		"""
 		locale = self._currentLocale()
 		self._edited = False
+		self._reloadError = None
 		if self.IsShown():
 			# First, because a control that is disabled below must not hold the focus.
 			self._localesChoice.SetFocus()
@@ -207,11 +240,28 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 			if synth is not None and synth.voiceManager is not None:
 				self._open(synth.voiceManager, locale)
 				return True
-		except Exception:
+		except Exception as error:
 			log.error("Failed to reload the Speech Role panel", exc_info=True)
+			self._reloadError = error
 			self._closePresenter()
 		self._showNothing()
 		return False
+
+	def _followWorldVoice(self, *, lost: bool):
+		"""Reload the panel after the WorldVoice it edits has ended, and tell the user what that means.
+
+		lost: what the user just did is not carried out. Without that and without earlier changes, a
+		panel that shows the new WorldVoice needs no message.
+		"""
+		edited = self._edited
+		shown = self._reload()
+		changes = changesText() if edited or (lost and shown) else None
+		if self._reloadError is not None:
+			reportError(self._reloadError, changes)
+		elif not shown:
+			showError(*filter(None, (notWorldVoiceText(), changes)))
+		elif changes:
+			showError(changes)
 
 	def _alwaysUsable(self):
 		"""The controls that do not depend on the selected voice, but for Locale Name."""
@@ -299,11 +349,11 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 		except ValueError:
 			self._variantsChoice.Select(0)
 
-	@guardErrors(callback=gotErrorCallback)
+	@onRunningWorldVoice(navigates=True)
 	def onLocaleChanged(self, event):
 		self._updateVoicesSelection()
 
-	@guardErrors(callback=gotErrorCallback)
+	@onRunningWorldVoice()
 	def onVoiceChange(self, event):
 		locale = self._currentLocale()
 		if locale is None:
@@ -313,26 +363,26 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 		self._presenter.selectVoice(locale, voiceName)
 		self._showVoice(voiceName)
 
-	@guardErrors(callback=gotErrorCallback)
+	@onRunningWorldVoice()
 	def onVariantChange(self, event):
 		voiceName = self._getSelectedVoiceName()
 		if voiceName:
 			self._edited = True
 			self._presenter.setVariant(voiceName, self._variantsChoice.GetStringSelection())
 
-	@guardErrors(callback=gotErrorCallback)
+	@onRunningWorldVoice()
 	def onKeepEngineConsistentChange(self, event):
 		self._edited = True
 		self._presenter.setEngineConsistency(self._keepEngineConsistentCheckBox.GetValue())
 		self._showLocales()
 		self._updateVoicesSelection()
 
-	@guardErrors(callback=gotErrorCallback)
+	@onRunningWorldVoice()
 	def onKeepVoiceConsistentChange(self, event):
 		self._edited = True
 		self._presenter.setVoiceConsistency(self._keepConsistentCheckBox.GetValue())
 
-	@guardErrors(callback=gotErrorCallback)
+	@onRunningWorldVoice()
 	def onKeepParameterConsistentChange(self, event):
 		self._edited = True
 		self._presenter.setParameterConsistency(self._keepParameterConsistentCheckBox.GetValue())
@@ -363,23 +413,23 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 			self._edited = True
 			self._presenter.setParameter(voiceName, parameter, value)
 
-	@guardErrors(callback=gotErrorCallback)
+	@onRunningWorldVoice()
 	def onSpeechRateSliderScroll(self, event):
 		self._setParameter("rate", self._rateSlider.GetValue())
 
-	@guardErrors(callback=gotErrorCallback)
+	@onRunningWorldVoice()
 	def onPitchSliderScroll(self, event):
 		self._setParameter("pitch", self._pitchSlider.GetValue())
 
-	@guardErrors(callback=gotErrorCallback)
+	@onRunningWorldVoice()
 	def onVolumeSliderScroll(self, event):
 		self._setParameter("volume", self._volumeSlider.GetValue())
 
-	@guardErrors(callback=gotErrorCallback)
+	@onRunningWorldVoice()
 	def onInflectionSliderScroll(self, event):
 		self._setParameter("inflection", self._inflectionSlider.GetValue())
 
-	@guardErrors(callback=gotErrorCallback)
+	@onRunningWorldVoice()
 	def onRateBoostChange(self, event):
 		self._setParameter("rateBoost", self._rateBoostCheckBox.GetValue())
 
@@ -397,14 +447,16 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 		event.Skip()
 
 	def onSave(self):
-		# The dialog is not modal: the synth may have changed since it opened.
-		current = worldvoice_synth()
-		if self.disable or current is None:
+		if self.disable:
 			return
-		if current.voiceManager is not self._manager:
-			# NVDA rebuilt WorldVoice (e.g. after an audio device change); the panel edits the old one.
-			log.warning("WorldVoice restarted while the voice settings were open; role settings not saved")
-			return
+		if not self._isCurrent():
+			if not self._edited:
+				self._reload()  # So the panel is right after Apply.
+				return
+			log.warning("WorldVoice ended while the voice settings were open; role settings not saved")
+			self._followWorldVoice(lost=True)
+			# As below: the dialog stays open, for the user to check the settings.
+			raise ValueError("WorldVoice voice settings were not saved: WorldVoice has ended")
 		try:
 			self._presenter.apply()
 		except Exception as error:

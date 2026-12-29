@@ -302,30 +302,6 @@ def test_voice_and_parameter_consistency_reach_the_presenter(ui):
 	assert panel._rateSlider.value == 77
 
 
-def test_a_failing_handler_reports_the_error_and_reopens_the_dialog(ui):
-	panel = ui.panel
-
-	def broken(locale):
-		raise RuntimeError("voice table gone")
-
-	ui.presenter.voices = broken
-	dialog = SimpleNamespace(cancelled=[])
-	dialog.onCancel = dialog.cancelled.append
-	panel.top_level_parent = dialog
-
-	panel._localesChoice.Select(0)
-	fire(panel._localesChoice, "EVT_CHOICE", panel=panel)  # does not raise
-
-	((message, caption, style),) = ui.env.shown
-	assert "Details: voice table gone" in message
-	assert caption == "WorldVoice Setting Dialog - Error"
-	assert style == ui.env.wx.OK | ui.env.wx.ICON_ERROR
-	assert ("error", "Unhandled exception in SpeechRoleSettingsPanel.onLocaleChanged") in ui.env.logged
-	# gotErrorCallback: cancel this dialog and open a fresh one of the same type.
-	assert dialog.cancelled == [None]
-	assert ui.env.wx.called_after == [(ui.env.gui.mainFrame.popupSettingsDialog, (SimpleNamespace,))]
-
-
 def test_discard_drops_pending_edits_and_errors_stay_in_the_log(ui):
 	ui.panel.onDiscard()
 	assert ui.presenter.calls == [("discard",)]
@@ -445,6 +421,7 @@ def test_reload_without_worldvoice_empties_the_panel(ui, ended):
 	assert ui.panel._presenter is None
 	assert ui.panel._isCurrent() is False
 	assert ("discard",) not in ui.presenter.calls
+	assert ui.env.logged == []
 	assert_emptied(ui.panel)
 
 	rebuild(ui)
@@ -533,3 +510,213 @@ def test_a_panel_without_a_presenter_can_be_initialized_cancelled_and_destroyed(
 	assert event.skipped == 1
 	assert ui.env.shown == []
 	assert ui.presenter.calls == [("close",)]
+
+
+# What the user is told, always in one message box.
+
+CHANGES = (
+	"Changes made in the Speech Role panel since they were last applied may not have been saved. "
+	"Check the settings, and make the changes again if needed."
+)
+NOT_WORLDVOICE = "Your current speech synthesizer is not WorldVoice."
+
+
+def error_text(details):
+	return (
+		"An unexpected error occurred while processing your action.\n\n"
+		f"Details: {details}\n\n"
+		"A full stack trace has been written to the NVDA log."
+	)
+
+
+def assert_told(ui, *texts):
+	style = ui.env.wx.OK | ui.env.wx.ICON_ERROR
+	assert ui.env.shown == [("\n\n".join(texts), "WorldVoice Setting Dialog - Error", style)]
+	ui.env.shown.clear()
+
+
+# Every control that changes something: its attribute, its event and the presenter call it makes.
+CHANGING = {
+	"_voicesChoice": ("EVT_CHOICE", "selectVoice"),
+	"_variantsChoice": ("EVT_CHOICE", "setVariant"),
+	"_rateSlider": ("EVT_SLIDER", "setParameter"),
+	"_pitchSlider": ("EVT_SLIDER", "setParameter"),
+	"_volumeSlider": ("EVT_SLIDER", "setParameter"),
+	"_inflectionSlider": ("EVT_SLIDER", "setParameter"),
+	"_rateBoostCheckBox": ("EVT_CHECKBOX", "setParameter"),
+	"_keepEngineConsistentCheckBox": ("EVT_CHECKBOX", "setEngineConsistency"),
+	"_keepConsistentCheckBox": ("EVT_CHECKBOX", "setVoiceConsistency"),
+	"_keepParameterConsistentCheckBox": ("EVT_CHECKBOX", "setParameterConsistency"),
+}
+
+
+def use(ui, name):
+	fire(getattr(ui.panel, name), CHANGING[name][0], panel=ui.panel)
+
+
+def test_choosing_a_locale_after_a_rebuild_shows_its_new_voices_without_a_message(ui):
+	choose(ui.panel, ui.panel._localesChoice, 0)
+	manager = rebuild(ui, assigned={"zh": "mei"})
+	choose(ui.panel, ui.panel._localesChoice, 1)
+	assert ui.panel._presenter.manager is manager
+	assert ui.panel._localesChoice.GetStringSelection() == "Chinese"
+	assert ui.panel._voicesChoice.GetStringSelection() == "Mei (VE)"
+	assert ui.presenter.calls == [("close",)]
+	assert ui.env.shown == []
+
+
+def test_choosing_a_locale_after_a_rebuild_tells_about_earlier_changes(ui):
+	change_rate(ui)
+	rebuild(ui)
+	choose(ui.panel, ui.panel._localesChoice, 1)
+	assert_told(ui, CHANGES)
+	assert ui.panel._localesChoice.GetStringSelection() == "Chinese"
+
+
+@pytest.mark.parametrize("name", CHANGING)
+def test_a_change_after_a_rebuild_is_not_carried_out_and_the_user_is_told(ui, name):
+	choose(ui.panel, ui.panel._localesChoice, 0)
+	manager = rebuild(ui)
+	use(ui, name)
+	assert_told(ui, CHANGES)
+	assert ui.presenter.calls == [("close",)]
+	assert (ui.panel._presenter.manager, ui.panel._presenter.calls) == (manager, [])
+	assert ui.panel._localesChoice.GetStringSelection() == "English"
+	# The panel works again.
+	use(ui, name)
+	assert [call[0] for call in ui.panel._presenter.calls] == [CHANGING[name][1]]
+	assert ui.env.shown == []
+
+
+@pytest.mark.parametrize("edited", [False, True])
+@pytest.mark.parametrize("name", ["_localesChoice", *CHANGING])
+def test_any_action_with_another_synthesizer_empties_the_panel(ui, name, edited):
+	if edited:
+		change_rate(ui)
+	else:
+		choose(ui.panel, ui.panel._localesChoice, 0)
+	ui.presenter.calls.clear()
+	switch_away(ui)
+	if name == "_localesChoice":
+		choose(ui.panel, ui.panel._localesChoice, 1)
+	else:
+		use(ui, name)
+	assert_told(ui, NOT_WORLDVOICE, *([CHANGES] if edited else []))
+	assert ui.presenter.calls == [("close",)]
+	assert_emptied(ui.panel)
+
+
+@pytest.mark.parametrize("name", CHANGING)
+def test_a_change_that_fails_reloads_the_panel_and_reports_the_error(ui, name):
+	choose(ui.panel, ui.panel._localesChoice, 0)
+	ui.presenter.failing[CHANGING[name][1]] = RuntimeError("voice table gone")
+	use(ui, name)
+	assert_told(ui, error_text("voice table gone"), CHANGES)
+	assert any(
+		level == "error" and text.startswith("Unhandled exception in SpeechRoleSettingsPanel.on")
+		for level, text in ui.env.logged
+	)
+	assert ui.presenter.calls[-2:] == [("discard",), ("close",)]
+	assert ui.panel._isCurrent() is True
+	assert ui.panel._presenter is not ui.presenter
+	assert ui.panel._localesChoice.GetStringSelection() == "English"
+	assert ui.env.wx.called_after == []  # The dialog stays open.
+
+
+@pytest.mark.parametrize("edited", [False, True])
+def test_choosing_a_locale_that_fails_names_the_changes_only_if_there_are_any(ui, edited):
+	if edited:
+		change_rate(ui)
+	failures = [RuntimeError("busy")]
+
+	def voices(locale):
+		if failures:
+			raise failures.pop()
+		return VOICES[locale]
+
+	ui.presenter.voices = voices
+	choose(ui.panel, ui.panel._localesChoice, 1)
+	assert_told(ui, error_text("busy"), *([CHANGES] if edited else []))
+	assert ui.panel._voicesChoice.choices == ["no-select", "Mei (VE)"]
+
+
+def test_a_handler_and_a_reload_that_both_fail_give_one_message(ui):
+	def broken(locale):
+		raise RuntimeError("voice table gone")
+
+	ui.synth.voiceManager.shows = {"voices": broken}
+	ui.presenter.voices = broken
+	choose(ui.panel, ui.panel._localesChoice, 0)
+	assert_told(ui, error_text("voice table gone"))
+	assert_emptied(ui.panel)
+
+
+@pytest.mark.parametrize("edited", [False, True])
+def test_a_rebuilt_worldvoice_that_cannot_be_shown_is_an_error_not_another_synthesizer(ui, edited):
+	def broken(locale):
+		raise RuntimeError("voice table gone")
+
+	if edited:
+		change_rate(ui)
+	rebuild(ui, voices=broken)
+	choose(ui.panel, ui.panel._localesChoice, 0)
+	assert_told(ui, error_text("voice table gone"), *([CHANGES] if edited else []))
+	assert_emptied(ui.panel)
+	switch_away(ui)
+	choose(ui.panel, ui.panel._localesChoice, 0)
+	assert_told(ui, NOT_WORLDVOICE)
+
+
+def test_the_message_comes_after_the_reload(ui):
+	# When the box closes, the focus goes back to Locale Name in a panel that works.
+	change_rate(ui)
+	rebuild(ui)
+	ui.panel._localesChoice.focused = False
+	at_message = []
+	ui.env.gui.messageBox = lambda *args: at_message.append(
+		(ui.panel._isCurrent(), ui.panel._localesChoice.focused),
+	)
+	use(ui, "_rateSlider")
+	assert at_message == [(True, True)]
+
+
+@pytest.mark.parametrize("change_synth", [rebuild, switch_away])
+def test_save_without_changes_on_an_ended_worldvoice_is_silent(ui, change_synth):
+	choose(ui.panel, ui.panel._localesChoice, 0)
+	change_synth(ui)
+	ui.panel.onSave()
+	assert ui.presenter.calls == [("close",)]
+	assert ui.env.shown == []
+	if change_synth is rebuild:
+		assert ui.panel._isCurrent() is True  # Right after Apply.
+		assert ui.panel._presenter.calls == []
+	else:
+		assert_emptied(ui.panel)
+
+
+@pytest.mark.parametrize(
+	("change_synth", "texts"),
+	[(rebuild, [CHANGES]), (switch_away, [NOT_WORLDVOICE, CHANGES])],
+)
+def test_save_of_changes_to_an_ended_worldvoice_keeps_the_dialog_open_once(ui, change_synth, texts):
+	change_rate(ui)
+	ui.presenter.calls.clear()
+	change_synth(ui)
+	with pytest.raises(ValueError):  # NVDA keeps its settings dialog open only on ValueError
+		ui.panel.onSave()
+	assert_told(ui, *texts)
+	assert ui.presenter.calls == [("close",)]
+
+	ui.panel.onSave()
+	assert ui.env.shown == []
+	if change_synth is rebuild:
+		assert ui.panel._presenter.calls == [("apply",)]
+
+
+@pytest.mark.parametrize("change_synth", [rebuild, switch_away])
+def test_cancel_after_worldvoice_ended_raises_nothing(ui, change_synth):
+	change_rate(ui)
+	change_synth(ui)
+	ui.panel.onDiscard()
+	assert ui.env.shown == []
+	assert ui.presenter.calls[-1] == ("discard",)

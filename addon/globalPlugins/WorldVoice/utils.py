@@ -9,15 +9,24 @@ from logHandler import log
 addonHandler.initTranslation()
 
 
-def reportError(error):
-	"""Show the settings error dialog for error; the caller has written the stack trace to the log."""
+def reportError(error, extra: str | None = None):
+	"""Show the settings error dialog for error; the caller has written the stack trace to the log.
+
+	extra is one more paragraph for the end of the message.
+	"""
+	# Translators: The message of the dialog shown when a WorldVoice settings action fails.
+	message = _(
+		"An unexpected error occurred while processing your action.\n\n"
+		"Details: {err}\n\n"
+		"A full stack trace has been written to the NVDA log.",
+	).format(err=str(error))
+	showError(*filter(None, (message, extra)))
+
+
+def showError(*paragraphs: str):
+	"""Show paragraphs together in one settings error dialog."""
 	gui.messageBox(
-		# Translators: The message of the dialog shown when a WorldVoice settings action fails.
-		_(
-			"An unexpected error occurred while processing your action.\n\n"
-			"Details: {err}\n\n"
-			"A full stack trace has been written to the NVDA log.",
-		).format(err=str(error)),
+		"\n\n".join(paragraphs),
 		# Translators: The title of the dialog shown when a WorldVoice settings action fails.
 		_("WorldVoice Setting Dialog - Error"),
 		wx.OK | wx.ICON_ERROR,
