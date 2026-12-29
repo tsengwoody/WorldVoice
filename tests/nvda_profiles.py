@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from addon_loader import REF, load_definitions
-from nvda_stubs import CONFSPEC_SOURCE, is_boolean, worldvoice_conf
+from nvda_stubs import is_boolean, worldvoice_spec
 
 NVDA_SOURCE = REF / "nvda/source"
 NORMAL = "normal configuration"
@@ -37,14 +37,14 @@ class _Validator:
 		return str(value)
 
 	def get_default_value(self, spec):
-		default = self._parse(spec)[1]["default"]
+		default = self._parse(spec)[1]["default"].strip('"')
 		return None if default == "None" else self.check(spec, default)
 
 
 def _spec():
 	"""NVDA's speech section with the settings WorldVoice offers, and WorldVoice's own section."""
 	number = "integer(default=50,min=0,max=100)"
-	spec = {
+	return {
 		"speech": {
 			"synth": "string(default=WorldVoice)",
 			"WorldVoice": {
@@ -56,19 +56,8 @@ def _spec():
 				"uwv": "boolean(default=true)",
 			},
 		},
+		"WorldVoice": worldvoice_spec(),
 	}
-	log_switches = tuple(key for key in worldvoice_conf()["WorldVoice"]["log"] if key != "enable")
-	# The detection and pipeline keys play no part here; an empty table leaves their defaults to the add-on.
-	owners = {
-		"DETECTION_CONFSPEC": {},
-		"PIPELINE_CONFSPEC": {},
-		"LOG_SWITCHES": log_switches,
-		"VOICE_CONFSPEC": {"rate": number},
-	}
-	load_definitions(CONFSPEC_SOURCE, ["installConfspec"], owners)["installConfspec"](
-		SimpleNamespace(spec=spec),
-	)
-	return spec
 
 
 class Profile(dict):

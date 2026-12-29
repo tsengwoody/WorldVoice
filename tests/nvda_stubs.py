@@ -1,14 +1,14 @@
 """Stand-ins for NVDA modules, registered in sys.modules for one test."""
 
-import ast
 import builtins
-import copy
 import functools
+import importlib
 import re
 import sys
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
-from addon_loader import PRISTINE_WORLDVOICE, REF, WORLDVOICE, load_definitions, load_source
+import pytest
+from addon_loader import PRISTINE_WORLDVOICE, REF, WORLDVOICE, alias_package, load_source
 
 # The file whose installConfspec(conf) assigns conf.spec["WorldVoice"].
 CONFSPEC_SOURCE = WORLDVOICE / "confspec.py"
@@ -60,10 +60,10 @@ def worldvoice_conf(**sections):
 	NVDA's config returns a spec default for every key nobody stored, so a stub with every
 	default behaves like a fresh profile. Each keyword names a section and its values replace
 	those defaults; a key the section's confspec lacks raises KeyError, except in a section with
-	no keys of its own (engines, roles, voices), whose keys are data. The defaults are read from
-	the add-on sources, so a new key reaches every test that uses this stub.
+	no keys of its own (engines, roles, voices), whose keys are data. The defaults come
+	from the add-on's own confspec, so a new key reaches every test that uses this stub.
 	"""
-	conf = copy.deepcopy(_worldvoice_defaults())
+	conf = _section_defaults(worldvoice_spec())
 	for name, values in sections.items():
 		if name not in conf:
 			raise KeyError(f"The WorldVoice confspec has no {name!r} section")
@@ -74,148 +74,71 @@ def worldvoice_conf(**sections):
 	return NormalConf(WorldVoice=conf)
 
 
-@functools.cache
-def _worldvoice_defaults():
-	# conf.spec["WorldVoice"] = {...} in installConfspec(conf) of CONFSPEC_SOURCE.
-	for function in ast.parse(CONFSPEC_SOURCE.read_text(encoding="utf-8")).body:
-		if not (isinstance(function, ast.FunctionDef) and function.name == "installConfspec"):
-			continue
-		for node in function.body:
-			if (
-				isinstance(node, ast.Assign)
-				and isinstance(node.targets[0], ast.Subscript)
-				and ast.unparse(node.targets[0]) == "conf.spec['WorldVoice']"
-			):
-				return _section_defaults(node.value)
-	raise LookupError(f"installConfspec in {CONFSPEC_SOURCE.name} does not assign the WorldVoice confspec")
+class _AnyNames(ModuleType):
+	"""An NVDA module that has every name asked for: importing the add-on's modules calls none of them."""
+
+	def __getattr__(self, name):
+		if name.startswith("__"):
+			raise AttributeError(name)
+		return type(name, (), {})
 
 
-def _section_defaults(node):
-	defaults = {}
-	for key, value in zip(node.keys, node.values, strict=True):
-		if key is None:
-			defaults.update(_spread_defaults(value))
-		elif key.value != "__many__":
-			# __many__ only describes sections a profile may add; a fresh profile has none.
-			defaults[key.value] = (
-				_section_defaults(value) if isinstance(value, ast.Dict) else _value_default(value)
-			)
-	return defaults
-
-
-def _value_default(node):
-	if isinstance(node, ast.Constant):
-		return _confspec_default(node.value)
-	if isinstance(node, ast.Call) and ast.unparse(node.func) == "dict" and len(node.args) == 1:
-		return _spread_defaults(node.args[0])
-	raise ValueError(f"Unexpected confspec value: {ast.unparse(node)}")
+# The NVDA modules that confspec.py and the modules it takes its sections from import.
+_NVDA_MODULES = (
+	"addonHandler",
+	"characterProcessing",
+	"config",
+	"globalVars",
+	"languageHandler",
+	"logHandler",
+	"speech",
+	"speech.commands",
+	"speech.extensions",
+	"speechDictHandler",
+	"synthDriverHandler",
+)
+_PRISTINE_PACKAGE = "worldvoice_as_written"
 
 
 @functools.cache
-def pristine_stored_key_for():
-	"""pipeline/settings.py's stored_key_for as written, run with the STORED_WORDS it reads."""
-	path = PRISTINE_WORLDVOICE / "pipeline/settings.py"
-	return load_definitions(path, ["STORED_WORDS", "stored_key_for"], {})["stored_key_for"]
+def _pristine_modules():
+	"""confspec.py and every add-on module it imports, by name, loaded once from the source as written."""
+	with pytest.MonkeyPatch.context() as monkeypatch:
+		for name in _NVDA_MODULES:
+			monkeypatch.setitem(sys.modules, name, _AnyNames(name))
+		stubs = StubModules(monkeypatch)
+		stubs.translation()
+		configobj_stub(stubs)
+		alias_package(monkeypatch, _PRISTINE_PACKAGE, PRISTINE_WORLDVOICE)
+		prefix = _PRISTINE_PACKAGE + "."
+		try:
+			importlib.import_module(prefix + "confspec")
+		finally:
+			loaded = [name for name in sys.modules if name.startswith(prefix)]
+			# The imports registered these themselves, so monkeypatch would leave them behind.
+			modules = {name.removeprefix(prefix): sys.modules.pop(name) for name in loaded}
+	return modules
 
 
-def _spread_defaults(node):
-	source = ast.unparse(node)
-	if source == "DETECTION_CONFSPEC":
-		spec = _top_level_value(WORLDVOICE / "languageDetection/settings.py", source)
-		return {key: _confspec_default(validator) for key, validator in _detection_confspec(spec).items()}
-	if source == "PIPELINE_CONFSPEC":
-		# Built from the PipelineSettingSpec(key, kind, default, ...) table, under each key's stored
-		# key, without the ordering-only entries (pipeline_config=False) NVDA stores as driver settings.
-		table = _top_level_value(WORLDVOICE / "pipeline/settings.py", "PIPELINE_SETTINGS")
-		stored_key_for = pristine_stored_key_for()
-		return {
-			stored_key_for(ast.literal_eval(spec.args[0])): ast.literal_eval(spec.args[2])
-			for spec in table.elts
-			if not any(
-				keyword.arg == "pipeline_config" and ast.literal_eval(keyword.value) is False
-				for keyword in spec.keywords
-			)
-		}
-	if (
-		isinstance(node, ast.DictComp)
-		and ast.unparse(node.key) == "key"
-		and ast.unparse(node.generators[0].iter) == "LOG_SWITCHES"
-	):
-		# One log switch per Stage(log_key, fn) in pipeline STAGES, except log_switch=False ones,
-		# and one per key of a stage's also_logged_by, each under its stored key.
-		stages = _top_level_value(WORLDVOICE / "pipeline/registry.py", "STAGES")
-		value = _value_default(node.value)
-		stored_key_for = pristine_stored_key_for()
-		keys = {}
-		for stage in stages.elts:
-			options = {keyword.arg: ast.literal_eval(keyword.value) for keyword in stage.keywords}
-			if options.get("log_switch", True) is False:
-				continue
-			for key in (*options.get("also_logged_by", ()), ast.literal_eval(stage.args[0])):
-				keys[stored_key_for(key)] = value
-		return keys
-	raise ValueError(f"Unexpected confspec entries: {source}")
+def pristine_module(name):
+	"""The add-on's module called name, such as "pipeline.settings", as written, to build fixtures from."""
+	return _pristine_modules()[name]
 
 
-def _detection_confspec(node):
-	"""DETECTION_CONFSPEC: its literal entries, and one entry per row of the script table for a
-	{row.<field>: f"...{row.<field>}..." for row in DETECTION_SCRIPTS} spread into it (no if)."""
-	spec = {}
-	for key, value in zip(node.keys, node.values, strict=True):
-		if key is not None:
-			spec[ast.literal_eval(key)] = ast.literal_eval(value)
-		elif (
-			isinstance(value, ast.DictComp)
-			and len(value.generators) == 1
-			and ast.unparse(value.generators[0].iter) == "DETECTION_SCRIPTS"
-			# A filter would drop rows the stub keeps; an async loop is no plain table walk.
-			and not value.generators[0].ifs
-			and not value.generators[0].is_async
-		):
-			name = value.generators[0].target.id
-			for row in _detection_scripts():
-				spec[_row_value(value.key, name, row)] = _row_value(value.value, name, row)
-		else:
-			raise ValueError(f"Unexpected detection confspec entries: {ast.unparse(value)}")
-	return spec
+def worldvoice_spec():
+	"""A new copy of the [WorldVoice] section that installConfspec gives NVDA."""
+	conf = SimpleNamespace(spec={})
+	pristine_module("confspec").installConfspec(conf)
+	return conf.spec["WorldVoice"]
 
 
-def _row_value(node, name, row):
-	"""A field of row (name.field), a constant, or an f-string of them."""
-	if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == name:
-		return row[node.attr]
-	if isinstance(node, ast.Constant):
-		return node.value
-	if isinstance(node, ast.JoinedStr):
-		return "".join(
-			str(_row_value(part.value if isinstance(part, ast.FormattedValue) else part, name, row))
-			for part in node.values
-		)
-	raise ValueError(f"Unexpected detection confspec expression: {ast.unparse(node)}")
-
-
-def _detection_scripts():
-	"""The DetectionScript(...) rows of scriptLanguages.py, each as a dict of its fields."""
-	path = WORLDVOICE / "languageDetection/scriptLanguages.py"
-	(fields,) = [
-		[item.target.id for item in node.body if isinstance(item, ast.AnnAssign)]
-		for node in ast.parse(path.read_text(encoding="utf-8")).body
-		if isinstance(node, ast.ClassDef) and node.name == "DetectionScript"
-	]
-	rows = []
-	for call in _top_level_value(path, "DETECTION_SCRIPTS").elts:
-		row = dict(zip(fields, (ast.literal_eval(argument) for argument in call.args), strict=False))
-		row.update({keyword.arg: ast.literal_eval(keyword.value) for keyword in call.keywords})
-		rows.append(row)
-	return rows
-
-
-def _top_level_value(path, name):
-	for node in ast.parse(path.read_text(encoding="utf-8")).body:
-		targets = node.targets if isinstance(node, ast.Assign) else [getattr(node, "target", None)]
-		if any(getattr(target, "id", None) == name for target in targets):
-			return node.value
-	raise LookupError(f"{path.name} assigns no {name}")
+def _section_defaults(spec):
+	# __many__ only describes sections a profile may add; a fresh profile has none.
+	return {
+		key: _section_defaults(value) if isinstance(value, dict) else _confspec_default(value)
+		for key, value in spec.items()
+		if key != "__many__"
+	}
 
 
 def _confspec_default(validator):

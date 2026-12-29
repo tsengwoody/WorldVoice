@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 from addon_loader import WORLDVOICE, alias_package, load_source
-from nvda_stubs import StubModules, _confspec_default, worldvoice_conf
+from nvda_stubs import StubModules, worldvoice_conf
 
 SETTINGS = WORLDVOICE / "languageDetection/settings.py"
 SCRIPT_LANGUAGES = WORLDVOICE / "languageDetection/scriptLanguages.py"
@@ -136,21 +136,6 @@ def test_confspec_and_script_keys_keep_the_stored_names_and_defaults(env):
 		"Arabic": "arabicCharactersLanguage",
 		"Cyrillic": "cyrillicCharactersLanguage",
 		"Devanagari": "devanagariCharactersLanguage",
-	}
-
-
-def test_the_config_stub_reads_the_detection_defaults_from_the_table(monkeypatch):
-	# Every test that builds a fresh profile with worldvoice_conf gets exactly the keys and defaults
-	# of the real DETECTION_CONFSPEC: no key NVDA lacks, none missing.
-	module = load_settings_module(monkeypatch)
-	switching = worldvoice_conf()["WorldVoice"]["autoLanguageSwitching"]
-	assert {key: switching[key] for key in module.DETECTION_CONFSPEC} == {
-		key: _confspec_default(validator) for key, validator in module.DETECTION_CONFSPEC.items()
-	}
-	assert set(switching) - set(module.DETECTION_CONFSPEC) == {
-		"keepMainLocaleVoiceConsistent",
-		"keepMainLocaleParameterConsistent",
-		"keepMainLocaleEngineConsistent",
 	}
 
 

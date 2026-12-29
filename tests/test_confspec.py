@@ -1,29 +1,16 @@
-"""The [WorldVoice] confspec: its sections, in order, and the owners each one comes from."""
+"""The [WorldVoice] confspec NVDA gets: its sections, in order, and the owners each one comes from."""
 
 import ast
-from types import SimpleNamespace
 
-from addon_loader import load_definitions
-from nvda_stubs import CONFSPEC_SOURCE
+from nvda_stubs import CONFSPEC_SOURCE, pristine_module, worldvoice_spec
+from pipeline_harness import LOG_SWITCH_ORDER
 
-OWNERS = {
-	"DETECTION_CONFSPEC": {"a": "string(default=x)"},
-	"PIPELINE_CONFSPEC": {"p": "integer(default=1)"},
-	"LOG_SWITCHES": ("s1", "s2"),
-	"VOICE_CONFSPEC": {"rate": "integer(default=50)"},
-}
-
-
-def install_confspec():
-	return load_definitions(CONFSPEC_SOURCE, ["installConfspec"], dict(OWNERS))["installConfspec"]
+PERCENT = "integer(default=50,min=0,max=100)"
 
 
 def test_confspec_sections():
-	conf = SimpleNamespace(spec={"speech": {}})
-	install_confspec()(conf)
-	# Only the WorldVoice section is set; NVDA's own sections stay.
-	assert list(conf.spec) == ["speech", "WorldVoice"]
-	spec = conf.spec["WorldVoice"]
+	# These are the keys and defaults of every user's nvda.ini.
+	spec = worldvoice_spec()
 	assert list(spec) == [
 		"autoLanguageSwitching",
 		"pipeline",
@@ -33,25 +20,35 @@ def test_confspec_sections():
 		"completion",
 		"voices",
 	]
-	assert spec["autoLanguageSwitching"] == {
-		"a": "string(default=x)",
-		"keepMainLocaleVoiceConsistent": "boolean(default=true)",
-		"keepMainLocaleParameterConsistent": "boolean(default=false)",
-		"keepMainLocaleEngineConsistent": "boolean(default=true)",
-	}
-	assert spec["pipeline"] == {"p": "integer(default=1)"}
-	# A copy: NVDA's config may change its spec without changing the owner's table.
-	assert spec["pipeline"] is not OWNERS["PIPELINE_CONFSPEC"]
+	# test_detection_settings.py and test_pipeline_settings_service.py pin the two tables used here.
+	detection = pristine_module("languageDetection.settings").DETECTION_CONFSPEC
+	pipeline = pristine_module("pipeline.settings").PIPELINE_CONFSPEC
+	assert list(spec["autoLanguageSwitching"].items()) == [
+		*detection.items(),
+		("keepMainLocaleVoiceConsistent", "boolean(default=true)"),
+		("keepMainLocaleParameterConsistent", "boolean(default=false)"),
+		("keepMainLocaleEngineConsistent", "boolean(default=true)"),
+	]
+	assert spec["pipeline"] == pipeline
 	assert spec["role"] == {}
 	assert spec["engine"] == {"__many__": "boolean(default=false)"}
-	assert spec["log"] == {
-		"enable": "boolean(default=false)",
-		"s1": "boolean(default=false)",
-		"s2": "boolean(default=false)",
-	}
+	assert list(spec["log"].items()) == [
+		(key, "boolean(default=false)") for key in ("enable", *LOG_SWITCH_ORDER)
+	]
 	assert spec["completion"] == {"legacyDone": "boolean(default=false)"}
-	assert spec["voices"] == {"__many__": {"rate": "integer(default=50)"}}
-	assert spec["voices"]["__many__"] is not OWNERS["VOICE_CONFSPEC"]
+	assert spec["voices"] == {
+		"__many__": {
+			"rate": PERCENT,
+			"pitch": PERCENT,
+			"volume": PERCENT,
+			"variant": "string(default=default)",
+			"inflection": PERCENT,
+			"rateBoost": "boolean(default=False)",
+		},
+	}
+	# A copy: NVDA's config may change its spec without changing the owner's table.
+	assert spec["pipeline"] is not pipeline
+	assert spec["voices"]["__many__"] is not worldvoice_spec()["voices"]["__many__"]
 
 
 def test_confspec_receives_conf():
@@ -61,5 +58,3 @@ def test_confspec_receives_conf():
 	assert [
 		ast.unparse(node) for node in imports if not isinstance(node, ast.ImportFrom) or node.level != 1
 	] == []
-	(function,) = [node for node in tree.body if isinstance(node, ast.FunctionDef)]
-	assert (function.name, [arg.arg for arg in function.args.args]) == ("installConfspec", ["conf"])

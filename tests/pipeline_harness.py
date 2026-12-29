@@ -16,7 +16,7 @@ from nvda_stubs import (
 	StubModules,
 	configobj_stub,
 	nvda_extension_points,
-	pristine_stored_key_for,
+	pristine_module,
 	worldvoice_conf,
 )
 
@@ -232,7 +232,7 @@ def load_pipeline_module(monkeypatch, settings):
 	settingsModule = stubs.module("synthDrivers.WorldVoice.pipeline.settings")
 	settingsModule.pipeline_settings = SimpleNamespace(effective=lambda supports_roles: settings)
 	# The real derivation, so the stages read their log switches under the stored keys.
-	settingsModule.stored_key_for = pristine_stored_key_for()
+	settingsModule.stored_key_for = pristine_module("pipeline.settings").stored_key_for
 
 	load_source(monkeypatch, "synthDrivers.WorldVoice.pipeline", WORLDVOICE / "pipeline/__init__.py")
 	# The stage table imports every stage module.
