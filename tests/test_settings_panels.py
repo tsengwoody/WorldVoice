@@ -429,7 +429,7 @@ def test_engine_panel_saves_into_the_configuration_loaded_after_a_reset(monkeypa
 
 	assert [caption for _message, caption, _style in env.shown] == ["Speech Engine Change"]
 	assert (old, new) == (with_engines(SAPI5="True"), with_engines(OneCore=True, SAPI5=True, VE=False))
-	assert env.queued == [("event queue", env.restart)]
+	assert env.queued == [("event queue", env.panels.engine.restartOnceDialogsClose)]
 
 
 def test_engine_panel_refuses_to_save_with_no_engine_enabled(monkeypatch):
@@ -478,9 +478,36 @@ def test_engine_panel_change_confirmed_restarts_after_every_panel_has_saved(monk
 	env.gui.mainFrame.onSaveConfigurationCommand = lambda event: order.append(("save", list(env.queued)))
 	panel.postSave()
 	assert order == [("save", [])]
-	assert env.queued == [("event queue", env.restart)]
+	assert env.queued == [("event queue", env.panels.engine.restartOnceDialogsClose)]
 	panel.postSave()
 	assert (len(order), len(env.queued)) == (1, 1)
+
+
+def test_the_restart_waits_until_no_question_is_open(monkeypatch):
+	# The same OK can also export the log. NVDA refuses to restart while the dialogs of the export are open.
+	env = engine_env(monkeypatch, {}, answers=[YES])
+	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
+	panel._checkBoxes["VE"].SetValue(True)
+	assert press_ok_or_apply(panel)
+	((_queue, restart),) = env.queued
+	env.modal_dialogs.append("where to save the log")
+	restart()
+	for _ in range(2):
+		assert (env.restarts, len(env.later)) == ([], 1)
+		env.later.pop()()
+	env.modal_dialogs.clear()
+	env.later.pop()()
+	assert (env.restarts, env.later) == ([[]], [])
+
+
+def test_the_restart_does_not_wait_without_a_question(monkeypatch):
+	env = engine_env(monkeypatch, {}, answers=[YES])
+	panel, _sizer = build(env, "SpeechEngineSettingsPanel")
+	panel._checkBoxes["VE"].SetValue(True)
+	assert press_ok_or_apply(panel)
+	((_queue, restart),) = env.queued
+	restart()
+	assert (env.restarts, env.later) == ([[]], [])
 
 
 def press_ok_or_apply(panel, *, later_panel_fails=False):
@@ -519,7 +546,10 @@ def test_engine_panel_restarts_after_the_next_save_when_another_panel_failed(mon
 	assert env.queued == []
 	assert press_ok_or_apply(panel)
 	assert len(env.shown) == 1
-	assert (env.popped, env.queued) == (["save configuration"], [("event queue", env.restart)])
+	assert (env.popped, env.queued) == (
+		["save configuration"],
+		[("event queue", env.panels.engine.restartOnceDialogsClose)],
+	)
 
 
 def test_engine_panel_taking_the_change_back_with_no_also_takes_back_the_restart(monkeypatch):

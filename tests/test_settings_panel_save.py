@@ -44,7 +44,7 @@ def env():
 			eventQueue=object(),
 			queueFunction=lambda queue, function: calls.append(("queue", function)),
 		),
-		"core": types.SimpleNamespace(restart=lambda: None),
+		"restartOnceDialogsClose": lambda: None,
 		"engine_switches": switches,
 		"get_engine_enabled": lambda name, section: section[name],
 		"Mapping": dict,
@@ -80,7 +80,7 @@ def test_engine_change_writes_flags_before_saving_and_restarting(env):
 	panel.postSave()
 
 	stored = {"VE": True, "OneCore": False, "SAPI5": False}
-	assert env.calls == [("store", stored), ("save",), ("queue", env.core.restart)]
+	assert env.calls == [("store", stored), ("save",), ("queue", env.restartOnceDialogsClose)]
 	assert env.switches.values == stored
 
 

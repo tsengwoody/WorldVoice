@@ -6,6 +6,7 @@ import gui
 import queueHandler
 import wx
 from gui import guiHelper
+from gui.message import isModalMessageBoxActive
 from gui.settingsDialogs import PANEL_DESCRIPTION_WIDTH, SettingsPanel
 from synthDrivers.WorldVoice.engineRegistry import (
 	ENGINE_SPECS,
@@ -20,6 +21,18 @@ from ..utils import engineNotice, waitingNotice
 from .base import storeSwitches
 
 addonHandler.initTranslation()
+
+
+def restartOnceDialogsClose():
+	"""Restart NVDA once no modal dialog of it is open: until then it refuses, and only its log says so.
+
+	The export of the pipeline log, asked for in the same OK, shows its dialogs before the event queue
+	runs this.
+	"""
+	if isModalMessageBoxActive():
+		core.callLater(200, restartOnceDialogsClose)
+	else:
+		core.restart()
 
 
 class SpeechEngineSettingsPanel(SettingsPanel):
@@ -112,4 +125,4 @@ class SpeechEngineSettingsPanel(SettingsPanel):
 		if self._restart:
 			self._restart = False
 			gui.mainFrame.onSaveConfigurationCommand(None)
-			queueHandler.queueFunction(queueHandler.eventQueue, core.restart)
+			queueHandler.queueFunction(queueHandler.eventQueue, restartOnceDialogsClose)

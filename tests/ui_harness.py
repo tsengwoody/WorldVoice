@@ -831,7 +831,13 @@ def gui_stubs(monkeypatch, *, answers=None):
 	)
 	gui = stubs.module("gui", messageBox=message_box, mainFrame=main_frame, _isDebug=lambda: False)
 	gui.__path__ = []
-	stubs.module("gui.message", displayDialogAsModal=lambda dialog: dialog.ShowModal())
+	# modal_dialogs holds what NVDA counts as an open question.
+	modal_dialogs = []
+	stubs.module(
+		"gui.message",
+		displayDialogAsModal=lambda dialog: dialog.ShowModal(),
+		isModalMessageBoxActive=lambda: bool(modal_dialogs),
+	)
 	gui.guiHelper = stubs.module("gui.guiHelper", BoxSizerHelper=BoxSizerHelper)
 	gui.nvdaControls = stubs.module(
 		"gui.nvdaControls",
@@ -865,6 +871,7 @@ def gui_stubs(monkeypatch, *, answers=None):
 		answers=answers,
 		logged=logged,
 		popped=popped,
+		modal_dialogs=modal_dialogs,
 	)
 
 
@@ -968,8 +975,13 @@ def load_settings_dialog(
 	env.current = [synth]
 	env.queued = []
 	env.beeps = []
-	env.restart = lambda: None
-	stubs.module("core", restart=env.restart)
+	env.restarts, env.later = [], []
+	env.restart = lambda: env.restarts.append(list(env.modal_dialogs))
+	stubs.module(
+		"core",
+		restart=env.restart,
+		callLater=lambda delay, function: env.later.append(function),
+	)
 	stubs.module("tones", beep=lambda *args: env.beeps.append(args))
 	stubs.module(
 		"queueHandler",
