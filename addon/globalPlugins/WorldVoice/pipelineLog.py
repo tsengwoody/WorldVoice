@@ -5,6 +5,7 @@ from pathlib import Path
 import addonHandler
 import gui
 import wx
+from gui.message import displayDialogAsModal
 from logHandler import log
 from synthDrivers.WorldVoice.globalSwitches import log_switches
 from synthDrivers.WorldVoice.pipeline.registry import pl
@@ -36,11 +37,15 @@ class PipelineLogService:
 			log.error("WorldVoice: exporting the pipeline log failed", exc_info=True)
 
 
-def exportWithDialog(pipelineLogFile=None):
-	"""Ask where to save the pipeline log, move it there and report the result."""
+def exportWithDialog(pipelineLogFile=None) -> None:
+	"""Ask where to save the pipeline log, move it there and report the result.
+
+	NVDA comes to the front for a dialog and gives the focus back only if the dialog has no parent, so
+	none of them gets one.
+	"""
 	pipelineLogFile = pipelineLogFile or pl
 	with wx.FileDialog(
-		gui.mainFrame,
+		None,
 		# Translators: The title of the Export pipeline log file window
 		message=_("Export pipeline log files..."),
 		defaultDir="",
@@ -48,21 +53,20 @@ def exportWithDialog(pipelineLogFile=None):
 		wildcard="csv files (*.csv)|*.csv",
 		style=wx.FD_SAVE | wx.FD_OVERWRITE_PROMPT,
 	) as entryDialog:
-		if entryDialog.ShowModal() != wx.ID_OK:
+		if displayDialogAsModal(entryDialog) != wx.ID_OK:
 			return
 		dst = Path(entryDialog.GetPath())
 
 	try:
 		pipelineLogFile.move_to(dst)
-		wx.MessageBox(
-			_("Log exported to:\n{}").format(dst),
-			_("Success"),
-			style=wx.OK | wx.ICON_INFORMATION,
-		)
-	except Exception as e:  # noqa: BLE001 - reported to the user
-		wx.LogError(
-			_("Cannot export log to {}:\n{}").format(dst, e),
-		)
+	except Exception as e:
+		log.error(f"WorldVoice: cannot export the pipeline log to {dst}", exc_info=True)
+		text, caption = _("Cannot export log to {}:\n{}").format(dst, e), _("Speech Pipeline Logging")
+		icon = wx.ICON_ERROR
+	else:
+		text, caption = _("Log exported to:\n{}").format(dst), _("Success")
+		icon = wx.ICON_INFORMATION
+	gui.messageBox(text, caption, wx.OK | icon)
 
 
 pipelineLogService = PipelineLogService()

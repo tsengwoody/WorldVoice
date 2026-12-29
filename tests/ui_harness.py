@@ -829,6 +829,7 @@ def gui_stubs(monkeypatch, *, answers=None):
 	)
 	gui = stubs.module("gui", messageBox=message_box, mainFrame=main_frame, _isDebug=lambda: False)
 	gui.__path__ = []
+	stubs.module("gui.message", displayDialogAsModal=lambda dialog: dialog.ShowModal())
 	gui.guiHelper = stubs.module("gui.guiHelper", BoxSizerHelper=BoxSizerHelper)
 	gui.nvdaControls = stubs.module(
 		"gui.nvdaControls",

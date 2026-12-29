@@ -2,7 +2,6 @@
 
 import sys
 import types
-from pathlib import Path
 
 import pytest
 from addon_loader import ADDON, WORLDVOICE, load_definitions, load_source
@@ -19,16 +18,23 @@ def load_service(monkeypatch, answers=None, conf=None):
 	"""The real pipelineLog.py over the real switches in conf."""
 	answers = answers or []
 	asked = []
+
+	def display(dialog):
+		asked.append(("shown by NVDA", dialog))
+		return dialog.ShowModal()
+
 	stubs = {
 		"config": types.SimpleNamespace(conf=worldvoice_conf() if conf is None else conf),
 		"gui": types.SimpleNamespace(
-			mainFrame=None,
+			mainFrame="NVDA's main window",
 			messageBox=lambda *args: asked.append(args) or answers.pop(0),
 		),
+		# NVDA 2024.1 has displayDialogAsModal only here.
+		"gui.message": types.SimpleNamespace(displayDialogAsModal=display),
 		"wx": types.SimpleNamespace(YES=2, NO=8, CANCEL=16),
 		"logHandler": types.SimpleNamespace(
 			log=types.SimpleNamespace(
-				error=lambda *a, **k: asked.append("logged"),
+				error=lambda message, exc_info=False: asked.append(("logged", message, exc_info)),
 				debugWarning=lambda message: None,
 			),
 		),
@@ -62,7 +68,7 @@ def test_service_switches_config_and_swallows_export_errors(monkeypatch):
 	service.disable()
 	assert conf["WorldVoice"]["log"]["enable"] is False
 	service.export()
-	assert asked == ["logged"]
+	assert asked == [("logged", "WorldVoice: exporting the pipeline log failed", True)]
 
 
 def test_service_reads_an_invalid_enable_flag_as_off(monkeypatch):
@@ -152,6 +158,7 @@ class Dialog:
 		self.answer, self.path = answer, path
 
 	def __call__(self, *args, **kwargs):
+		self.arguments = (args, kwargs)
 		return self
 
 	def __enter__(self):
@@ -167,35 +174,71 @@ class Dialog:
 		return self.path
 
 
-@pytest.mark.parametrize("outcome", ["cancel", "ok", "fail"])
-def test_export_with_dialog(monkeypatch, tmp_path, outcome):
-	module, _, _ = load_service(monkeypatch)
-	shown = []
-	path = str(tmp_path / "out.csv")
-	monkeypatch.setattr(
-		module,
-		"wx",
-		types.SimpleNamespace(
-			FileDialog=Dialog(5100 if outcome != "cancel" else 5101, path),
-			ID_OK=5100,
-			FD_SAVE=1,
-			FD_OVERWRITE_PROMPT=2,
-			OK=4,
-			ICON_INFORMATION=8,
-			MessageBox=lambda *args, **kwargs: shown.append("message"),
-			LogError=lambda message: shown.append("error"),
-		),
+OK, INFORMATION, ERROR = 4, 8, 16
+
+
+def exporting(monkeypatch, tmp_path, *, answer=5100, failure=None, answers=(None,)):
+	"""An export to path: run() does it; moved has the places of the log, met what the user and NVDA met."""
+	module, _, met = load_service(monkeypatch, list(answers))
+	path = tmp_path / "out.csv"
+	dialog = Dialog(answer, str(path))
+	# No MessageBox and no LogError: both go around NVDA.
+	wx = types.SimpleNamespace(
+		FileDialog=dialog,
+		ID_OK=5100,
+		FD_SAVE=1,
+		FD_OVERWRITE_PROMPT=2,
+		OK=OK,
+		ICON_INFORMATION=INFORMATION,
+		ICON_ERROR=ERROR,
 	)
+	monkeypatch.setattr(module, "wx", wx)
 	moved = []
 
 	def move_to(dst):
-		if outcome == "fail":
-			raise OSError("disk")
+		if failure:
+			raise failure
 		moved.append(dst)
 
-	module.exportWithDialog(types.SimpleNamespace(move_to=move_to))
-	assert moved == ([Path(path)] if outcome == "ok" else [])
-	assert shown == {"cancel": [], "ok": ["message"], "fail": ["error"]}[outcome]
+	def run():
+		module.exportWithDialog(types.SimpleNamespace(move_to=move_to))
+
+	return types.SimpleNamespace(run=run, dialog=dialog, path=path, moved=moved, met=met)
+
+
+def test_the_file_dialog_is_shown_by_nvda_without_a_parent(monkeypatch, tmp_path):
+	# NVDA comes to the front, and gives the focus back, only for a dialog without a parent.
+	export = exporting(monkeypatch, tmp_path, answer=5101)
+	export.run()
+	args, _ = export.dialog.arguments
+	assert args == (None,)
+	assert (export.met, export.moved) == ([("shown by NVDA", export.dialog)], [])
+
+
+def test_the_result_of_the_export_is_shown_in_nvdas_message_box(monkeypatch, tmp_path):
+	# Without a parent, for the same reason.
+	export = exporting(monkeypatch, tmp_path)
+	export.run()
+	assert export.moved == [export.path]
+	assert export.met[1:] == [(f"Log exported to:\n{export.path}", "Success", OK | INFORMATION)]
+
+
+def test_a_failed_export_is_shown_and_logged(monkeypatch, tmp_path):
+	export = exporting(monkeypatch, tmp_path, failure=OSError("disk"))
+	export.run()
+	assert export.met[1:] == [
+		("logged", f"WorldVoice: cannot export the pipeline log to {export.path}", True),
+		(f"Cannot export log to {export.path}:\ndisk", "Speech Pipeline Logging", OK | ERROR),
+	]
+
+
+def test_a_failing_message_box_is_no_failed_export(monkeypatch, tmp_path):
+	# The stand-in has no answer left, so the box fails after the log was moved.
+	export = exporting(monkeypatch, tmp_path, answers=())
+	with pytest.raises(IndexError):
+		export.run()
+	assert export.moved == [export.path]
+	assert [entry[1] for entry in export.met[1:]] == ["Success"]
 
 
 def test_move_to_exports_a_log_that_was_never_written(log_module, tmp_path):
