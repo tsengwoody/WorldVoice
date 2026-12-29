@@ -16,10 +16,19 @@ VOICES = {
 
 
 class Presenter:
+	"""One edit of manager's voice settings; as the real store does, it refuses a second open one.
+
+	manager.shows replaces attributes, such as locale_names, for a WorldVoice with other settings.
+	"""
+
 	def __init__(self, manager, *, speechSection, setMainVoice):
+		if getattr(manager, "edited_by", None) is not None:
+			raise RuntimeError("A voice settings edit is already open")
+		manager.edited_by = self
 		self.manager = manager
 		self.setMainVoice = setMainVoice
 		self.calls = []
+		self.failing = {}
 		self.keepEngine, self.keepVoice, self.keepParameters = True, False, True
 		self.assigned = {"en": "tom"}
 		self.locale_names = [("en", "English"), ("zh", "Chinese")]
@@ -36,6 +45,7 @@ class Presenter:
 			"mei": SimpleNamespace(rate=1, pitch=2, volume=3, inflection=4, rateBoost=False, variant="gone"),
 		}
 		self.supported = {"eva": {"inflection", "rateBoost"}, "tom": set(), "mei": set()}
+		vars(self).update(getattr(manager, "shows", {}))
 
 	def locales(self):
 		return list(self.locale_names)
@@ -71,9 +81,17 @@ class Presenter:
 	)
 
 	def __getattr__(self, name):
-		if name in self.RECORDED:
-			return lambda *args: self.calls.append((name, *args))
-		raise AttributeError(name)
+		if name not in self.RECORDED:
+			raise AttributeError(name)
+
+		def call(*args):
+			self.calls.append((name, *args))
+			if name in self.failing:
+				raise self.failing[name]
+			if name == "close":
+				self.manager.edited_by = None
+
+		return call
 
 
 @pytest.fixture
@@ -87,6 +105,40 @@ def ui(monkeypatch):
 	panel.makeSettings(sizer)
 	panel.postInit()
 	return SimpleNamespace(env=env, panel=panel, sizer=sizer, presenter=panel._presenter, synth=synth)
+
+
+def rebuild(ui, **shows):
+	"""NVDA ends WorldVoice and starts it again while the panel is open; return the new manager."""
+	manager = SimpleNamespace(name="new manager", shows=shows)
+	ui.env.current[0] = SimpleNamespace(name="WorldVoice", voiceManager=manager)
+	return manager
+
+
+def switch_away(ui):
+	ui.env.current[0] = SimpleNamespace(name="espeak")
+
+
+def change_rate(ui):
+	"""Leave an edit of tom's rate that is not saved."""
+	choose(ui.panel, ui.panel._localesChoice, 0)
+	ui.panel._rateSlider.SetValue(15)
+	fire(ui.panel._rateSlider, "EVT_SLIDER", panel=ui.panel)
+
+
+def options(panel):
+	return [
+		panel._keepEngineConsistentCheckBox,
+		panel._keepConsistentCheckBox,
+		panel._keepParameterConsistentCheckBox,
+	]
+
+
+def assert_emptied(panel):
+	"""Nothing is shown and nothing can be changed; Locale Name stays enabled, since it holds the focus."""
+	assert (panel._localesChoice.choices, panel._localesChoice.enabled) == ([], True)
+	assert (panel._voicesChoice.choices, panel._variantsChoice.choices) == ([], [])
+	controls = [panel._voicesChoice, panel._variantsChoice, *sliders(panel), panel._rateBoostCheckBox]
+	assert not any(control.enabled for control in controls + options(panel))
 
 
 def choose(panel, choice, index):
@@ -314,3 +366,170 @@ def test_controls_used_before_choosing_a_locale_change_nothing(ui):
 	fire(panel._rateSlider, "EVT_SLIDER", panel=panel)
 	assert ui.presenter.calls == []
 	assert ui.env.shown == []
+
+
+# Loading the panel again in place: NVDA may rebuild WorldVoice while the dialog is open.
+
+
+def test_reload_edits_the_new_worldvoice_and_shows_its_settings(ui):
+	panel, old = ui.panel, ui.presenter
+	choose(panel, panel._localesChoice, 0)
+	manager = rebuild(
+		ui,
+		locale_names=[("de", "German"), ("en", "English")],
+		assigned={"en": "eva"},
+		keepEngine=False,
+		keepVoice=True,
+		keepParameters=False,
+	)
+	assert panel._isCurrent() is False
+
+	assert panel._reload() is True
+
+	assert panel._isCurrent() is True
+	assert panel._presenter.manager is manager
+	assert old.calls == [("close",)]  # Its WorldVoice has ended: nothing left to undo there.
+	assert panel._localesChoice.choices == ["German", "English"]
+	assert panel._localesChoice.GetStringSelection() == "English"
+	assert panel._voicesChoice.GetStringSelection() == "Eva (OneCore)"
+	assert [slider.value for slider in sliders(panel)] == [10, 20, 30, 40]
+	assert all(slider.enabled for slider in sliders(panel))
+	assert [option.value for option in options(panel)] == [False, True, False]
+
+
+def test_reload_for_the_same_worldvoice_undoes_the_pending_edits_first(ui):
+	# The store allows one open edit, so the old one has to be closed before the next.
+	change_rate(ui)
+	assert ui.panel._reload() is True
+	assert ui.presenter.calls[-2:] == [("discard",), ("close",)]
+	assert ui.panel._presenter is not ui.presenter
+	assert ui.panel._rateSlider.value == 60
+
+
+def test_reload_without_the_selected_locale_selects_the_first(ui):
+	choose(ui.panel, ui.panel._localesChoice, 0)
+	rebuild(ui, locale_names=[("zh", "Chinese"), ("fr", "French")])
+	assert ui.panel._reload() is True
+	assert ui.panel._localesChoice.selection == 0
+	assert ui.panel._voicesChoice.choices == ["no-select", "Mei (VE)"]
+
+
+def test_reload_before_a_locale_was_chosen_selects_none(ui):
+	rebuild(ui)
+	assert ui.panel._reload() is True
+	assert ui.panel._localesChoice.selection == -1
+	assert ui.panel._voicesChoice.choices == []
+
+
+def test_reload_with_no_locale_at_all_shows_empty_lists(ui):
+	choose(ui.panel, ui.panel._localesChoice, 0)
+	rebuild(ui, locale_names=[])
+	assert ui.panel._reload() is True
+	panel = ui.panel
+	assert (panel._localesChoice.choices, panel._voicesChoice.choices, panel._variantsChoice.choices) == (
+		[],
+		[],
+		[],
+	)
+	assert not any(slider.enabled for slider in sliders(panel))
+
+
+@pytest.mark.parametrize("ended", [False, True])
+def test_reload_without_worldvoice_empties_the_panel(ui, ended):
+	change_rate(ui)
+	if ended:
+		ui.synth.voiceManager = None
+	else:
+		switch_away(ui)
+	assert ui.panel._reload() is False
+	assert ui.panel._presenter is None
+	assert ui.panel._isCurrent() is False
+	assert ("discard",) not in ui.presenter.calls
+	assert_emptied(ui.panel)
+
+	rebuild(ui)
+	assert ui.panel._reload() is True
+	assert all(control.enabled for control in [ui.panel._voicesChoice, *options(ui.panel)])
+
+
+def test_a_failing_reload_is_logged_and_empties_the_panel(ui):
+	def broken(locale):
+		raise RuntimeError("voice table gone")
+
+	choose(ui.panel, ui.panel._localesChoice, 0)
+	manager = rebuild(ui, voices=broken)
+	assert ui.panel._reload() is False
+	assert ("error", "Failed to reload the Speech Role panel") in ui.env.logged
+	assert manager.edited_by is None  # The next reload can open an edit.
+	assert_emptied(ui.panel)
+	del manager.shows["voices"]
+	assert ui.panel._reload() is True
+
+
+def test_a_failing_discard_does_not_stop_the_reload(ui):
+	ui.presenter.failing["discard"] = RuntimeError("closed")
+	assert ui.panel._reload() is True
+	assert ui.presenter.calls == [("discard",), ("close",)]
+
+
+@pytest.mark.parametrize("shown", [True, False])
+def test_reload_moves_the_focus_before_a_control_is_disabled_or_filled(ui, shown):
+	panel, events = ui.panel, []
+	panel.shown = shown
+	panel._localesChoice.SetFocus = lambda: events.append("focus")
+	for control in (panel._localesChoice, panel._voicesChoice, panel._variantsChoice):
+		control.SetItems = lambda items: events.append("change")
+	for control in (*sliders(panel), panel._rateBoostCheckBox, *options(panel)):
+		control.Disable = lambda: events.append("change")
+	rebuild(ui)
+	panel._reload()
+	assert events.count("focus") == int(shown)
+	assert events[0] == ("focus" if shown else "change")
+
+
+def test_only_a_change_marks_the_panel_as_edited(ui):
+	panel = ui.panel
+	choose(panel, panel._localesChoice, 0)
+	assert panel._edited is False
+	changes = [
+		(panel._voicesChoice, "EVT_CHOICE"),
+		(panel._variantsChoice, "EVT_CHOICE"),
+		*((slider, "EVT_SLIDER") for slider in sliders(panel)),
+		*((box, "EVT_CHECKBOX") for box in (panel._rateBoostCheckBox, *options(panel))),
+	]
+	for control, event in changes:
+		choose(panel, panel._localesChoice, 0)  # Turning engine consistency on or off clears it.
+		fire(control, event, panel=panel)
+		assert panel._edited is True, control
+		panel._edited = False
+	panel._edited = True
+	choose(panel, panel._localesChoice, 1)
+	assert panel._edited is True
+
+
+@pytest.mark.parametrize("finish", ["onSave", "onDiscard", "_reload"])
+def test_a_save_a_discard_and_a_reload_leave_no_edit(ui, finish):
+	change_rate(ui)
+	getattr(ui.panel, finish)()
+	assert ui.panel._edited is False
+
+
+def test_a_failed_save_keeps_the_edit(ui):
+	change_rate(ui)
+	ui.presenter.failing["apply"] = OSError("disk full")
+	with pytest.raises(ValueError):
+		ui.panel.onSave()
+	assert ui.panel._edited is True
+
+
+def test_a_panel_without_a_presenter_can_be_initialized_cancelled_and_destroyed(ui):
+	switch_away(ui)
+	ui.panel._reload()
+	ui.panel.postInit()
+	ui.panel.onDiscard()
+	event = SimpleNamespace(GetEventObject=lambda: ui.panel, skipped=0)
+	event.Skip = lambda: setattr(event, "skipped", event.skipped + 1)
+	ui.panel._onDestroy(event)
+	assert event.skipped == 1
+	assert ui.env.shown == []
+	assert ui.presenter.calls == [("close",)]

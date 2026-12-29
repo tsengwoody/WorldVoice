@@ -24,8 +24,20 @@ def gotErrorCallback(panel):
 
 
 class SpeechRoleSettingsPanel(SettingsPanel):
+	"""Edits the roles and voice settings of the running WorldVoice.
+
+	The dialog is not modal, and NVDA may end or rebuild WorldVoice while it is open, for example on a
+	profile switch or an audio device change. The panel then loads itself again in the same controls.
+	"""
+
 	title = _("Speech Role")
 	NO_SELECT = "no-select"
+
+	# The voice manager the panel edits, and its one open edit; None while the panel shows nothing.
+	_manager = None
+	_presenter = None
+	# Whether the user changed something since the last save, discard or reload.
+	_edited = False
 
 	def makeSettings(self, sizer):
 		self.disable = False
@@ -35,24 +47,7 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 			self.disable = True
 			return
 
-		self._manager = synth.voiceManager
-
-		def setMainVoice(name):
-			current = worldvoice_synth()
-			if current is not None:
-				# NVDA's changeVoice: the settings ring and the voice dictionary follow the new voice.
-				synthDriverHandler.changeVoice(current, name)
-			config.conf["speech"][synth.name]["voice"] = name
-
-		self._presenter = RolePanelPresenter(
-			self._manager,
-			speechSection=lambda: config.conf["speech"][synth.name],
-			setMainVoice=setMainVoice,
-		)
 		self.Bind(wx.EVT_WINDOW_DESTROY, self._onDestroy)
-		locales = self._presenter.locales()
-		self._locales = [locale for locale, _name in locales]
-		self._voiceNamesByChoiceIndex = []
 
 		settingsSizerHelper = guiHelper.BoxSizerHelper(self, sizer=sizer)
 		helpLabel = wx.StaticText(
@@ -64,7 +59,7 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 		self._localesChoice = settingsSizerHelper.addLabeledControl(
 			_("Locale Name:"),
 			wx.Choice,
-			choices=[name for _locale, name in locales],
+			choices=[],
 		)
 		self.Bind(wx.EVT_CHOICE, self.onLocaleChanged, self._localesChoice)
 		self._voicesChoice = settingsSizerHelper.addLabeledControl(_("Voice Name:"), wx.Choice, choices=[])
@@ -119,13 +114,10 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 		)
 		self.Bind(wx.EVT_SLIDER, self.onVolumeSliderScroll, self._volumeSlider)
 
-		self.sliderDisable()
-
 		self._keepEngineConsistentCheckBox = wx.CheckBox(
 			self,
 			label=_("Keep main engine and locale engine consistent"),
 		)
-		self._keepEngineConsistentCheckBox.SetValue(self._presenter.keepEngine)
 		settingsSizerHelper.addItem(self._keepEngineConsistentCheckBox)
 		self.Bind(wx.EVT_CHECKBOX, self.onKeepEngineConsistentChange, self._keepEngineConsistentCheckBox)
 
@@ -133,7 +125,6 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 			self,
 			label=_("Keep main speech role and locale speech role consistent"),
 		)
-		self._keepConsistentCheckBox.SetValue(self._presenter.keepVoice)
 		settingsSizerHelper.addItem(self._keepConsistentCheckBox)
 		self.Bind(wx.EVT_CHECKBOX, self.onKeepVoiceConsistentChange, self._keepConsistentCheckBox)
 
@@ -141,7 +132,6 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 			self,
 			label=_("Keep parameter settings consistent between different speech roles"),
 		)
-		self._keepParameterConsistentCheckBox.SetValue(self._presenter.keepParameters)
 		settingsSizerHelper.addItem(self._keepParameterConsistentCheckBox)
 		self.Bind(
 			wx.EVT_CHECKBOX,
@@ -149,12 +139,112 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 			self._keepParameterConsistentCheckBox,
 		)
 
+		self._open(synth.voiceManager)
+
 	def postInit(self):
 		if self.disable:
 			return
 
-		self._updateVoicesSelection()
+		if self._presenter is not None:
+			self._updateVoicesSelection()
 		self._localesChoice.SetFocus()
+
+	def _isCurrent(self) -> bool:
+		"""Whether the panel edits the WorldVoice that is running now."""
+		synth = worldvoice_synth()
+		return self._manager is not None and synth is not None and synth.voiceManager is self._manager
+
+	def _open(self, manager, locale=None):
+		"""Start an edit of manager's settings and show them.
+
+		locale is selected again, or the first one if it is gone; None selects none.
+		"""
+		self._manager = manager
+		self._presenter = RolePanelPresenter(
+			manager,
+			speechSection=lambda: config.conf["speech"]["WorldVoice"],
+			setMainVoice=self._setMainVoice,
+		)
+		self._showNothing()
+		self._showLocales()
+		if locale is not None and self._locales:
+			self._localesChoice.Select(self._locales.index(locale) if locale in self._locales else 0)
+		self._keepEngineConsistentCheckBox.SetValue(self._presenter.keepEngine)
+		self._keepConsistentCheckBox.SetValue(self._presenter.keepVoice)
+		self._keepParameterConsistentCheckBox.SetValue(self._presenter.keepParameters)
+		for control in self._alwaysUsable():
+			control.Enable()
+		self._updateVoicesSelection()
+
+	def _closePresenter(self, *, discard=False):
+		"""End the open edit, if there is one; with discard, undo what it previewed first."""
+		presenter = self._presenter
+		self._presenter = self._manager = None
+		if presenter is None:
+			return
+		if discard:
+			try:
+				presenter.discard()
+			except Exception:
+				log.error("Failed to discard voice settings", exc_info=True)
+		presenter.close()
+
+	def _reload(self) -> bool:
+		"""Show the settings of the WorldVoice running now, dropping every change that is not saved.
+
+		Return False if there is none, or if it cannot be shown; the panel is then empty and disabled.
+		"""
+		locale = self._currentLocale()
+		self._edited = False
+		if self.IsShown():
+			# First, because a control that is disabled below must not hold the focus.
+			self._localesChoice.SetFocus()
+		try:
+			# A WorldVoice that has ended keeps nothing to undo. Its store and the new one's each allow
+			# one open edit, so the old edit always ends before the next begins.
+			self._closePresenter(discard=self._isCurrent())
+			synth = worldvoice_synth()
+			if synth is not None and synth.voiceManager is not None:
+				self._open(synth.voiceManager, locale)
+				return True
+		except Exception:
+			log.error("Failed to reload the Speech Role panel", exc_info=True)
+			self._closePresenter()
+		self._showNothing()
+		return False
+
+	def _alwaysUsable(self):
+		"""The controls that do not depend on the selected voice, but for Locale Name."""
+		return (
+			self._voicesChoice,
+			self._variantsChoice,
+			self._keepEngineConsistentCheckBox,
+			self._keepConsistentCheckBox,
+			self._keepParameterConsistentCheckBox,
+		)
+
+	def _showNothing(self):
+		"""Empty the lists and disable every control but Locale Name, which may hold the focus."""
+		self._locales = []
+		self._localesChoice.SetItems([])
+		self._updateVoicesSelection()
+		self._variantsChoice.SetItems([])
+		self.sliderDisable()
+		for control in self._alwaysUsable():
+			control.Disable()
+
+	def _showLocales(self):
+		locales = self._presenter.locales()
+		self._locales = [locale for locale, _name in locales]
+		self._localesChoice.SetItems([name for _locale, name in locales])
+
+	@staticmethod
+	def _setMainVoice(name):
+		current = worldvoice_synth()
+		if current is not None:
+			# NVDA's changeVoice: the settings ring and the voice dictionary follow the new voice.
+			synthDriverHandler.changeVoice(current, name)
+		config.conf["speech"]["WorldVoice"]["voice"] = name
 
 	def _getSelectedVoiceName(self):
 		index = self._voicesChoice.GetCurrentSelection()
@@ -219,6 +309,7 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 		if locale is None:
 			return
 		voiceName = self._getSelectedVoiceName()
+		self._edited = True
 		self._presenter.selectVoice(locale, voiceName)
 		self._showVoice(voiceName)
 
@@ -226,22 +317,24 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 	def onVariantChange(self, event):
 		voiceName = self._getSelectedVoiceName()
 		if voiceName:
+			self._edited = True
 			self._presenter.setVariant(voiceName, self._variantsChoice.GetStringSelection())
 
 	@guardErrors(callback=gotErrorCallback)
 	def onKeepEngineConsistentChange(self, event):
+		self._edited = True
 		self._presenter.setEngineConsistency(self._keepEngineConsistentCheckBox.GetValue())
-		locales = self._presenter.locales()
-		self._locales = [locale for locale, _name in locales]
-		self._localesChoice.SetItems([name for _locale, name in locales])
+		self._showLocales()
 		self._updateVoicesSelection()
 
 	@guardErrors(callback=gotErrorCallback)
 	def onKeepVoiceConsistentChange(self, event):
+		self._edited = True
 		self._presenter.setVoiceConsistency(self._keepConsistentCheckBox.GetValue())
 
 	@guardErrors(callback=gotErrorCallback)
 	def onKeepParameterConsistentChange(self, event):
+		self._edited = True
 		self._presenter.setParameterConsistency(self._keepParameterConsistentCheckBox.GetValue())
 		self._showVoice(self._getSelectedVoiceName())
 
@@ -267,6 +360,7 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 	def _setParameter(self, parameter, value):
 		voiceName = self._getSelectedVoiceName()
 		if voiceName:
+			self._edited = True
 			self._presenter.setParameter(voiceName, parameter, value)
 
 	@guardErrors(callback=gotErrorCallback)
@@ -291,14 +385,15 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 
 	@guardErrors(callback=lambda self: None)
 	def onDiscard(self):
-		if self.disable:
+		if self.disable or self._presenter is None:
 			return
 		self._presenter.discard()
+		self._edited = False
 
 	def _onDestroy(self, event):
 		# Child control destruction also bubbles through the panel.
 		if event.GetEventObject() is self:
-			self._presenter.close()
+			self._closePresenter()
 		event.Skip()
 
 	def onSave(self):
@@ -317,3 +412,4 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 			reportError(error)
 			# NVDA's settings dialog aborts the save and stays open only on ValueError.
 			raise ValueError("WorldVoice voice settings were not saved") from error
+		self._edited = False

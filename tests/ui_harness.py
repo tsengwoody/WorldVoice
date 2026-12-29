@@ -409,11 +409,16 @@ class SettingsPanel:
 	"""NVDA's gui.settingsDialogs.SettingsPanel as far as WorldVoice's panels reach it."""
 
 	panelDescription = ""
+	# NVDA hides the panel while the dialog shows another category.
+	shown = True
 
 	def __init__(self):
 		self.bindings = []
 		self.children = []
 		self.tab_order = []
+
+	def IsShown(self):
+		return self.shown
 
 	def scaleSize(self, size):
 		return size * 2
