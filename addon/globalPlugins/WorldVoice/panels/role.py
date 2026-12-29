@@ -181,6 +181,14 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 			self._updateVoicesSelection()
 		self._localesChoice.SetFocus()
 
+	def onPanelActivated(self):
+		# WorldVoice may have come back while another category was shown. With changes to lose, or with
+		# another synthesizer, the next action or OK reloads the panel and tells the user.
+		if not self.disable and not self._edited and not self._isCurrent() and worldvoice_synth() is not None:
+			# Before the panel is shown, so that the focus stays in the list of categories.
+			self._reload()
+		super().onPanelActivated()
+
 	def _isCurrent(self) -> bool:
 		"""Whether the panel edits the WorldVoice that is running now."""
 		synth = worldvoice_synth()

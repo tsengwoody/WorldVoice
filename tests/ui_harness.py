@@ -420,6 +420,12 @@ class SettingsPanel:
 	def IsShown(self):
 		return self.shown
 
+	def onPanelActivated(self):
+		self.shown = True
+
+	def onPanelDeactivated(self):
+		self.shown = False
+
 	def scaleSize(self, size):
 		return size * 2
 

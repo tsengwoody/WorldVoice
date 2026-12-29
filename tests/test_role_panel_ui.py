@@ -698,6 +698,64 @@ def test_the_message_about_a_failed_change_comes_after_the_reload(ui):
 	assert at_message == [(("close",), True, True)]
 
 
+# NVDA hides a panel while another category is shown, and activates it when the user comes back.
+
+
+def leave_and_return(ui):
+	"""Return whether the panel was shown already when Locale Name took the focus, once per time it did."""
+	panel, focused = ui.panel, []
+	panel._localesChoice.SetFocus = lambda: focused.append(panel.shown)
+	panel.onPanelDeactivated()
+	panel.onPanelActivated()
+	assert panel.shown is True
+	return focused
+
+
+def test_an_emptied_panel_is_filled_when_the_user_returns_to_it_after_worldvoice_did(ui):
+	switch_away(ui)
+	choose(ui.panel, ui.panel._localesChoice, 0)
+	assert_told(ui, NOT_WORLDVOICE)
+	leave_and_return(ui)
+	assert_emptied(ui.panel)  # WorldVoice is not back yet.
+
+	manager = rebuild(ui)
+	assert leave_and_return(ui) == []  # The focus stays in the list of categories.
+	assert ui.panel._presenter.manager is manager
+	assert ui.panel._localesChoice.choices == ["English", "Chinese"]
+	assert all(control.enabled for control in [ui.panel._voicesChoice, *options(ui.panel)])
+	assert ui.env.shown == []
+
+
+def test_returning_to_a_panel_that_is_current_or_edited_leaves_it_alone(ui):
+	change_rate(ui)
+	leave_and_return(ui)
+	ui.panel._edited = False
+	leave_and_return(ui)
+	assert ui.panel._presenter is ui.presenter
+
+	ui.panel._edited = True
+	rebuild(ui)
+	leave_and_return(ui)  # The user is told on the next action or on OK, not here.
+	assert (ui.panel._presenter, ui.panel._edited) == (ui.presenter, True)
+
+
+def test_returning_while_another_synthesizer_runs_does_not_empty_the_panel_silently(ui):
+	switch_away(ui)
+	leave_and_return(ui)
+	assert ui.panel._localesChoice.choices == ["English", "Chinese"]
+	choose(ui.panel, ui.panel._localesChoice, 0)
+	assert_told(ui, NOT_WORLDVOICE)
+
+
+def test_returning_to_a_panel_opened_without_worldvoice_keeps_its_notice(monkeypatch):
+	env = load_settings_dialog(monkeypatch, synth=SimpleNamespace(name="espeak"))
+	panel = make_panel(env.module.SpeechRoleSettingsPanel)
+	panel.makeSettings(Sizer())
+	env.current[0] = SimpleNamespace(name="WorldVoice", voiceManager=SimpleNamespace())
+	panel.onPanelActivated()
+	assert panel._presenter is None
+
+
 @pytest.mark.parametrize("change_synth", [rebuild, switch_away])
 def test_save_without_changes_on_an_ended_worldvoice_is_silent(ui, change_synth):
 	choose(ui.panel, ui.panel._localesChoice, 0)
