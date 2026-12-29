@@ -39,6 +39,7 @@ def _load_panels(calls, logged):
 		"core": types.SimpleNamespace(restart=lambda: None),
 	}
 	load_definitions(PANELS / "base.py", ["BaseSettingsPanel"], environment)
+	environment["get_engine_enabled"] = lambda name, section: section[name]
 	load_definitions(PANELS / "engine.py", ["SpeechEngineSettingsPanel"], environment)
 	return environment, section
 
@@ -52,13 +53,13 @@ def _checkbox(value):
 	return types.SimpleNamespace(IsChecked=is_checked)
 
 
-def _engine_panel(environment, *, active, previous, confirm):
+def _engine_panel(environment, *, active, confirm):
+	"""The panel with active ticked; the stored section has only OneCore on."""
 	panel = environment["SpeechEngineSettingsPanel"]()
 	panel.settings = OrderedDict((name, {"label": name}) for name in ("VE", "OneCore", "SAPI5"))
 	for name in panel.settings:
 		setattr(panel, name + "CheckBox", _checkbox(name in active))
 	panel.activeEngine = set(active)
-	panel.previousActiveEngine = set(previous)
 	panel.confirm = confirm
 	return panel
 
@@ -66,9 +67,10 @@ def _engine_panel(environment, *, active, previous, confirm):
 def test_engine_change_writes_flags_before_saving_and_restarting():
 	calls, logged = [], []
 	environment, section = _load_panels(calls, logged)
-	panel = _engine_panel(environment, active={"VE"}, previous={"OneCore"}, confirm=environment["wx"].YES)
+	panel = _engine_panel(environment, active={"VE"}, confirm=environment["wx"].YES)
 
 	panel.onSave()
+	panel.postSave()
 
 	assert calls == [
 		("write", "VE", True),
@@ -83,9 +85,10 @@ def test_engine_change_writes_flags_before_saving_and_restarting():
 def test_engine_change_without_restart_writes_flags_only():
 	calls, logged = [], []
 	environment, _section = _load_panels(calls, logged)
-	panel = _engine_panel(environment, active={"VE"}, previous={"OneCore"}, confirm=environment["wx"].NO)
+	panel = _engine_panel(environment, active={"VE"}, confirm=environment["wx"].NO)
 
 	panel.onSave()
+	panel.postSave()
 
 	assert calls == [("write", "VE", True), ("write", "OneCore", False), ("write", "SAPI5", False)]
 
@@ -93,10 +96,12 @@ def test_engine_change_without_restart_writes_flags_only():
 def test_engine_change_does_not_restart_after_failed_flag_write():
 	calls, logged = [], []
 	environment, section = _load_panels(calls, logged)
-	panel = _engine_panel(environment, active={"VE"}, previous={"OneCore"}, confirm=environment["wx"].YES)
+	panel = _engine_panel(environment, active={"VE"}, confirm=environment["wx"].YES)
 	panel.OneCoreCheckBox = _checkbox(RuntimeError("checkbox destroyed"))
 
 	panel.onSave()
+	assert panel._restart is False
+	panel.postSave()
 
 	assert calls == [("beep",)]
 	assert dict(section) == {"VE": False, "OneCore": True, "SAPI5": False}

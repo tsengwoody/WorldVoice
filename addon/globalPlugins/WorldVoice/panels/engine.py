@@ -27,6 +27,8 @@ class SpeechEngineSettingsPanel(BaseSettingsPanel):
 	# Translators: Title of a setting dialog.
 	title = _("Speech Engine")
 	field = "engine"
+	# The user agreed to a restart for flags that are stored now; postSave carries it out.
+	_restart = False
 
 	def makeSettings(self, sizer):
 		infoCtrl = wx.TextCtrl(
@@ -64,10 +66,13 @@ class SpeechEngineSettingsPanel(BaseSettingsPanel):
 
 		super().makeSettings(groupSizer)
 
-		# Hidden engines are left out, so one still enabled never prompts a restart.
-		self.previousActiveEngine = {
-			eng.name for eng in available if get_engine_enabled(eng.name, config.conf["WorldVoice"]["engine"])
-		}
+	def _storedEngines(self) -> set[str]:
+		"""The engines stored as enabled now, which Apply may have changed since the panel opened.
+
+		Hidden engines are left out, so one still enabled never prompts a restart.
+		"""
+		section = config.conf["WorldVoice"]["engine"]
+		return {name for name in self.settings if get_engine_enabled(name, section)}
 
 	def isValid(self) -> bool:
 		self.activeEngine = set()
@@ -86,7 +91,7 @@ class SpeechEngineSettingsPanel(BaseSettingsPanel):
 				self,
 			)
 			return False
-		if self.activeEngine != self.previousActiveEngine:
+		if self.activeEngine != self._storedEngines():
 			self.confirm = gui.messageBox(
 				# Translators: The message displayed
 				_(
@@ -102,11 +107,12 @@ class SpeechEngineSettingsPanel(BaseSettingsPanel):
 		return True
 
 	def onSave(self):
-		# Write the engine flags first so the saved configuration includes them.
-		if (
-			self.activeEngine != self.previousActiveEngine
-			and self._writeSettings()
-			and self.confirm == wx.YES
-		):
+		if self.activeEngine != self._storedEngines() and self._writeSettings():
+			self._restart = self.confirm == wx.YES
+
+	def postSave(self):
+		# Only now has every panel written its settings, so the saved configuration includes them all.
+		if self._restart:
+			self._restart = False
 			gui.mainFrame.onSaveConfigurationCommand(None)
 			queueHandler.queueFunction(queueHandler.eventQueue, core.restart)
