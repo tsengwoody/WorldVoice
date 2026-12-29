@@ -47,6 +47,9 @@ def load(stub_modules, monkeypatch):
 	stub_modules.module("languageHandler", getLanguageDescription=lambda language: language)
 	stub_modules.module("globalVars", appArgs=SimpleNamespace(configPath="config"))
 	stub_modules.module("logHandler", log=None)
+	stub_modules.package("speech", "speech")
+	stub_modules.module("speech.commands", IndexCommand=None)
+	stub_modules.module("synthDriverHandler", synthDoneSpeaking=None, synthIndexReached=None)
 	alias_package(monkeypatch, PACKAGE, WORLDVOICE)
 	return lambda module: importlib.import_module(f"{PACKAGE}.{module}")
 

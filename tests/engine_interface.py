@@ -57,6 +57,21 @@ INTERFACE = {
 		),
 		"initialize": "()",
 	},
+	"driver.speechWorker": {
+		"SpeechWorker": PublicClass(
+			"(core, idle)",
+			{
+				"cancel": "(self)",
+				"condition": FIELD,
+				"controlFault": FIELD,
+				"reportIndexes": "(self, record, upTo=None)",
+				"start": "(self)",
+				"stopGate": FIELD,
+				"submit": "(self, record, commands, synthesize)",
+				"terminate": "(self, cancel)",
+			},
+		),
+	},
 	"runtime.barriers": {
 		"AUDIO_FED": ATTRIBUTE,
 		"ENGINE_DONE": ATTRIBUTE,
@@ -178,6 +193,7 @@ RECEIVED = {
 # entry is as old as its class, and every other name as old as FIRST_VERSION.
 FIRST_VERSION = "7.1"
 SINCE = {
+	"driver.speechWorker.SpeechWorker": "7.2",
 	"runtime.segmentHost.LeasedPlayer.pause": "7.2",
 }
 

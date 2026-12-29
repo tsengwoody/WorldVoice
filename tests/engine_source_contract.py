@@ -156,7 +156,7 @@ def test_every_strategy_feeds_and_plays_out_its_audio(engine_source):
 
 
 # The latch rule lives in runtime/engineControl.py. Wrappers with their own native queue latch
-# only through one ControlFaultPolicy; eSpeak, whose queue is NVDA's, only through
+# only through one ControlFaultPolicy, their own or that of a SpeechWorker; eSpeak, whose queue is NVDA's, only through
 # LeasedPlayer's default stop hook.
 def test_no_wrapper_calls_latch_control_error(engine_source):
 	offenders = [
@@ -169,7 +169,7 @@ def test_no_wrapper_calls_latch_control_error(engine_source):
 
 def test_a_queue_owning_wrapper_builds_one_control_fault_policy(engine_source):
 	count = sum(
-		isinstance(node, ast.Call) and ast.unparse(node.func) == "ControlFaultPolicy"
+		isinstance(node, ast.Call) and ast.unparse(node.func) in ("ControlFaultPolicy", "SpeechWorker")
 		for node in ast.walk(engine_source.tree)
 	)
 	assert count == int(engine_source.owns_queue)

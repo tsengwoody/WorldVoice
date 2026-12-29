@@ -105,6 +105,7 @@ Module names are below `synthDrivers.WorldVoice`.
 |---|---|---|
 | `driver` | `Voice` | the members above |
 | | `getVoiceKey(engine, voiceId)` | |
+| `driver.speechWorker` (7.2) | `SpeechWorker(core, idle)` | `start()`, `submit(record, commands, synthesize)`, `reportIndexes(record, upTo=None)`, `cancel()`, `terminate(cancel)`, `condition`, `stopGate`, `controlFault`; see below |
 | `runtime.barriers` | `AUDIO_FED`, `ENGINE_DONE`, `PLAYED_OUT` | |
 | `runtime.playbackWork` | `DrainProfile(wasapi_dependent=False)` | |
 | | `DrainSupport(supported, profile, reason)` | |
@@ -131,6 +132,23 @@ have none. They also mention members that are not public; only the table counts.
 
 `tests/plugin_engine.py` shows how the parts fit together. It serves WorldVoice's tests and has no sound, so
 it is an example to read, not an engine to run in NVDA.
+
+## A worker for an engine without one
+
+`SpeechWorker` is the queue and the thread for a core that speaks one request after another. It takes each record
+through the steps a `SegmentHost` needs, reports the indexes and, for ordinary speech, `synthDoneSpeaking`. An error
+costs the engine one request, not the thread. What the engine does for it:
+
+| Member | What the engine must know |
+|---|---|
+| `SpeechWorker(core, idle)` | Make it after `core._segmentHost`, whose strategy declares `AUDIO_FED` and `PLAYED_OUT`, in place of a `ControlFaultPolicy`. `idle()` is called on the worker when all audio of a record has been fed. It waits until that was played and reaches `PLAYED_OUT`, as `LeasedPlayer.idle` does |
+| `start()` | Call it last in the core's constructor. A constructor that fails earlier only has to call `terminate()` of the host |
+| `submit(record, commands, synthesize)` | Call it in the strategy's `submit`. `synthesize()` is called on the worker. It returns when all audio of the request has been fed, at once when there is none, or when the record was cancelled. When it raises, this request fails |
+| `reportIndexes(record, upTo=None)` | Call it from any thread when the engine has reached an index: it reports the record's indexes up to and with `upTo`. The worker reports those that are left when `synthesize()` returns, so an engine that cannot tell where an index is does not need it |
+| `cancel()` | Call it in the core's `cancel`, inside `admission()` of the host. It returns the record the worker is busy with, or `None`. Before leaving `admission()`, stop the synthesis of that record and the player |
+| `terminate(cancel)` | Call it in the core's `terminate` with the core's own `cancel`, and release the engine only after it. It waits for the worker without a limit, so a `cancel` that fails must still have told the synthesis to stop. It returns `False` when the worker was ended before |
+| `stopGate`, `condition` | Only for an engine whose stop can hit the next request: the worker begins none inside `with worker.stopGate.hold():`. When the stop starts on one thread and ends on another, use `enter()` and `leave()` of the gate, each while holding `condition` |
+| `controlFault` | Its `fail(error)` is for a native stop that failed: this core then speaks nothing more. A failed `stop()` of the `LeasedPlayer` goes there by itself |
 
 ## How it may change
 
