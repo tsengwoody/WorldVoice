@@ -393,13 +393,19 @@ def test_engine_consistency_reloads_the_locales(ui):
 def test_voice_and_parameter_consistency_reach_the_presenter(ui):
 	panel = ui.panel
 	choose(panel, panel._localesChoice, 0)
-	panel._keepConsistentCheckBox.SetValue(True)
-	fire(panel._keepConsistentCheckBox, "EVT_CHECKBOX", panel=panel)
+	# The other option is ticked all the while, so only False shows which box is read.
+	for ticked in (True, False):
+		panel._keepConsistentCheckBox.SetValue(ticked)
+		fire(panel._keepConsistentCheckBox, "EVT_CHECKBOX", panel=panel)
 	ui.presenter.instances["tom"].rate = 77
 	panel._keepParameterConsistentCheckBox.SetValue(False)
 	fire(panel._keepParameterConsistentCheckBox, "EVT_CHECKBOX", panel=panel)
 
-	assert ui.presenter.calls == [("setVoiceConsistency", True), ("setParameterConsistency", False)]
+	assert ui.presenter.calls == [
+		("setVoiceConsistency", True),
+		("setVoiceConsistency", False),
+		("setParameterConsistency", False),
+	]
 	# The shown parameters are reread: with consistency off each role has its own.
 	assert panel._sliders["rate"].value == 77
 
