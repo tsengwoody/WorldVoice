@@ -1,4 +1,8 @@
-"""Turning the speech pipeline log on and off, shared by the plugin and the log panel."""
+"""Turning the speech pipeline log on and off, shared by the plugin and the log panel.
+
+No dialog here gets a parent: only then NVDA comes to the front for it and gives the focus back. Since
+2025.1 its message boxes do so in any case.
+"""
 
 from pathlib import Path
 
@@ -38,11 +42,7 @@ class PipelineLogService:
 
 
 def exportWithDialog(pipelineLogFile=None) -> None:
-	"""Ask where to save the pipeline log, move it there and report the result.
-
-	NVDA comes to the front for a dialog and gives the focus back only if the dialog has no parent, so
-	none of them gets one.
-	"""
+	"""Ask where to save the pipeline log, move it there and report the result."""
 	pipelineLogFile = pipelineLogFile or pl
 	with wx.FileDialog(
 		None,
@@ -82,7 +82,6 @@ def confirmEnable(*, allowCancel: bool) -> int:
 		# Translators: The title of the dialog
 		_("Speech Pipeline Logging"),
 		buttons,
-		gui.mainFrame,
 	)
 
 
@@ -96,7 +95,6 @@ def askExport() -> bool:
 			# Translators: The title of the dialog
 			_("Speech Pipeline Logging"),
 			wx.YES | wx.NO,
-			gui.mainFrame,
 		)
 		== wx.YES
 	)
@@ -112,7 +110,6 @@ def askDisableOnStart() -> bool:
 			# Translators: The title of the dialog
 			_("Speech Pipeline Logging"),
 			wx.YES | wx.NO,
-			gui.mainFrame,
 		)
 		== wx.YES
 	)

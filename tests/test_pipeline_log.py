@@ -98,7 +98,8 @@ def test_prompts_map_answers(monkeypatch):
 	assert module.confirmEnable(allowCancel=True) == 2
 	assert module.askExport() is False
 	assert module.askDisableOnStart() is True
-	assert asked[0][2] == 2 | 8 | 16
+	# Without a parent: before NVDA 2025.1 only that brings NVDA to the front and gives the focus back.
+	assert [style for _message, _caption, style in asked] == [2 | 8 | 16, 2 | 8, 2 | 8]
 
 
 def test_log_panel_no_unticks_enable(monkeypatch):
