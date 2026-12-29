@@ -166,6 +166,30 @@ def test_failure_stops_playback_and_completes_once(manager, port, output, schedu
 	assert not other.entered.is_set()
 
 
+@pytest.mark.parametrize(("failure_at", "reported"), [("activate", []), ("speak", [1])])
+def test_a_failure_reports_no_further_index_and_done_once(manager, port, output, rt, failure_at, reported):
+	# "When an engine fails" in docs/engine-interface.md. NVDA then waits until speech is cancelled.
+	other = FakePlayback()
+
+	def fail():
+		event(manager, rt, port, "INDEX", 1)
+		raise ValueError(failure_at)
+
+	setattr(port, "on_" + failure_at, fail)
+	request = manager.new_request()
+	manager.append_speech(request, port, "Fake:a", ("one",))
+	last = manager.append_speech(request, other, "Fake:b", ("two",))
+	assert manager.submit_request(request)
+	assert output.wait_done() == 1
+	with pytest.raises(CancelledError):
+		last.result(WAIT_TIMEOUT)
+	manager._q.join()
+	event(manager, rt, port, "INDEX", 2)
+	event(manager, rt, port)
+	assert output.indexes == reported
+	assert output.done_count == 1
+
+
 def test_cancelled_request_built_before_submit_is_not_enqueued(manager, port, scheduler, output):
 	request = manager.new_request()
 	future = manager.append_speech(request, port, "Fake:a", ("old",))

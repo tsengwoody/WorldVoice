@@ -378,8 +378,9 @@ class TaskManager:
 	def _deliver_done(self, request):
 		with self._delivery_lock:
 			with self._state_cond:
-				# Execution failure cancels the token to skip remaining tasks,
-				# but still releases the application's speaking wait once.
+				# A failed request reports done once too, because NVDA may be waiting for it to
+				# switch the configuration profile. The indexes that are left are not reported,
+				# so NVDA sends nothing more until speech is cancelled.
 				valid = (
 					not self._closed
 					and request.epoch == self._epoch

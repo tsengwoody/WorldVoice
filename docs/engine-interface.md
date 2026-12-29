@@ -68,6 +68,16 @@ have `needsVoiceReload()`, which returns true when its current voice has to be s
 Without a `drainProfile` this is all: WorldVoice waits for `synthDoneSpeaking`. With one, the core also has
 `get_segment_drain_support` and `speak_segment`, and `useWasapi` when the profile is `wasapi_dependent`.
 
+## When an engine fails
+
+When `speak` raises, or a segment is reported as failed, WorldVoice stops the playback, skips the rest of that
+request, reports no further index of it and tells NVDA once that speaking is done. NVDA waits for the indexes
+it has sent. So it sends no further speech, and the user hears nothing more, until something cancels speech,
+as nearly every key press does.
+
+An engine should therefore not fail a segment for something it can leave out, such as a command it does not
+know. It logs that and speaks the rest.
+
 ## What an engine may import
 
 Module names are below `synthDrivers.WorldVoice`.
