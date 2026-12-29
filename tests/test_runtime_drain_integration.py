@@ -2,10 +2,12 @@
 
 from concurrent.futures import TimeoutError
 from functools import partial
+from threading import Event
 
 import pytest
 from runtime_drain_contract import *
 from runtime_drain_integration_harness import OneCoreControl, PluginControl, assemble
+from runtime_harness import pending_records, segment_host
 from waiting import WAIT_TIMEOUT
 
 ENGINES = {"OneCore": OneCoreControl.open, "Plugin": PluginControl.open}
@@ -32,6 +34,27 @@ def composition(assemble_engines):
 	c = assemble_engines()
 	yield c
 	c.close()
+
+
+def test_a_failing_listener_does_not_end_the_plugin_engine(composition, monkeypatch):
+	control = composition.controls["Plugin"]
+	core, heard, second_heard = control.core, [], Event()
+
+	def notify(synth):
+		heard.append(synth)
+		if len(heard) == 1:
+			raise ValueError("listener")
+		second_heard.set()
+
+	monkeypatch.setattr(control.notifier.synthDoneSpeaking, "notify", notify)
+	for number in (1, 2):
+		core.speak((f"speech {number}",))
+		control.tail(number).release.set()
+	assert second_heard.wait(WAIT_TIMEOUT)
+	core.terminate()
+	assert heard == [core, core]
+	assert pending_records(segment_host(core)) == ()
+	assert [options for _, options in control.env.logs] == [{"exc_info": True}]
 
 
 def test_cached_voice_still_has_two_segment_drains(composition):

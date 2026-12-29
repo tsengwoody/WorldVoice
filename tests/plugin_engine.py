@@ -10,6 +10,7 @@ from threading import Condition, RLock, Thread
 from types import SimpleNamespace
 
 import nvwave
+from logHandler import log
 from speech.commands import IndexCommand
 from synthDriverHandler import SynthDriver as BaseSynthDriver, synthDoneSpeaking, synthIndexReached
 from synthDrivers.WorldVoice.driver import Voice as BaseVoice
@@ -96,9 +97,13 @@ class SynthDriver(BaseSynthDriver, SegmentHostSpeaker):
 			outcome = host.retire(record)
 			if outcome is None:
 				continue
-			if not outcome.cancelled and not record.cancelled and not host.terminated:
-				synthDoneSpeaking.notify(synth=self)
-			host.forget(record)
+			try:
+				if not outcome.cancelled and not record.cancelled and not host.terminated:
+					synthDoneSpeaking.notify(synth=self)
+			except Exception:
+				log.error("Plugin: reporting the end of speech failed", exc_info=True)
+			finally:
+				host.forget(record)
 
 	def _speak(self, record, commands, voice):
 		host = self._segmentHost
