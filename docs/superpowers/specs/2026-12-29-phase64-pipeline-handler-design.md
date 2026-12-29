@@ -211,6 +211,8 @@ def _detectBeforeNvda(self, speechSequence):
 | Reading the context or settings raises | Every stage fails: nine entries for one cause, the text stays as it was | One entry: "WorldVoice: the speech pipeline could not read its settings and was skipped" (D2) |
 | One stored value NVDA refuses | The default is used (`settings.py:384-403`) | the same |
 | Detection as a filter raises | NVDA logs it and goes on with the sequence from before it | the same |
+| Another add-on's filter before ours returns a generator that raises while it is read | The first stage fails, the others run on what is left, nothing; NVDA gets `[]` and stops at once | The handler fails and NVDA keeps the finished generator. The text is lost, as today. As a generator counts as not empty, `speech.speak` goes further before it finds nothing to say: an empty line in the speech viewer, `pre_speech` is notified, and paused speech is cancelled (`N:speech/speech.py:1142-1160`). A filter after ours gets the generator instead of a list; detection "before" turns it into `[]`. **Accepted:** the other filter failed first |
+| A stage raises something that is no `Exception` | NVDA catches it; only that stage is missing | NVDA catches it; the utterance goes through without the pipeline, and is lost if it came as a generator. **Accepted:** no source of such an error is known; NVDA's `CallCancelled` is an `Exception` (`N:exceptions.py:9`) |
 
 As today, an utterance whose settings cannot be read gets no speech dictionary entries, because NVDA's own dictionary step is off while the pipeline is registered. The dictionary stage needs no settings, so it could still run. That would change behaviour, so it is left out.
 
@@ -238,11 +240,12 @@ In the last row NVDA itself gives the "after" order as soon as it is restarted, 
 
 Who can hear it:
 
-- **With NVDA's language report off, its default (`N:config/configSpec.py:47`), practically nobody.** Both orders were run over random sequences with the real detector and NVDA's real filter function. With automatic language switching off too, which is what WorldVoice sets at installation, 0 of 4,000 sequences differed. With it on, 1 of 4,000 did: in the language of leading punctuation.
+- **As long as NVDA itself adds no text about languages, practically nobody.** That needs the language report off, its default (`N:config/configSpec.py:47`), and either automatic language switching off, which is what WorldVoice sets at installation, or NVDA's notice about an unsupported language off (third point). Both orders were run over random sequences with the real detector and NVDA's real filter function. With automatic language switching off, 0 of 4,000 sequences differed. With it on and the notice off, 1 of 4,000 did: in the language of leading punctuation.
 - **With the language report on (NVDA 2025.2 or later), the name of the language can change its voice.** Today, in the last row, detection also sees the name NVDA has added, for example 「法文」. Afterwards it does not, and the main voice reads it. In the test 922 and 971 of 4,000 sequences differed, with test data chosen to provoke it. One hears it only if the main voice's language and NVDA's interface language are written in different scripts, for example a Chinese interface with an English main voice. That voice may then not be able to read the name, which is what already happens today after a restart.
+- **With NVDA's notice about an unsupported language (NVDA 2025.2 or later), the notice can change its voice, also with the language report off.** NVDA adds 「法文 (not supported)」, or the name and a beep, when automatic language switching is on, `reportNotSupportedLanguage` is not "off" (its default is "speech", `N:config/configSpec.py:48`) and the synthesizer has no voice for the marked language (`N:speech/languageHandling.py:39-47`). Today, in the last row, detection cuts the notice up: 「法文 (」 goes to the voice for Chinese and Japanese characters, "not supported)" to the English one. Afterwards the main voice reads all of it, as today after a restart. The experiments above had this notice off and a synthesizer that supports every language; the final review found the case. Repeated with no French voice and test data chosen to provoke it, with the language report off: 567 of 4,000 sequences differed with "speech", 298 with "beep", 0 with "off", and 0 with automatic language switching off. To hear it, the user must have turned automatic language switching on again after installing WorldVoice.
 - **With another add-on whose filter adds or changes text**, that text is no longer detected in the last row. No survey of add-ons was made.
 
-All conditions must meet: detection "before" (the default is "after", `W:languageDetection/settings.py:21`), switched on or brought by a profile during the session, and one of the two causes above. **Likelihood: very low, but not zero.** The first-batch spec (§13) noted the order and expected no difference; the experiment shows that this holds only while the language report is off.
+All conditions must meet: detection "before" (the default is "after", `W:languageDetection/settings.py:21`), switched on or brought by a profile during the session, and one of the three causes above. **Likelihood: very low, but not zero.** The first-batch spec (§13) noted the order and expected no difference; the experiments show that this holds only while neither NVDA nor another add-on adds text.
 
 Rejected: moving the filter to the end whenever detection is switched on. That is today's behaviour, but it needs the calls this phase removes.
 
@@ -334,7 +337,7 @@ Tests that would only restate the implementation, and go:
 - `test_detection_settings_unsubscribe_before_the_filter_unregisters`: there is no subscription. `test_construction_failing_after_detection_subscribed_unsubscribes` becomes the failed construction of item 7.
 - With D5: `test_listeners_learn_which_fields_changed` and `test_a_failing_listener_is_logged_and_the_others_still_run`. The pipeline settings have their own listener tests.
 
-`test_profile_switches_leave_another_add_ons_filter_in_front` and `test_detection_runs_after_the_stages_registered_later` stay, with the new filter.
+`test_profile_switches_leave_another_add_ons_filter_in_front`, now `test_a_timing_change_moves_no_filter`, and `test_detection_runs_after_the_stages_registered_later` stay, with the new filter.
 
 ## 11. Tasks
 
@@ -376,7 +379,7 @@ Both were **decided by the user (2026-12-29)**.
 3. Scope "all" with OneCore and eSpeak: pauses, and no missing text.
 4. "Revert to saved configuration" and a change to another synthesizer and back.
 5. The pipeline log with every switch on: one pair of rows per stage, in the usual order.
-6. For D1: NVDA's language report on, detection switched to "before" during the session, a page in another language.
+6. For D1, on NVDA 2025.2 or later, with detection switched to "before" during the session: (a) NVDA's language report on, a page in another language; (b) the language report off and automatic language switching on, a text marked in a language WorldVoice has no voice for.
 
 ## 15. The minimum NVDA version becomes 2024.2
 
@@ -384,8 +387,8 @@ Both were **decided by the user (2026-12-29)**.
 
 - `addon_minimumNVDAVersion` in `buildVars.py` is "2024.2". Nothing else there changes.
 - The tests that treat 2024.1 as a supported release start at 2024.2. Comments that name 2024.1 as the oldest version are corrected. Finished specs and plans stay as they are.
-- **New guard.** `test_nvda_release_names.py` covered only the names the three bundled engines list, which is why nobody noticed. A new test looks up every NVDA module and name that the add-on imports when it is loaded in the source of the oldest supported release. It fails with 2024.1 as the minimum.
-- `readme.md` for zh_TW gets one line in the 7.2 section: this version needs NVDA 2024.2 or later.
+- **New guard.** `test_nvda_release_names.py` covered only the names the three bundled engines list, which is why nobody noticed. A new test looks up every NVDA module and name that the add-on imports when it is loaded in the source of the oldest supported release. It fails with 2024.1 as the minimum. It sees imported names, not attributes reached through a module; those were checked once with a script.
+- `readme.md` for zh_TW gets one line in the 7.2 section: the minimum changes from 2024.1 to 2024.2, WorldVoice could not be used on 2024.1 since 5.0 already (every tag from `v5.0` to `7.1` imports the name when it loads), and who uses 2024.1 has to update NVDA first.
 - Code that exists only for 2024.1 stays; the report of this phase lists it.
 
 NVDA checks the minimum when an add-on is installed and when it starts, so on 2024.1 WorldVoice is reported as incompatible instead of failing with an error. This is by reading; Windows was not used.
