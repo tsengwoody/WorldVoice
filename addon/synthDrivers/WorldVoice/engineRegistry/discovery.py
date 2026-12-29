@@ -208,6 +208,9 @@ def _load_module(module_name: str, import_root: str | None):
 
 	import_root never joins sys.path: the user's own files lie there, and NVDA and every other add-on
 	would find a module among them.
+
+	Call it on NVDA's main thread only, as the start of the synthesizer and the engine panel do. Unlike
+	import it does not make a second thread wait for a package that is being loaded.
 	"""
 	if import_root is None or module_name in sys.modules:
 		return importlib.import_module(module_name)
