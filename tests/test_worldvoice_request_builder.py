@@ -25,6 +25,7 @@ def modules(monkeypatch, nvda_commands):
 		"languageHandler",
 		types.SimpleNamespace(getLanguageDescription=lambda language: language),
 	)
+	monkeypatch.setitem(sys.modules, "logHandler", types.SimpleNamespace(log=None))
 
 	def load(name):
 		return importlib.import_module(package_name + "." + name)

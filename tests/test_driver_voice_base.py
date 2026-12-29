@@ -17,6 +17,7 @@ def driver(stub_modules, monkeypatch):
 			monkeypatch.delitem(sys.modules, name)
 	descriptions = {"en": "English"}
 	stub_modules.module("languageHandler", getLanguageDescription=descriptions.get)
+	stub_modules.module("logHandler", log=None)
 	alias_package(monkeypatch, PACKAGE, WORLDVOICE)
 	module = importlib.import_module(PACKAGE + ".driver")
 

@@ -100,10 +100,16 @@ def test_reference_neural_plugin_uses_only_plugin_attributes():
 	assert assigned <= PLUGIN_VOICE_ATTRIBUTES
 
 
-def test_base_voice_lists_the_core_voices(composition):
+def test_base_voice_lists_the_core_voices(composition, monkeypatch):
 	Voice = neural_voice(composition.driver.Voice)
+	logged = []
+	log = SimpleNamespace(warning=lambda *args, **options: logged.append((args, options)))
+	monkeypatch.setattr(composition.driver, "log", log)
 	assert Voice.voices(None) == []
+	assert logged == []
+	# A core that cannot name its voices: the engine has none, and the log says why.
 	assert Voice.voices(SimpleNamespace()) == []
+	assert logged == [(("%s: reading the voices failed", "Neural"), {"exc_info": True})]
 	assert [(meta["name"], meta["language"]) for meta in Voice.voices(FakeCore())] == [("Neural:v1", "en")]
 
 

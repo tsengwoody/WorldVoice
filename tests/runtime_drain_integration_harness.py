@@ -254,6 +254,8 @@ def assemble(monkeypatch, engines, *, supported=True, index_range=(1, 9999)):
 	language = ModuleType("languageHandler")
 	language.getLanguageDescription = lambda value: value
 	monkeypatch.setitem(sys.modules, "languageHandler", language)
+	# For the base class; each engine's loader brings a log of its own.
+	monkeypatch.setitem(sys.modules, "logHandler", SimpleNamespace(log=SimpleNamespace()))
 	rt = load_runtime(monkeypatch, PACKAGE + ".runtime")
 	scheduler = load_scheduler(monkeypatch, rt)
 	voice_base = importlib.import_module(PACKAGE + ".driver").Voice

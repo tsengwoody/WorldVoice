@@ -6,6 +6,7 @@ these names are public, with the others that docs/engine-interface.md lists.
 """
 
 import languageHandler
+from logHandler import log
 
 from ..bridge.voiceFacade import VoiceFacade
 
@@ -64,7 +65,9 @@ class Voice(VoiceFacade):
 
 		try:
 			voices = core.availableVoices.values()
-		except Exception:  # noqa: BLE001 - an engine without voice metadata contributes no voices
+		except Exception:
+			# The engine stays on without voices, so only the log can say why.
+			log.warning("%s: reading the voices failed", cls.engine, exc_info=True)
 			return result
 
 		for voice in voices:
