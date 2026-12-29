@@ -16,6 +16,7 @@ from functools import wraps
 from types import SimpleNamespace
 
 from addon_loader import ADDON, REF, WORLDVOICE, alias_package, load_definitions, load_source
+from nvda_profiles import nvda_source
 from nvda_stubs import NormalConf, StubModules, configobj_stub, worldvoice_conf
 from pipeline_harness import LOG_SWITCH_ORDER
 
@@ -157,7 +158,100 @@ class Choice(Control):
 
 
 class Slider(Control):
-	pass
+	"""A wx.Slider: SetValue moves it without an event, as the constructor's value does.
+
+	Neither is clamped to the range, so a test sees the value that the caller passed. A step is None
+	until the caller sets it.
+	"""
+
+	LineSize = PageSize = None
+
+	def SetLineSize(self, size):
+		self.LineSize = size
+
+	def SetPageSize(self, size):
+		self.PageSize = size
+
+	@property
+	def Value(self):
+		return self.GetValue()
+
+	@property
+	def Min(self):
+		return self.kwargs["minValue"]
+
+	@property
+	def Max(self):
+		return self.kwargs["maxValue"]
+
+	@property
+	def Handle(self):
+		return id(self)
+
+	def GetId(self):
+		return id(self)
+
+	def ProcessEvent(self, event):
+		"""Deliver a slider event to the slider's handlers, then to those its panel bound for it."""
+		assert (event.type, event.id) == ("slider updated", self.GetId())
+		return deliver(event, self, EVT_SLIDER, self.parent)
+
+
+class CommandEvent:
+	"""A wx.CommandEvent made by the program: it has an id, by which wx finds the handlers, but no object."""
+
+	def __init__(self, type, id):
+		self.type, self.id = type, id
+		self.skipped = False
+
+	def SetInt(self, value):
+		self.value = value
+
+	def GetEventObject(self):
+		return None
+
+	def Skip(self):
+		self.skipped = True
+
+
+class KeyEvent:
+	"""A wx.KeyEvent of EVT_CHAR; a skipped one is left to Windows."""
+
+	def __init__(self, key):
+		self.KeyCode = key
+		self.skipped = False
+
+	def Skip(self):
+		self.skipped = True
+
+
+def enhanced_slider(wx):
+	"""NVDA's own EnhancedInputSlider over wx, which has the fake Slider."""
+	win_user = SimpleNamespace(
+		EVENT_OBJECT_VALUECHANGE=0x800E,
+		OBJID_CLIENT=-4,
+		CHILDID_SELF=0,
+		user32=SimpleNamespace(NotifyWinEvent=lambda *args: None),
+	)
+	return load_definitions(
+		nvda_source("gui/nvdaControls.py"),
+		["EnhancedInputSlider"],
+		{"wx": wx, "winUser": win_user, "user32": win_user.user32},
+	)["EnhancedInputSlider"]
+
+
+def moveSlider(slider, value):
+	"""Move an EnhancedInputSlider as the user does: its SetValue, which NVDA's keys use, sends the event."""
+	assert type(slider) is not Slider
+	slider.SetValue(value)
+
+
+def pressKey(slider, key):
+	"""Send one of the WXK_ keys to the slider; return False if NVDA leaves it to Windows."""
+	event = KeyEvent(key)
+	if not deliver(event, slider, EVT_CHAR):
+		raise LookupError(f"nothing handles keys in {slider!r}")
+	return not event.skipped
 
 
 class TextCtrl(Control):
@@ -392,17 +486,22 @@ def fire(control, event_type, *, panel=None):
 	Skip().
 	"""
 	event = Event(control)
+	if not deliver(event, control, event_type, panel):
+		raise LookupError(f"nothing handles {event_type} from {control!r}")
+	return event
+
+
+def deliver(event, control, event_type, panel=None):
+	"""Run the handlers of event_type from control in the order of fire; return whether there are any."""
 	handlers = [h for e, h in reversed(control.bindings) if e == event_type]
 	if panel is not None:
 		handlers += [h for e, h, source in reversed(panel.bindings) if e == event_type and source is control]
-	if not handlers:
-		raise LookupError(f"nothing handles {event_type} from {control!r}")
 	for handler in handlers:
 		event.skipped = False
 		handler(event)
 		if not event.skipped:
 			break
-	return event
+	return bool(handlers)
 
 
 class SettingsPanel:
@@ -618,10 +717,11 @@ class VoiceSettingsPanel(SettingsPanel):
 		self.settingsSizer.Layout()
 
 
-EVT_CHECKBOX, EVT_CHOICE, EVT_SLIDER, EVT_MENU, EVT_WINDOW_DESTROY = (
+EVT_CHECKBOX, EVT_CHOICE, EVT_SLIDER, EVT_CHAR, EVT_MENU, EVT_WINDOW_DESTROY = (
 	"EVT_CHECKBOX",
 	"EVT_CHOICE",
 	"EVT_SLIDER",
+	"EVT_CHAR",
 	"EVT_MENU",
 	"EVT_WINDOW_DESTROY",
 )
@@ -675,6 +775,10 @@ def fake_wx(stubs):
 		EVT_CHECKBOX=EVT_CHECKBOX,
 		EVT_CHOICE=EVT_CHOICE,
 		EVT_SLIDER=EVT_SLIDER,
+		EVT_CHAR=EVT_CHAR,
+		CommandEvent=CommandEvent,
+		wxEVT_COMMAND_SLIDER_UPDATED="slider updated",
+		**{f"WXK_{key}": key for key in ("UP", "DOWN", "PAGEUP", "PAGEDOWN", "HOME", "END", "LEFT", "RIGHT")},
 		EVT_MENU=EVT_MENU,
 		EVT_WINDOW_DESTROY=EVT_WINDOW_DESTROY,
 		NOT_FOUND=NOT_FOUND,
@@ -725,7 +829,11 @@ def gui_stubs(monkeypatch, *, answers=None):
 	gui = stubs.module("gui", messageBox=message_box, mainFrame=main_frame, _isDebug=lambda: False)
 	gui.__path__ = []
 	gui.guiHelper = stubs.module("gui.guiHelper", BoxSizerHelper=BoxSizerHelper)
-	gui.nvdaControls = stubs.module("gui.nvdaControls", SelectOnFocusSpinCtrl=SelectOnFocusSpinCtrl)
+	gui.nvdaControls = stubs.module(
+		"gui.nvdaControls",
+		SelectOnFocusSpinCtrl=SelectOnFocusSpinCtrl,
+		EnhancedInputSlider=enhanced_slider(wx),
+	)
 	gui.settingsDialogs = stubs.module(
 		"gui.settingsDialogs",
 		SettingsPanel=SettingsPanel,

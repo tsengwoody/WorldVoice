@@ -12,6 +12,7 @@ from addon_loader import REF
 
 NVDA = REF / "nvda/source/gui/settingsDialogs.py"
 GUI_HELPER = REF / "nvda/source/gui/guiHelper.py"
+NVDA_CONTROLS = REF / "nvda/source/gui/nvdaControls.py"
 # ref/nvda 1406f9f8a: AutoSettingsMixin._updateValueForControl. WorldVoice's override reloads
 # string options on purpose, so only a change on NVDA's side is detected; when this fails,
 # review the override against NVDA's new version, then update the fingerprint.
@@ -130,3 +131,15 @@ def test_nvda_box_sizer_helper_adds_no_spacer_before_its_first_item(gui_helper):
 		if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "shouldAddSpacer"
 	}
 	assert values == {"self.hasFirstItemBeenAdded", "False"}
+
+
+def test_nvdas_slider_reports_every_value_set_later_but_not_the_first():
+	# showSliderValue goes around SetValue because of its event; addSlider passes the first value to the
+	# constructor. When this fails, check that a value which is only shown still reports no change.
+	if not NVDA_CONTROLS.is_file():
+		pytest.skip("ref/nvda is not checked out")
+	set_value = ast.unparse(method(NVDA_CONTROLS, "EnhancedInputSlider", "SetValue"))
+	assert "super().SetValue(i)" in set_value
+	assert "wx.CommandEvent(wx.wxEVT_COMMAND_SLIDER_UPDATED, self.GetId())" in set_value
+	assert "self.ProcessEvent(evt)" in set_value
+	assert "SetValue" not in ast.unparse(method(NVDA_CONTROLS, "EnhancedInputSlider", "__init__"))

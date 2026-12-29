@@ -12,7 +12,7 @@ NVDA_SOURCE = REF / "nvda/source"
 NORMAL = "normal configuration"
 
 
-def _nvda_source(relative):
+def nvda_source(relative):
 	path = NVDA_SOURCE / relative
 	if not path.is_file():
 		pytest.skip("ref/nvda is not checked out")
@@ -100,7 +100,7 @@ class ProfiledConf:
 			"NVDAState": SimpleNamespace(_allowDeprecatedAPI=lambda: False),
 		}
 		self._section = load_definitions(
-			_nvda_source("config/__init__.py"),
+			nvda_source("config/__init__.py"),
 			["AggregatedSection"],
 			namespace,
 		)["AggregatedSection"]
@@ -133,7 +133,7 @@ def nvda_load_settings(change_voice, conf):
 	"""NVDA's own SynthDriver.loadSettings, reading conf; change_voice(synth, voice) is its changeVoice."""
 	log = SimpleNamespace(warning=lambda *args: None, debug=lambda *args: None)
 	return load_definitions(
-		_nvda_source("synthDriverHandler.py"),
+		nvda_source("synthDriverHandler.py"),
 		["SynthDriver.loadSettings"],
 		{"config": SimpleNamespace(conf=conf), "changeVoice": change_voice, "log": log},
 	)["loadSettings"]
@@ -152,9 +152,9 @@ def nvda_init_settings(change_voice, conf):
 		"Any": object,
 		"SupportedSettingType": object,
 	}
-	load_definitions(_nvda_source("synthDriverHandler.py"), ["SynthDriver.initSettings"], namespace)
+	load_definitions(nvda_source("synthDriverHandler.py"), ["SynthDriver.initSettings"], namespace)
 	load_definitions(
-		_nvda_source("autoSettingsUtils/autoSettings.py"),
+		nvda_source("autoSettingsUtils/autoSettings.py"),
 		["AutoSettings.saveSettings", "AutoSettings._saveSpecificSettings"],
 		namespace,
 	)

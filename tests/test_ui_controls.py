@@ -14,10 +14,11 @@ from ui_harness import (
 	SelectOnFocusSpinCtrl,
 	SettingsPanel,
 	Sizer,
-	Slider,
 	TextCtrl,
 	load_ui_controls,
 	make_panel,
+	moveSlider,
+	pressKey,
 )
 
 
@@ -57,10 +58,69 @@ def test_a_choice_lists_its_labels_and_selects_the_value(monkeypatch, stored, se
 )
 def test_a_slider_shows_the_scaled_value_and_range(monkeypatch, key, stored, shown, maximum, label):
 	env, _spec, _sizer, control = build(monkeypatch, key, stored)
-	assert type(control) is Slider
+	assert type(control) is env.gui.nvdaControls.EnhancedInputSlider
 	assert (control.label, control.value) == (label, shown)
 	assert (control.kwargs["minValue"], control.kwargs["maxValue"]) == (0, maximum)
 	assert control.kwargs["style"] == env.controls.wx.SL_HORIZONTAL
+
+
+@pytest.mark.parametrize(
+	("key", "start", "small", "large", "maximum"),
+	[("global_wait_factor", 5, 1, 1, 10), ("number_wait_factor", 50, 1, 10, 100)],
+)
+def test_the_keys_move_a_pipeline_slider_as_nvdas(monkeypatch, key, start, small, large, maximum):
+	env, spec, _sizer, control = build(monkeypatch, key, 0)
+	wx = env.controls.wx
+	for name, moved in (
+		(wx.WXK_UP, start + small),
+		(wx.WXK_DOWN, start - small),
+		(wx.WXK_PAGEUP, start + large),
+		(wx.WXK_PAGEDOWN, start - large),
+		(wx.WXK_HOME, maximum),
+		(wx.WXK_END, 0),
+	):
+		env.controls.showSliderValue(control, start)
+		assert pressKey(control, name)
+		assert control.GetValue() == moved, name
+		assert env.controls.controlValue(spec, control) == moved * spec.panel_scale
+	for end, names in (
+		(maximum, (wx.WXK_UP, wx.WXK_PAGEUP, wx.WXK_HOME)),
+		(0, (wx.WXK_DOWN, wx.WXK_PAGEDOWN, wx.WXK_END)),
+	):
+		for name in names:
+			env.controls.showSliderValue(control, end)
+			assert pressKey(control, name)
+			assert control.GetValue() == end, name
+	# Left and Right are left to Windows.
+	assert not pressKey(control, wx.WXK_LEFT) and not pressKey(control, wx.WXK_RIGHT)
+
+
+def test_each_pipeline_slider_has_nvdas_steps(monkeypatch):
+	env = load_ui_controls(monkeypatch)
+	parent = make_panel(SettingsPanel)
+	helper = BoxSizerHelper(parent, sizer=Sizer())
+	steps = {}
+	for spec in env.settings.PIPELINE_SETTINGS:
+		if spec.control == "slider":
+			control = env.controls.makeControl(parent, helper, spec, 0)
+			steps[spec.key] = (control.LineSize, control.PageSize)
+	assert steps.pop("global_wait_factor") == (1, 1)
+	assert steps and set(steps.values()) == {(1, 10)}
+	# The large step is never below the smallest one.
+	spec = replace(env.settings.PIPELINE_SETTING_BY_KEY["number_wait_factor"], min_step=20)
+	assert env.controls.makeControl(parent, helper, spec, 0).PageSize == 20
+
+
+def test_showing_a_value_reports_no_change(monkeypatch):
+	env, _spec, _sizer, control = build(monkeypatch, "number_wait_factor", 40)
+	events = []
+	env.parent.Bind(env.controls.wx.EVT_SLIDER, lambda event: events.append(control.GetValue()), control)
+	for enabled in (True, False):
+		control.Enable(enabled)
+		env.controls.showSliderValue(control, 60 + enabled)
+		assert (control.GetValue(), events) == (60 + enabled, [])
+	moveSlider(control, 70)
+	assert events == [70]
 
 
 def test_a_spin_uses_nvdas_select_on_focus_control(monkeypatch):

@@ -1,5 +1,7 @@
 """Make, read and locate the control of one pipeline setting, for both settings panels.
 
+addSlider and showSliderValue serve every slider of WorldVoice, the Speech Role panel's too.
+
 The NVDA Voice panel and the Speech Pipeline panel build the controls WorldVoice owns from the
 pipeline settings table through these functions, so a control kind is built the same way in
 both. Both panels also read their controller controls and apply the table's depends_on rules
@@ -28,6 +30,42 @@ from .panelLayout import (
 CHANGE_EVENTS = {"checkbox": wx.EVT_CHECKBOX, "choice": wx.EVT_CHOICE}
 
 
+def addSlider(
+	helper: Any,
+	label: str,
+	*,
+	value: int,
+	minimum: int,
+	maximum: int,
+	lineStep: int,
+	pageStep: int,
+) -> nvdaControls.EnhancedInputSlider:
+	"""Add a slider that the keys move as they move NVDA's own.
+
+	Up and Page Up raise the value, by lineStep and pageStep, and Home goes to the maximum; on a plain
+	wx.Slider they do the opposite.
+	"""
+	slider = helper.addLabeledControl(
+		label,
+		nvdaControls.EnhancedInputSlider,
+		value=value,
+		minValue=minimum,
+		maxValue=maximum,
+		style=wx.SL_HORIZONTAL,
+	)
+	slider.SetLineSize(lineStep)
+	slider.SetPageSize(pageStep)
+	return slider
+
+
+def showSliderValue(slider: nvdaControls.EnhancedInputSlider, value: int) -> None:
+	"""Move the slider to value without reporting a change.
+
+	NVDA's own SetValue sends the event of a change by the user, even while the slider is disabled.
+	"""
+	wx.Slider.SetValue(slider, value)
+
+
 def makeControl(parent: Any, helper: Any, spec: Any, value: Any) -> Any:
 	"""Add the control for spec to helper's sizer, showing value, and return it.
 
@@ -46,13 +84,15 @@ def makeControl(parent: Any, helper: Any, spec: Any, value: Any) -> Any:
 		)
 		control.Select(choiceIndex(choiceValues(spec), value))
 	elif spec.control == "slider":
-		control = helper.addLabeledControl(
+		control = addSlider(
+			helper,
 			label,
-			wx.Slider,
 			value=toDisplay(spec, value),
-			minValue=toDisplay(spec, spec.min_value),
-			maxValue=toDisplay(spec, spec.max_value),
-			style=wx.SL_HORIZONTAL,
+			minimum=toDisplay(spec, spec.min_value),
+			maximum=toDisplay(spec, spec.max_value),
+			lineStep=toDisplay(spec, spec.min_step),
+			# NVDA's large step, 10, but never below the smallest one.
+			pageStep=toDisplay(spec, max(10, spec.min_step)),
 		)
 	elif spec.control == "spin":
 		control = helper.addLabeledControl(
