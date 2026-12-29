@@ -236,7 +236,9 @@ class PluginControl(EngineControl):
 		outer = load_source(monkeypatch, "plugin_engine", ROOT / "tests/plugin_engine.py")
 		env = SimpleNamespace(outer=outer, commands=shared["commands"], logs=logs)
 		core = outer.SynthDriver()
-		return cls("Plugin", env, outer, outer, core, players[0], monkeypatch)
+		# The worker sends NVDA's notifications for the engine.
+		notifier = sys.modules[PACKAGE + ".driver.speechWorker"]
+		return cls("Plugin", env, outer, notifier, core, players[0], monkeypatch)
 
 	def _hold_native(self, monkeypatch):
 		def speak(voice, text):
