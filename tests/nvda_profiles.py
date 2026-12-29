@@ -123,3 +123,30 @@ def nvda_load_settings(change_voice, conf):
 		["SynthDriver.loadSettings"],
 		{"config": SimpleNamespace(conf=conf), "changeVoice": change_voice, "log": log},
 	)["loadSettings"]
+
+
+def nvda_init_settings(change_voice, conf):
+	"""NVDA's own SynthDriver.initSettings and the AutoSettings methods it stores the defaults with.
+
+	conf knows the spec of the settings already, so getConfigSpec adds nothing to it.
+	"""
+	namespace = {
+		"config": SimpleNamespace(conf=conf),
+		"changeVoice": change_voice,
+		"log": SimpleNamespace(debug=lambda message: None),
+		"UnsupportedConfigParameterError": NotImplementedError,
+		"Any": object,
+		"SupportedSettingType": object,
+	}
+	load_definitions(_nvda_source("synthDriverHandler.py"), ["SynthDriver.initSettings"], namespace)
+	load_definitions(
+		_nvda_source("autoSettingsUtils/autoSettings.py"),
+		["AutoSettings.saveSettings", "AutoSettings._saveSpecificSettings"],
+		namespace,
+	)
+	return {
+		**{name: namespace[name] for name in ("initSettings", "saveSettings", "_saveSpecificSettings")},
+		"getConfigSpec": lambda self: {},
+		"_getConfigSection": classmethod(lambda cls: "speech"),
+		"getId": classmethod(lambda cls: "WorldVoice"),
+	}

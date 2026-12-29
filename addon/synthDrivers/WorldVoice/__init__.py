@@ -527,9 +527,6 @@ class SynthDriver(BaseSynthDriver):
 	def _set_rateBoost(self, enable):
 		self._setVoiceParameter("rateBoost", enable)
 
-	# Until NVDA has loaded the setting: loadSettings refreshes detection also when it stops before that.
-	_uwv = False
-
 	def _get_uwv(self):
 		return self._uwv
 
@@ -551,7 +548,9 @@ class SynthDriver(BaseSynthDriver):
 		Called when uwv or the detection timing changes, and each time NVDA loads the settings, such as
 		on a profile switch. Repeating it changes nothing.
 		"""
-		if self.uwv and self._detectLanguageTiming() == "before":
+		# Before the first load uwv has to be missing, not False: NVDA gives only a missing setting its
+		# default. loadSettings comes here also when it stops before it reaches uwv.
+		if getattr(self, "uwv", False) and self._detectLanguageTiming() == "before":
 			filter_speechSequence.register(self.addDetectedLanguageCommands)
 			order_move_to_start_register()
 		else:

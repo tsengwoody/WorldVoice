@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 from hypothesis import HealthCheck, given, settings, strategies as st
-from nvda_profiles import ProfiledConf, nvda_load_settings
+from nvda_profiles import ProfiledConf, nvda_init_settings, nvda_load_settings
 from pipeline_harness import Base, auto_properties, load_synth
 from worldvoice_harness import load_presenter
 
@@ -198,9 +198,12 @@ def connect_detection(monkeypatch, synth, env):
 
 @pytest.fixture
 def start(build, monkeypatch):
-	"""Start the real SynthDriver over a ProfiledConf, loading its settings with NVDA's own loadSettings."""
+	"""Start the real SynthDriver over a ProfiledConf, loading its settings with NVDA's own loadSettings.
 
-	def make(base, *names, engine="VE", optional=(), **profiles):
+	With init, through NVDA's own initSettings, which stores the defaults when nothing is stored yet.
+	"""
+
+	def make(base, *names, engine="VE", optional=(), init=False, **profiles):
 		env = build(base, engine=engine, wait_factor=True, capabilities=optional, **profiles)
 		offered = (*NVDA_SETTINGS, *optional, "uwv")
 		synth_class, _ = load_synth(monkeypatch, env.conf)
@@ -210,16 +213,19 @@ def start(build, monkeypatch):
 				synth.voice = voice
 
 		monkeypatch.setattr(Base, "loadSettings", nvda_load_settings(change_voice, env.conf))
+		for name, method in nvda_init_settings(change_voice, env.conf).items():
+			monkeypatch.setattr(Base, name, method, raising=False)
 		auto_properties(monkeypatch, synth_class, *offered)
-		supported = [SimpleNamespace(id=name, useConfig=True) for name in offered]
-		monkeypatch.setattr(synth_class, "supportedSettings", supported)
 		synth = object.__new__(synth_class)
+		defaults = {setting.id: setting.options.get("defaultVal") for setting in synth._driverSettings(None)}
+		supported = [SimpleNamespace(id=name, useConfig=True, defaultVal=defaults[name]) for name in offered]
+		monkeypatch.setattr(synth_class, "supportedSettings", supported)
 		synth.isSupported = lambda name: name in offered
 		synth.name, synth._configSection = "WorldVoice", "speech"
 		synth._voiceManager, synth._voice = env.manager, None
 		connect_detection(monkeypatch, synth, env)
 		env.conf.activate(*names)
-		synth.loadSettings()
+		synth.initSettings() if init else synth.loadSettings()
 
 		def switch(*names):
 			env.conf.activate(*names)
@@ -485,6 +491,21 @@ def test_a_first_load_that_fails_early_keeps_its_own_error(start):
 	# NVDA's spec has no inflection here, so its loadSettings stops before it reaches uwv.
 	with pytest.raises(KeyError, match="inflection"):
 		start(configuration(voice="VE:a"), optional=("inflection",))
+
+
+@pytest.mark.parametrize("timing", ["after", "before"])
+def test_a_new_installation_starts_with_language_detection_on(start, timing):
+	# NVDA gives a setting its default only if the synth has no such attribute yet, then stores it.
+	env = start(with_timing({"WorldVoice": {}}, timing), init=True)
+	# Read back as the next start does: NVDA leaves a value equal to the default out of the file.
+	assert (env.synth.uwv, env.conf["speech"]["WorldVoice"]["uwv"]) == (True, True)
+	assert env.detections() == 1
+
+
+@pytest.mark.parametrize("stored", ["True", "False"])
+def test_a_stored_language_detection_choice_is_kept_at_start(start, stored):
+	env = start(configuration(voice="VE:a", uwv=stored), init=True)
+	assert str(env.synth.uwv) == env.base["speech"]["WorldVoice"]["uwv"] == stored
 
 
 def test_the_settings_of_a_missing_engine_wait_for_its_return(start):
