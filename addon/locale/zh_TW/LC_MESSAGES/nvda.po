@@ -351,8 +351,8 @@ msgid ""
 "Changes made in the Speech Role panel since they were last applied may not "
 "have been saved. Check the settings, and make the changes again if needed."
 msgstr ""
-"上次套用之後，在語音角色設定面板所做的變更可能沒有儲存。請檢查設定，需要時再"
-"變更一次。"
+"上次套用之後，在語音角色面板所做的變更可能沒有儲存。請檢查設定，需要時再變更"
+"一次。"
 
 #: addon/globalPlugins/WorldVoice/panels/role.py:27
 msgid "Speech Role"
