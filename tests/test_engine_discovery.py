@@ -90,6 +90,39 @@ def test_failures_are_logged_and_timed(discovery, monkeypatch, tmp_path):
 	assert timings[-1] == "WorldVoice init timing: ready check Broken total"
 
 
+def failing_voice(monkeypatch, name, module_name):
+	"""An engine whose ready() raises the error set as its attribute error."""
+
+	def ready(cls):
+		raise cls.error
+
+	voice = type("Voice", (), {"engine": name, "ready": classmethod(ready)})
+	engine_module(monkeypatch, module_name, voice)
+	return voice
+
+
+def test_a_load_failure_has_its_traceback_once(discovery, monkeypatch, tmp_path):
+	# The engine panel loads every engine again each time it opens.
+	voice = failing_voice(monkeypatch, "Broken", "fake_broken")
+	engine = spec(discovery, "Broken", "fake_broken", tmp_path)
+	log = Log()
+	for message in ("boom", "boom", "bang", "boom"):
+		voice.error = RuntimeError(message)
+		assert discovery.load_engine_class(engine, log) is None
+	line = "Failed to load ready state for Broken: {}"
+	errors = [message for level, message in log.lines if level == "error"]
+	assert errors == [line.format(message) for message in ("boom", "boom", "bang", "boom")]
+	assert log.traced == [line.format("boom"), line.format("bang")]
+
+
+def test_the_same_failure_of_two_engines_has_a_traceback_for_each(discovery, monkeypatch, tmp_path):
+	log = Log()
+	for name in ("A", "B"):
+		failing_voice(monkeypatch, name, f"fake_{name}").error = RuntimeError("boom")
+		discovery.load_engine_class(spec(discovery, name, f"fake_{name}", tmp_path), log)
+	assert log.traced == [f"Failed to load ready state for {name}: boom" for name in ("A", "B")]
+
+
 def test_discovery_without_a_logger_reports_through_stdlib_logging(discovery, tmp_path, caplog):
 	root = tmp_path / "internal"
 	(root / "Broken").mkdir(parents=True)

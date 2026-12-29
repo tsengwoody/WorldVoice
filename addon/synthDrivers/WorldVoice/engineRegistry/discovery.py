@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import sys
+import traceback
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -37,6 +38,9 @@ class EngineSpec:
 
 # Callers that pass no logger report through stdlib logging, which NVDA routes to its log.
 _LOG = logging.getLogger(__name__)
+# The failures to load an engine that are in the log with their traceback: the engine's name and the
+# traceback. The engine panel loads every engine again each time it opens.
+_reported: set[tuple[str, str]] = set()
 
 # The snake_case names driver.Voice's contract had in older versions, with the mixedCase names it has
 # now (2026-10-27-phase47c-plugin-contract-design.md). A plugin that still has one was built for an
@@ -278,7 +282,8 @@ def _pre_rename_contract_names(voice: Any) -> list[str]:
 def load_engine_class(spec: EngineSpec, logger: Any = None) -> type | None:
 	"""The spec's Voice class if it imports, matches the spec and is ready, else None.
 
-	The enabled flag is not read here. Never raises: a failure is logged and gives None.
+	The enabled flag is not read here. Never raises: a failure is logged, the first time with its
+	traceback, and gives None.
 	"""
 	logger = logger or _LOG
 	if spec.needs_worldvoice:
@@ -335,8 +340,11 @@ def load_engine_class(spec: EngineSpec, logger: Any = None) -> type | None:
 			if not is_ready:
 				return None
 			return voice
-		except Exception as error:  # noqa: BLE001 - one engine failing to load is logged and skipped
-			logger.error("Failed to load ready state for %s: %s", spec.name, error)
+		except Exception as error:
+			failure = (spec.name, traceback.format_exc())
+			is_new = failure not in _reported
+			_reported.add(failure)
+			logger.error("Failed to load ready state for %s: %s", spec.name, error, exc_info=is_new)
 			return None
 
 

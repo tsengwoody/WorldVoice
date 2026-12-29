@@ -52,7 +52,7 @@ def load(stub_modules, monkeypatch, tmp_path):
 		logged = []
 
 		def record(level):
-			return lambda *args: logged.append((level, *args))
+			return lambda *args, exc_info=False: logged.append((level, *args))
 
 		levels = ("info", "warning", "error")
 		stub_modules.module(

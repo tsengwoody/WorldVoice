@@ -24,9 +24,16 @@ def load_archive_import(monkeypatch):
 class Log:
 	def __init__(self):
 		self.lines = []
+		# The messages logged with the traceback of an exception.
+		self.traced = []
 
 	def __getattr__(self, level):
-		return lambda message, *args: self.lines.append((level, message % args))
+		def write(message, *args, exc_info=False):
+			self.lines.append((level, message % args))
+			if exc_info:
+				self.traced.append(message % args)
+
+		return write
 
 	def text(self, level):
 		return "\n".join(line for name, line in self.lines if name == level)
