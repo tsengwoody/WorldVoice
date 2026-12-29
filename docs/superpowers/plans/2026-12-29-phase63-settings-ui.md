@@ -28,7 +28,7 @@
 - At most 3 test processes; none while less than 3 GB of memory is available.
 
 `W/` is `addon/synthDrivers/WorldVoice/`, `G/` is `addon/globalPlugins/WorldVoice/`. "The suite" is all of `tests/`.
-Baseline on Linux at `ff40697b`: 3204 passed, 1 skipped (Windows only). The engine tests against this worktree: 743 passed.
+Baseline on Linux at `eabfcb6e`: 3204 passed, 1 skipped (Windows only). The engine tests against this worktree: 743 passed.
 
 ## Review Focus
 

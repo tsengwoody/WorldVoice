@@ -1,7 +1,7 @@
 # Phase 63: settings interface
 
 Date: 2026-12-29.
-Base: WorldVoice `master` `2e39aefa`, which holds phase 62 (core and engine fixes). Branch: `phase63-settings-ui`. The plan is `docs/superpowers/plans/2026-12-29-phase63-settings-ui.md`.
+Base: WorldVoice `master` `eabfcb6e`, which holds phase 62 (core and engine fixes). Branch: `phase63-settings-ui`. The plan is `docs/superpowers/plans/2026-12-29-phase63-settings-ui.md`.
 Test numbers of the base on Linux: 3204 passed, 1 skipped (a test for Windows only).
 Phases 62 to 66 all ship in 7.2, which is packaged once, after phase 66 (user, 2026-12-29).
 
@@ -105,7 +105,7 @@ Rejected: NVDA's `BASE_ONLY_SECTIONS`, because it knows only top-level sections,
 
 ### 3.4 Switches already stored in a profile (D1)
 
-They are ignored and not deleted. Deleting would mean opening and rewriting the user's profile files, for no gain; the review named this cost and the user chose the option with it. An older WorldVoice would find its values again. When WorldVoice starts and an active profile holds such switches, one line in NVDA's log (info level) says that they are no longer used.
+They are ignored and not deleted. Deleting would mean opening and rewriting the user's profile files, for no gain; the review named this cost and the user chose the option with it. An older WorldVoice would find its values again. When WorldVoice starts and an active profile holds such switches, one line in NVDA's log (info level) says that they are no longer used. The line appears only when WorldVoice is built while a profile is active. When NVDA starts, it builds the synthesizer before any profile is activated, so most users will never see it; it is the readme that tells them (§13).
 
 What happens after the upgrade if an engine was enabled **only** in a profile:
 
@@ -144,9 +144,9 @@ Guards: no other module reads the "engine" or "log" part of the WorldVoice secti
 `G:panels/base.py:23-58` serves two panels through a dictionary of dictionaries, a `field` name and attributes made with `setattr(self, k + "CheckBox")`. After §3 its reading and writing are wrong for both.
 
 - Each panel owns `self._checkBoxes`, a dictionary from key to checkbox, and builds it in a loop. The Engine panel shows `get_engine_enabled(name, engine_switches.stored())`, the Log panel `log_switches.is_on(key)`.
-- Saving stays as careful as today: all boxes are read before anything is written, and a failure is logged as "WorldVoice: failed to save %s settings" with NVDA's error beep (`:45-58`). This is one function in `base.py`, `storeSwitches(switches, values) -> bool`.
+- Saving stays as careful as today: all boxes are read before anything is written, and a failure is logged as "WorldVoice: failed to save %s settings" with NVDA's error beep (`:45-58`). This is one function in `base.py`, `storeSwitches(switches, checkBoxes) -> bool`. It takes the checkboxes and not their values, so that a box that cannot be read is handled as a failed write is: logged, with the beep, and without a restart.
 - The Engine panel (`G:panels/engine.py`) keeps: an engine that cannot load gets no checkbox and its stored switch is left alone (`:61-65`); the comparison in `isValid` reads the configuration at that moment, since Apply may have changed it (`:69-75`); it restarts only if storing succeeded, and only in `postSave`, when all panels have written (`:109-118`).
-- The Log panel writes "enable" and the stage switches in one `store`. The order in `onSave` stays: confirmed in `isValid`, stored, then the question about the export (`G:panels/log.py:68-93`).
+- The Log panel writes "enable" and the stage switches in one `store`. The order in `onSave`: confirmed in `isValid`, all switches stored, then the question about the export (`G:panels/log.py:68-93`), which is asked only if storing succeeded.
 - `_asBool` goes. `notWorldVoiceText` and `notWorldVoiceNotice` stay.
 - `sliderEnable`/`sliderDisable` enable checkboxes in the Log panel. They become `_enableStages(enabled)` there and `_enableParameters(voiceName)` in the Speech Role panel (UI M8).
 
