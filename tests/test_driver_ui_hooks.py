@@ -76,7 +76,7 @@ def nvda_filter(synth, monkeypatch):
 	return types.SimpleNamespace(filter=speech_filter, registry=module.registry, stages=stages)
 
 
-def test_profile_switches_leave_another_add_ons_filter_in_front(synth, nvda_filter):
+def test_a_timing_change_moves_no_filter(synth, nvda_filter):
 	detect = synth.synth._detectBeforeNvda
 	nvda_filter.filter.register(detect)
 	nvda_filter.registry.register_stages()

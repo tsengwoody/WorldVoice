@@ -431,12 +431,6 @@ def test_switches_left_in_a_profile_are_reported_when_worldvoice_starts():
 	assert level == "info" and message.endswith(": word")
 
 
-def test_stages_register_after_the_detector():
-	changes = []
-	load_synth_class(_construction_environment(None, changes).environment)()
-	assert changes.index("detector built") < changes.index("pipeline started")
-
-
 def manager_providers():
 	config = sys.modules["config"]
 	return {

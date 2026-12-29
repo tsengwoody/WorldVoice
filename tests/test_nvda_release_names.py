@@ -241,6 +241,8 @@ def _imports_at_load(node):
 
 def test_the_oldest_release_has_every_nvda_name_imported_at_load():
 	# One name that is missing there keeps the whole synth, an engine or the global plugin from loading.
+	# Only imported names are looked up, not attributes reached through a module: after `import gui.message`,
+	# a use of gui.message.MessageDialog at load is not seen.
 	places = {}
 	for path in sorted(ADDON.rglob("*.py")):
 		for module, name, line in _imports_at_load(ast.parse(path.read_text(encoding="utf-8"))):
