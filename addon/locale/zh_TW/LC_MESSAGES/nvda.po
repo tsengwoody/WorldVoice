@@ -5,10 +5,10 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: 'WorldVoice' '7.1'\n"
+"Project-Id-Version: 'WorldVoice' '7.2'\n"
 "Report-Msgid-Bugs-To: nvda-translations@groups.io\n"
-"POT-Creation-Date: 2026-11-07 23:10+0000\n"
-"PO-Revision-Date: 2026-10-30 15:55+0800\n"
+"POT-Creation-Date: 2026-12-29 01:05+0000\n"
+"PO-Revision-Date: 2026-12-29 01:02+0000\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "Language: zh_TW\n"
@@ -55,11 +55,6 @@ msgstr "正在匯入檔案，請稍候。"
 msgid "Import file..."
 msgstr "匯入檔案..."
 
-#. Translators: Follows the reason why a speech engine cannot be imported.
-#: addon/globalPlugins/WorldVoice/__init__.py:105
-msgid "Nothing was imported. Import the file again after updating WorldVoice."
-msgstr "檔案沒有匯入，請在更新 WorldVoice 後重新匯入。"
-
 #: addon/globalPlugins/WorldVoice/__init__.py:98
 msgid "Import fail"
 msgstr "匯入失敗"
@@ -71,14 +66,19 @@ msgstr "匯入失敗"
 msgid "Import File"
 msgstr "匯入檔案"
 
+#. Translators: Follows the reason why a speech engine cannot be imported.
+#: addon/globalPlugins/WorldVoice/__init__.py:105
+msgid "Nothing was imported. Import the file again after updating WorldVoice."
+msgstr "檔案沒有匯入，請在更新 WorldVoice 後重新匯入。"
+
 #. Translators: Asked after a file with speech engines or voices has been imported.
 #: addon/globalPlugins/WorldVoice/__init__.py:115
 msgid ""
 "The file has been imported. The new files will be used after NVDA restarts; "
 "until then, nothing changes. Do you want to restart NVDA now?"
 msgstr ""
-"檔案已匯入，重新啟動 NVDA 後才會使用新的檔案，在此之前不會有任何改變。要立即重"
-"新啟動 NVDA 嗎？"
+"檔案已匯入，重新啟動 NVDA 後才會使用新的檔案，在此之前不會有任何改變。要立即"
+"重新啟動 NVDA 嗎？"
 
 #: addon/globalPlugins/WorldVoice/__init__.py:150
 msgid "popup speech settings dialog"
@@ -191,8 +191,8 @@ msgid ""
 "The {engine} speech engine needs WorldVoice {needed} or later, but this is "
 "version {installed}. Update WorldVoice to use this engine."
 msgstr ""
-"語音引擎 {engine} 需要 WorldVoice {needed} 以上版本，目前的版本是 {installed}。更"
-"新 WorldVoice 後即可使用這個語音引擎。"
+"語音引擎 {engine} 需要 WorldVoice {needed} 以上版本，目前的版本是 "
+"{installed}。更新 WorldVoice 後即可使用這個語音引擎。"
 
 #. Translators: Shown in the Speech Engine panel when the files of an imported zip file could not be
 #. used at the last start of NVDA, or wait for an earlier import. {file} is its name, such as VE.zip.
@@ -203,17 +203,37 @@ msgid ""
 "NVDA starts. If you keep seeing this message, restart Windows or import the "
 "file again."
 msgstr ""
-"匯入的檔案 {file} 尚未生效。每次啟動 NVDA 時，WorldVoice 都會再試一次。如果一直"
-"看到這則訊息，請重新啟動 Windows，或重新匯入這個檔案。"
+"匯入的檔案 {file} 尚未生效。每次啟動 NVDA 時，WorldVoice 都會再試一次。如果一"
+"直看到這則訊息，請重新啟動 Windows，或重新匯入這個檔案。"
 
 #. Translators: Shown in place of a settings panel that needs WorldVoice as the speech synthesizer.
-#: addon/globalPlugins/WorldVoice/panels/base.py:89
+#: addon/globalPlugins/WorldVoice/panels/base.py:66
 msgid "Your current speech synthesizer is not WorldVoice."
 msgstr "您當前的語音合成器不是 WorldVoice。"
 
 #: addon/globalPlugins/WorldVoice/panels/detection.py:22
 msgid "Unicode Detection"
 msgstr "Unicode 偵測"
+
+#. Translators: A choice of what a character of a script several languages share takes after
+#. language detection switched to another language that can also read it: it stays in that
+#. language, as the text around it.
+#. Translators: A number language choice: numbers are read in the language of the text around them.
+#: addon/globalPlugins/WorldVoice/panels/detection.py:46
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:46
+msgid "Follow surrounding text language"
+msgstr "跟隨前後文語言"
+
+#. Translators: A choice of what a character of a script several languages share takes after
+#. language detection switched to another language: the main language (the language the
+#. document marks or the main voice's language) when it can read the character, otherwise
+#. the language chosen below as assumed for its script.
+#. Translators: A number language choice: numbers are read in the main language, the language the
+#. document marks or the main voice's language.
+#: addon/globalPlugins/WorldVoice/panels/detection.py:51
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:49
+msgid "Follow main language"
+msgstr "跟隨主要語言"
 
 #. Translators: Label of the choice of what a character of a script several languages share
 #. (such as a Han character after Japanese kana) takes when language detection has switched
@@ -378,164 +398,144 @@ msgstr "保持不同語音角色之間的參數一致"
 #. Translators: Label for a setting in voice settings dialog, right above Voice: the speech engine
 #. whose voices the Voice list and the settings ring offer. Choosing one switches to a voice of
 #. that engine. Kept short like NVDA's own Voice and Variant labels.
-#: addon/synthDrivers/WorldVoice/__init__.py:131
+#: addon/synthDrivers/WorldVoice/__init__.py:125
 msgid "&Engine"
 msgstr "引擎(&E)"
 
-#: addon/synthDrivers/WorldVoice/__init__.py:153
-#: addon/synthDrivers/WorldVoice/__init__.py:156
+#: addon/synthDrivers/WorldVoice/__init__.py:147
+#: addon/synthDrivers/WorldVoice/__init__.py:150
 msgid "Detect language based on Unicode characters"
 msgstr "根據 Unicode 字元偵測語言"
 
-#: addon/synthDrivers/WorldVoice/__init__.py:473
+#: addon/synthDrivers/WorldVoice/__init__.py:493
 msgid "default"
 msgstr "預設"
 
 #. Translators: A choice of the Speech Pipeline panel's effect scope: every synthesizer.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:37
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:23
 msgid "All Synthesizers (Global)"
 msgstr "所有合成器(全域)"
 
 #. Translators: A choice of the Speech Pipeline panel's effect scope: WorldVoice only.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:39
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:25
 msgid "Only WorldVoice Synthesizer"
 msgstr "僅 WorldVoice 合成器"
 
 #. Translators: A number mode: numbers are left as they are.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:50
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:36
 msgid "off"
 msgstr "不處理"
 
 #. Translators: A number mode: a number is read as a value, for example "one hundred twenty-three".
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:52
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:38
 msgid "value"
 msgstr "數值"
 
 #. Translators: A number mode: the digits of a number are read one by one.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:54
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:40
 msgid "number"
 msgstr "數字"
 
-#. Translators: A choice of what a character of a script several languages share takes after
-#. language detection switched to another language that can also read it: it stays in that
-#. language, as the text around it.
-#. Translators: A number language choice: numbers are read in the language of the text around them.
-#: addon/globalPlugins/WorldVoice/panels/detection.py:46
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:60
-msgid "Follow surrounding text language"
-msgstr "跟隨前後文語言"
-
-#. Translators: A choice of what a character of a script several languages share takes after
-#. language detection switched to another language: the main language (the language the
-#. document marks or the main voice's language) when it can read the character, otherwise
-#. the language chosen below as assumed for its script.
-#. Translators: A number language choice: numbers are read in the main language, the language the
-#. document marks or the main voice's language.
-#: addon/globalPlugins/WorldVoice/panels/detection.py:51
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:63
-msgid "Follow main language"
-msgstr "跟隨主要語言"
-
 #. Translators: Label for a pipeline setting in the Speech Pipeline panel.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:153
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:140
 msgid "Effect scope"
 msgstr "作用範圍"
 
 #. Translators: Label for a pipeline setting in the voice settings panel and the Speech Pipeline panel.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:161
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:148
 msgid "Global wait factor"
 msgstr "全域停頓參數"
 
 #. Translators: Label for a pipeline setting in the voice settings panel.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:174
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:161
 msgid "Number &language"
 msgstr "數字語言(&L)"
 
 #. Translators: Label for a setting in synth settings ring; also the label of the setting's
 #. pipeline log switch in the Log Record panel.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:177
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:164
 msgid "Number language"
 msgstr "數字語言"
 
 #. Translators: Label for a pipeline setting in the voice settings panel and the Speech Pipeline panel.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:188
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:175
 msgid "Number &mode"
 msgstr "數字模式(&M)"
 
 #. Translators: Label for a setting in synth settings ring; also the label of the setting's
 #. pipeline log switch in the Log Record panel.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:191
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:178
 msgid "Number mode"
 msgstr "數字模式"
 
 #. Translators: Label for a pipeline setting in the voice settings panel and the Speech Pipeline panel.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:202
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:189
 msgid "Group size"
 msgstr "數字分組位數"
 
 #. Translators: Label for a pipeline setting in the voice settings panel and the Speech Pipeline panel;
 #. also the label of the setting's pipeline log switch in the Log Record panel.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:219
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:206
 msgid "Number wait factor"
 msgstr "數字停頓參數"
 
 #. Translators: Label for a pipeline setting in the voice settings panel and the Speech Pipeline panel;
 #. also the label of the setting's pipeline log switch in the Log Record panel.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:229
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:216
 msgid "Item wait factor"
 msgstr "項目停頓參數"
 
 #. Translators: Label for a pipeline setting in the voice settings panel and the Speech Pipeline panel.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:238
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:225
 msgid "Say all wait factor"
 msgstr "讀出全部停頓參數"
 
 #. Translators: Label for a pipeline setting in the voice settings panel and the Speech Pipeline panel;
 #. also the label of the setting's pipeline log switch in the Log Record panel.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:248
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:235
 msgid "Space wait factor between CJK and Southeast Asian characters"
 msgstr "中日文及東南亞文字空白停頓參數"
 
 #. Translators: Label for a pipeline setting in the voice settings panel and the Speech Pipeline panel.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:257
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:244
 msgid "Enable punctuation pause control"
 msgstr "啟用標點停頓控制"
 
 #. Translators: Label for a setting in synth settings ring.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:259
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:246
 msgid "Punctuation pauses"
 msgstr "標點停頓"
 
 #. Translators: Label for a pipeline setting in the voice settings panel and the Speech Pipeline panel.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:268
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:255
 msgid "Remove configured punctuation at pause points"
 msgstr "移除停頓位置的指定標點符號"
 
 #. Translators: Label for a setting in synth settings ring.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:270
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:257
 msgid "Remove punctuation at pause points"
 msgstr "移除停頓位置的標點符號"
 
 #. Translators: Label for a pipeline setting in the voice settings panel and the Speech Pipeline panel;
 #. also the label of the setting's pipeline log switch in the Log Record panel.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:281
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:268
 msgid "Punctuation wait factor"
 msgstr "標點停頓參數"
 
 #. Translators: Label for a pipeline setting in the voice settings panel and the Speech Pipeline panel.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:290
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:277
 msgid "Punctuation pause characters"
 msgstr "標點停頓字元"
 
 #. Translators: Label for a pipeline setting in the voice settings panel and the Speech Pipeline panel;
 #. also the label of the setting's pipeline log switch in the Log Record panel.
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:302
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:289
 msgid "Segment wait factor"
 msgstr "分段停頓參數"
 
 #. Translators: Label for a pipeline setting in the voice settings panel and the Speech Pipeline panel:
 #. the most characters spoken before a segment pause (0: no segments).
-#: addon/synthDrivers/WorldVoice/pipeline/settings.py:313
+#: addon/synthDrivers/WorldVoice/pipeline/settings.py:300
 msgid "Segment length"
 msgstr "分段字數"
 
@@ -553,6 +553,9 @@ msgstr ""
 #. Translators: what's new content for the add-on version to be shown in the add-on store
 #: buildVars.py:29
 msgid ""
-"Punctuation pauses, more number reading modes, and an Engine list to group "
-"voices by engine."
-msgstr "新增標點停頓、擴充數字模式，新增「引擎」層級，依引擎分組語音。"
+"Speech engines other than eSpeak, OneCore and SAPI5 are now separate "
+"packages. Adds a setting for shared characters after an automatic language "
+"switch, and improves configuration profiles and file import."
+msgstr ""
+"除 eSpeak、OneCore 與 SAPI5 外的語音引擎改為獨立套件，新增自動切換語言後共用"
+"字元的設定，並改善組態設定檔與檔案匯入。"
