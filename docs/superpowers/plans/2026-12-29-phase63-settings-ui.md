@@ -223,7 +223,7 @@ Test side: `nvda_stubs.NormalConf(dict)`, NVDA's `config.conf` with only the nor
 
 ### Task 14: Say-all and the menu (§12.2, §12.3, D9)
 
-**Files:** Modify `W/pipeline/sayAll.py`, `G/__init__.py`; `tests/test_say_all.py`, `tests/ui_harness.py`, `tests/test_global_plugin_menu.py`, `tests/test_nvda_config_guards.py`.
+**Files:** Modify `W/pipeline/sayAll.py`, `G/__init__.py`; `tests/test_say_all.py` (also the guard of NVDA's handler), `tests/ui_harness.py`, `tests/test_global_plugin_menu.py`.
 
 **Interfaces:** `patch()` and `unpatch()` keep their names and work on `sayAll.SayAllHandler._getTextInfoSpeech`.
 

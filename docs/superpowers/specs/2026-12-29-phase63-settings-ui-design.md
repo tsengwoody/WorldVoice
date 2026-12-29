@@ -166,7 +166,7 @@ The word comes from NVDA's catalog through `builtins._`, because `addonHandler.i
 
 As in NVDA, the title does not change by itself if the user switches the profile by a command while the dialog is open; it is right again after the next category change. Profiles that follow an application are paused while the dialog is open (`shouldSuspendConfigProfileTriggers`).
 
-Tests first: title after opening, after a category change, with and without a profile, for a global panel, after a skipped change. The fake dialog (`tests/ui_harness.py`, `class MultiCategorySettingsDialog`) gets `currentCategory`, `makeSettings` and `onCategoryChange`. Risk: NVDA may read the new title at a category change, as in its own dialog. Manual check 1.
+Tests first: title after opening, after a category change, with and without a profile, for a global panel, after a skipped change. The fake dialog (`tests/ui_harness.py`, `class MultiCategorySettingsDialog`) gets `currentCategory`, `makeSettings` and `onCategoryChange`. Risk: NVDA may read the new title at a category change, as in its own dialog. Manual check 6.
 
 ## 6. Sliders (UI I6, R5)
 
@@ -210,7 +210,7 @@ The fake `EnhancedInputSlider` in `tests/ui_harness.py` must send the event from
 
 Existing tests that change: `tests/test_role_panel_ui.py` and `tests/test_role_panel.py` set a slider with `SetValue` and then call `fire(...)` (for example `:124-125`, `:256`, `:274`, `:341`; `test_role_panel.py:99-100`, `:131`). With the new fake this would send two events. A helper `moveSlider(slider, value)` that sets the value the way a user does replaces the pair. `tests/test_ui_controls.py` expects `type(control) is Slider`.
 
-The fakes cannot show key directions or what is spoken: manual checks 2 to 4.
+The fakes cannot show key directions or what is spoken: manual checks 1 to 4.
 
 ## 7. "no-select" (U3, D5)
 
@@ -293,7 +293,7 @@ Design: `gui.messageBox(text, caption, style)` for both results, after the `try`
 
 `W:pipeline/sayAll.py:34-49`: `patch()` and `unpatch()` call `sayAll.initialize` with NVDA's own functions. This makes a new `SayAllHandler`, so wrappers of other add-ons are lost, and so is the state of a say-all that is running.
 
-Design: `patch()` wraps `sayAll.SayAllHandler._getTextInfoSpeech`, the function the present handler uses (`N:speech/sayAll.py:78`, `:342`; 2024.1 `:77`, `:291`), in place. It does nothing if there is no handler or if this handler already has our wrapper. `unpatch()` puts the former function back only when ours is still there. Otherwise another add-on has wrapped ours; ours then stays and only passes the speech through, without a pause. After a configuration reset NVDA makes a new handler, and the present `_repatchSayAll` (`G:__init__.py:62-73`) patches it.
+Design: `patch()` wraps `sayAll.SayAllHandler._getTextInfoSpeech`, the function the present handler uses (`N:speech/sayAll.py:78`, `:342`; 2024.1 `:77`, `:291`), in place. It does nothing if there is no handler or if our present wrapper is already on top. `unpatch()` puts the former function back only when ours is still there. Otherwise another add-on has wrapped ours; ours then stays and only passes the speech through, without a pause. If the plugin starts again after that ("Reload plugins"), `patch()` puts a new wrapper on top, and only this one pauses. After a configuration reset NVDA makes a new handler, and the present `_repatchSayAll` (`G:__init__.py:62-73`) patches it.
 
 `patch_attribute` in `W:bringup.py:49-62` is not enough: its restore function always writes the original back. The handler must be read as `sayAll.SayAllHandler` at each call, since NVDA replaces the module variable.
 
@@ -319,12 +319,12 @@ Design: keep the two items and call `sysTrayIcon.Unbind(wx.EVT_MENU, item)` befo
 
 `addon/doc/zh_TW/readme.md` gets these lines in its section "## WorldVoice 7.2 更新", in the style of that section (a bold sentence, then the details) and beside the lines on the same subject. There is no new version section, and `buildVars.py` stays as it is. An existing line of the section changes only where this phase makes it untrue.
 
-* **滑桿的按鍵方向與 NVDA 相同：** 語音流程面板與語音角色面板的滑桿，現在和 NVDA 的語音面板一樣：上箭頭與 PageUp 增加，下箭頭與 PageDown 減少，Home 到最大值，End 到最小值。這與先前的方向相反，請留意。
-* **語音引擎與日誌的開關改為全域設定：** 語音引擎的啟用狀態與語音流程日誌的開關，現在一律存在一般組態，不再隨組態設定檔改變。先前只在某個組態設定檔中啟用的語音引擎，請到語音引擎面板重新啟用；如果主要語音角色或地區語音角色屬於該語音引擎，也請重新選擇。
-* **WorldVoice 設定對話框的標題顯示正在修改的組態：** 標題現在會顯示目前的面板，以及正在修改的組態設定檔或一般組態。
-* **尚未選擇語音角色的項目會翻譯：** 語音角色面板中，尚未選擇語音角色的項目改以介面語言顯示，例如「未選擇」。
-* **試聽的參數不再存入設定：** 在語音角色面板試聽但尚未確定的參數，不會再因 WorldVoice 被切換或關閉而存入設定。
-* **使用其他合成器時也儲存 Unicode 偵測面板的變更：** 面板開啟後切換到其他合成器時，按下確定仍會儲存變更。
+* **滑桿的按鍵方向與 NVDA 相同：** 語音流程面板與語音角色面板的滑桿，按鍵方向現在和 NVDA 語音設定面板的滑桿一樣：向上鍵與 Page Up 增加，向下鍵與 Page Down 減少，Home 到最大值，End 到最小值。這和以前的方向相反，請重新適應。
+* **語音引擎與日誌的開關不再隨組態設定檔改變：** 語音引擎的啟用狀態，以及語音流程日誌的開關與要記錄的項目，現在一律存在一般組態，在每個組態設定檔中都相同。先前只在某個組態設定檔中啟用的語音引擎，現在是停用的，請到語音引擎面板重新啟用並重新啟動 NVDA；主要語音角色或地區語音角色原本使用該語音引擎時，也請重新選擇語音。
+* **設定對話框的標題顯示正在修改的組態：** WorldVoice 設定對話框的標題，現在會顯示目前的面板，以及正在修改的是一般組態還是哪一個組態設定檔。語音引擎與日誌面板一律顯示一般組態。
+* **「未選擇」以介面語言顯示：** 在語音角色面板中，還沒有選擇語音的地區以前固定顯示英文「no-select」，現在會以 NVDA 的介面語言顯示，例如「未選擇」。
+* **切換合成器時不再存入試聽中的參數：** 在語音角色面板調整語音參數試聽，還沒有按確定或套用時，如果改用其他合成器、更換音訊輸出裝置，或切換到使用其他合成器的組態設定檔，這些參數現在不會存入設定，語音會恢復原本的參數。
+* **使用其他合成器時也儲存 Unicode 偵測面板的變更：** 面板開啟後改用其他合成器時，按下確定現在仍會儲存變更，不再沒有提示就略過。面板只儲存您更動過的選項；開啟面板後切換組態設定檔時，不會再把其他選項存進新的組態設定檔。
 
 The voice has to be chosen again because of §3.4, step 2; engines are not carried over (§15, Q1).
 
@@ -336,15 +336,22 @@ The voice has to be chosen again because of §3.4, step 2; engines are not carri
 
 **A real NVDA on Windows, by the user:** key directions, focus and everything spoken. Once with the newest NVDA and, if possible, once with 2024.1:
 
-1. With a profile active, open the settings and move through all categories with Control+Tab. The title (NVDA+T) must name the category and the profile, and "normal configuration" for Speech Engine and Log Record. Listen whether the title is read too often.
-2. In Speech Pipeline, on "Global wait factor" and one slider from 0 to 100: Up, Down, Page Up, Page Down, Home, End, Left, Right. Compare with "Rate" in NVDA's Speech panel, also for what is spoken at both ends.
-3. In Speech Role, choose a language and a voice and Tab through the sliders. The values must be spoken once and must be those of the voice.
-4. There, choose only languages that have a voice, then press OK and open again: nothing has changed. Change one rate by one step, press OK and open again: only that has changed.
-5. Change a rate in Speech Role without OK, switch the synthesizer with NVDA+Control+S and back: the old rate is there.
-6. With a profile active, turn an engine off and restart: it is off with and without the profile. Turn the pipeline log on by command and end the profile: it is still on.
-7. Turn the log off and export it, once to a normal folder and once to a place without write access: the focus goes into the file dialog and into the message, and afterwards back to the program used before.
-8. Reload the plugins (NVDA+Control+F3): the WorldVoice menu is there once and both entries work. Say-all still works.
-9. In Unicode Detection change a choice, switch to another synthesizer, press OK, switch back: the change is there.
+The two most important are 1 and 2: no test on Linux can show them, and the Speech Role panel depends on both.
+
+1. **A Speech Role slider changes the voice.** There, choose a language and a voice, then press Up once on each of the four sliders: the voice must change at once. The event of a key comes from the program and has no event object; it reaches the panel's handler by its id only.
+2. **Showing a value sends no event**, above all with the wx of NVDA 2024.1, where it was not tried. In Speech Role choose only languages that have a voice, press OK and open again: nothing has changed. Change one rate by one step, press OK and open again: only that has changed.
+3. In Speech Pipeline, on "Global wait factor" (spoken as 0 to 10) and one slider from 0 to 100, and in Speech Role on "Rate": Up, Down, Page Up, Page Down, Home, End, Left, Right, mouse and wheel. Each key changes the value once. Compare with "Rate" in NVDA's Speech panel, also for what is spoken at both ends.
+4. In Speech Role, Tab through the sliders after choosing a voice: the values are spoken once and are those of the voice. The order is unchanged, and Alt+R, Alt+P, Alt+N and Alt+O reach their sliders.
+5. "Not selected" is spoken in the interface language. Once with the Arabic interface, which runs from right to left.
+6. With a profile active, open the settings and move through all categories with Control+Tab. The title (NVDA+T) must name the category and the profile, and "normal configuration" for Speech Engine and Log Record. Listen whether the title is read too often.
+7. Change a rate in Speech Role without OK, switch the synthesizer with NVDA+Control+S and back: the old rate is there. Cancel then shows no error; OK says that the changes may not have been saved, and the dialog stays open. The same with another audio output device in NVDA's audio settings instead of another synthesizer.
+8. With a rate changed there and not confirmed, exit NVDA: no error in the log.
+9. With a voice whose engine has its own wait factor (`waitfactor`): open Speech Role, change the global wait factor in the settings ring, press Cancel: the new factor stays.
+10. With a profile active, turn an engine off and restart: it is off with and without the profile. Turn the pipeline log on by command and end the profile: it is still on.
+11. Turn the log off and export it, once to a normal folder and once to a place without write access: the focus goes into the file dialog and into the message, and afterwards back to the program used before. The failure is in NVDA's log too.
+12. Reload the plugins (NVDA+Control+F3): the WorldVoice menu is there once and both entries work. Say-all still works and pauses once after each part, also after NVDA has gone back to its saved configuration. If an add-on that changes say-all is at hand, it still does so.
+13. In Unicode Detection change a choice, switch to another synthesizer, press OK, switch back: the change is there.
+14. In NVDA's Speech panel choose another engine and another voice: the lists, the variants and the values follow.
 
 ## 15. Open questions
 
