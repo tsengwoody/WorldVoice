@@ -3,7 +3,13 @@
 import types
 
 import pytest
-from pipeline_harness import load_pipeline_module, load_synth, punctuation_settings, registered_pipeline
+from pipeline_harness import (
+	auto_properties,
+	load_pipeline_module,
+	load_synth,
+	punctuation_settings,
+	registered_pipeline,
+)
 
 
 @pytest.fixture
@@ -11,27 +17,17 @@ def synth(monkeypatch):
 	# Timing lives only behind the detection settings service, never in the config the class sees.
 	conf = {"WorldVoice": {"pipeline": {}}}
 	synth_class, _ = load_synth(monkeypatch, conf)
-	calls = []
-	globals_ = synth_class.refreshLanguageDetection.__globals__
 	detection = types.SimpleNamespace(timing="before")
 	monkeypatch.setitem(
-		globals_,
+		synth_class.speak.__globals__,
 		"detection_settings",
 		types.SimpleNamespace(
 			get=lambda: types.SimpleNamespace(timing=detection.timing),
 		),
 	)
-	monkeypatch.setitem(
-		globals_,
-		"filter_speechSequence",
-		types.SimpleNamespace(
-			register=lambda handler: calls.append(("register", handler)),
-			unregister=lambda handler: calls.append(("unregister", handler)),
-		),
-	)
 	instance = object.__new__(synth_class)
-	instance.addDetectedLanguageCommands = handler = object()
-	return types.SimpleNamespace(synth=instance, calls=calls, detection=detection, handler=handler)
+	instance._detectLanguages = lambda sequence: ["detected", *sequence]
+	return types.SimpleNamespace(synth=instance, detection=detection)
 
 
 def test_voice_manager_is_the_private_manager_or_none(synth):
@@ -42,61 +38,60 @@ def test_voice_manager_is_the_private_manager_or_none(synth):
 	assert synth.synth.voiceManager is None
 
 
-def test_refresh_unregisters_for_detection_after_nvda(synth):
-	synth.detection.timing = "after"
-	synth.synth.uwv = True
-	synth.synth.refreshLanguageDetection()
-	assert [call[0] for call in synth.calls] == ["unregister"]
+def test_detection_before_nvda_reads_uwv_and_the_timing_at_each_call(synth):
+	sequence = ["text"]
+	for uwv, timing in [
+		(True, "before"),
+		(True, "after"),
+		(False, "before"),
+		(True, "before"),
+		(False, "after"),
+	]:
+		synth.synth.uwv, synth.detection.timing = uwv, timing
+		result = synth.synth._detectBeforeNvda(sequence)
+		if uwv and timing == "before":
+			assert result == ["detected", "text"]
+		else:
+			assert result is sequence
 
 
-def test_setting_uwv_refreshes_language_detection(synth, monkeypatch):
-	# NVDA's AutoPropertyObject maps uwv to _get_uwv; the exec harness has no such metaclass.
-	monkeypatch.setattr(type(synth.synth), "uwv", property(lambda self: self._get_uwv()), raising=False)
-	synth.synth._set_uwv(False)
-	assert synth.synth.uwv is False
-	assert synth.calls == [("unregister", synth.handler)]
-
-
-def test_a_timing_change_refreshes_language_detection(synth):
-	synth.synth.uwv = True
-	synth.synth._onDetectionSettings(object(), frozenset({"timing"}))
-	assert [call[0] for call in synth.calls] == ["register"]
+def test_without_uwv_the_detection_filter_changes_nothing(synth, monkeypatch):
+	# Before the first load of the settings uwv has to stay missing: NVDA stores the default, on, only
+	# for a missing setting.
+	auto_properties(monkeypatch, type(synth.synth), "uwv")
+	sequence = ["text"]
+	assert synth.synth._detectBeforeNvda(sequence) is sequence
+	assert "_uwv" not in vars(synth.synth)
 
 
 @pytest.fixture
 def nvda_filter(synth, monkeypatch):
 	"""The synth and the real stage table over one of NVDA's own filters."""
 	module, _ = load_pipeline_module(monkeypatch, punctuation_settings(0))
-	registry = module.registry
 	speech_filter = registered_pipeline(monkeypatch, module)
 	stages = list(speech_filter.handlers)
-	registry.unregister_stages()
-	hooks = synth.synth.refreshLanguageDetection.__globals__
-	monkeypatch.setitem(hooks, "filter_speechSequence", speech_filter)
+	module.unregister_stages()
 	synth.synth.uwv = True
-	synth.synth.addDetectedLanguageCommands = detect = lambda sequence: sequence
-	return types.SimpleNamespace(filter=speech_filter, registry=registry, detect=detect, stages=stages)
+	return types.SimpleNamespace(filter=speech_filter, registry=module.registry, stages=stages)
 
 
 def test_profile_switches_leave_another_add_ons_filter_in_front(synth, nvda_filter):
+	detect = synth.synth._detectBeforeNvda
+	nvda_filter.filter.register(detect)
 	nvda_filter.registry.register_stages()
-	other = lambda sequence: sequence
+	other = lambda sequence: ["other", *sequence]
 	nvda_filter.filter.register(other)
 	nvda_filter.filter.moveToEnd(other, False)
 	for timing in ("before", "before", "after", "before"):
 		synth.detection.timing = timing
-		synth.synth.refreshLanguageDetection()  # As each load of the settings does.
-		detection = [nvda_filter.detect] if timing == "before" else []
-		assert list(nvda_filter.filter.handlers) == [other, *nvda_filter.stages, *detection]
+		detected = ["detected"] if timing == "before" else []
+		assert nvda_filter.filter.apply(["text"]) == [*detected, "other", "text"]
+		assert list(nvda_filter.filter.handlers) == [other, *nvda_filter.stages, detect]
 
 
 def test_detection_runs_after_the_stages_registered_later(synth, nvda_filter):
-	synth.synth.refreshLanguageDetection()
+	# WorldVoice registers detection first and the stages last.
+	detect = synth.synth._detectBeforeNvda
+	nvda_filter.filter.register(detect)
 	nvda_filter.registry.register_stages()
-	assert list(nvda_filter.filter.handlers) == [*nvda_filter.stages, nvda_filter.detect]
-
-
-def test_other_detection_changes_leave_the_filter_order_alone(synth):
-	synth.synth.uwv = True
-	synth.synth._onDetectionSettings(object(), frozenset({"script_language"}))
-	assert synth.calls == []
+	assert list(nvda_filter.filter.handlers) == [*nvda_filter.stages, detect]

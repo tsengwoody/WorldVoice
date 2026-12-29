@@ -48,7 +48,6 @@ from .pipeline.languageCommands import (
 	lang_cmd_to_voice,
 )
 from .pipeline.numberStages import detect_with_number_language
-from .pipeline.registry import listable
 from .pipeline.scope import pipeline_scope
 from .pipeline.settings import (
 	NUMBER_LANGUAGE_CHOICES,
@@ -177,7 +176,6 @@ class SynthDriver(BaseSynthDriver):
 
 	_TEARDOWN_ORDER = (
 		"task manager shutdown",
-		"detection settings unsubscribe",
 		"language detection unregister",
 		"pipeline cleanup",
 		"voice settings panel restore",
@@ -284,16 +282,13 @@ class SynthDriver(BaseSynthDriver):
 					number_language=self._numberLanguage,
 					is_internal_break=is_internal_break,
 				)
-				self.addDetectedLanguageCommands = listable(self._detectLanguages)
 				self._teardown.add(
 					"language detection unregister",
-					lambda: filter_speechSequence.unregister(self.addDetectedLanguageCommands),
+					lambda: filter_speechSequence.unregister(self._detectBeforeNvda),
 				)
-				detection_settings.subscribe(self._onDetectionSettings)
-				self._teardown.add(
-					"detection settings unsubscribe",
-					lambda: detection_settings.unsubscribe(self._onDetectionSettings),
-				)
+				# It stays registered until the synth ends and decides at each call whether to detect. The
+				# pipeline runs before it: registered below, or earlier for all synths, it goes to the front.
+				filter_speechSequence.register(self._detectBeforeNvda)
 
 			self._voice = None
 
@@ -361,8 +356,6 @@ class SynthDriver(BaseSynthDriver):
 			self._applyPipelineSettings(pipeline_settings.get())
 			if not cancelling:
 				manager.adopt_loaded_parameters()
-			# NVDA skips settings whose value did not change, so uwv may not have done this.
-			self.refreshLanguageDetection()
 
 	def _applyPipelineSettings(self, settings):
 		manager = self._voiceManager
@@ -373,7 +366,7 @@ class SynthDriver(BaseSynthDriver):
 		if self._terminated:
 			return
 		if self.uwv and self._detectLanguageTiming() == "after":
-			speechSequence = self.addDetectedLanguageCommands(speechSequence)
+			speechSequence = self._detectLanguages(speechSequence)
 
 		ctx = self.speechContext()
 		speechSequence = inject_langchange_reorder(speechSequence)
@@ -392,7 +385,7 @@ class SynthDriver(BaseSynthDriver):
 		# The number language decides the digits: the pipeline wraps each number for detection,
 		# wherever detection runs (before NVDA's processing as a filter, or after it in speak).
 		return detect_with_number_language(
-			speechSequence,
+			list(speechSequence),
 			self._languageDetector.add_detected_language_commands,
 			self.speechContext(),
 		)
@@ -539,29 +532,21 @@ class SynthDriver(BaseSynthDriver):
 
 	def _set_uwv(self, value):
 		self._uwv = value
-		self.refreshLanguageDetection()
 
 	def _detectLanguageTiming(self):
 		return detection_settings.get().timing
 
-	def _onDetectionSettings(self, settings, changed):
-		# Only the timing decides the filter registration.
-		if "timing" in changed:
-			self.refreshLanguageDetection()
+	def _detectBeforeNvda(self, speechSequence):
+		"""The handler in NVDA's speech filter that detects languages before NVDA processes the text.
 
-	def refreshLanguageDetection(self):
-		"""Register language detection as an NVDA filter only when it runs before NVDA's processing.
-
-		Called when uwv or the detection timing changes, and each time NVDA loads the settings, such as
-		on a profile switch. Repeating it changes nothing. The pipeline stages run before it without
-		being moved here: a new filter goes last, and registering the stages moves them to the front.
+		speak detects them for the other timing. Both read uwv and the timing when they run, so one of
+		them acts after any change of the settings, such as a profile switch.
 		"""
 		# Before the first load uwv has to be missing, not False: NVDA gives only a missing setting its
-		# default. loadSettings comes here also when it stops before it reaches uwv.
+		# default.
 		if getattr(self, "uwv", False) and self._detectLanguageTiming() == "before":
-			filter_speechSequence.register(self.addDetectedLanguageCommands)
-		else:
-			filter_speechSequence.unregister(self.addDetectedLanguageCommands)
+			return self._detectLanguages(speechSequence)
+		return speechSequence
 
 	def _get_availableNumlans(self):
 		values = {value: StringParameterInfo(value, label) for value, label in NUMBER_LANGUAGE_CHOICES}

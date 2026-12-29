@@ -170,7 +170,6 @@ def _synth(monkeypatch, *, timing="after", uwv=True):
 		general={"loggingLevel": "INFO"},
 	)
 	modules = _load_modules(monkeypatch, conf)
-	pipeline = modules.pipeline
 	detection_settings = modules.detection_settings.DetectionSettingsService(lambda: conf)
 	warnings = []
 	environment = {
@@ -222,7 +221,6 @@ def _synth(monkeypatch, *, timing="after", uwv=True):
 		is_internal_break=modules.breaks.is_internal_break,
 	)
 	synth._languageDetector = detector
-	synth.addDetectedLanguageCommands = pipeline.listable(synth._detectLanguages)
 	return synth, modules
 
 
@@ -431,8 +429,7 @@ def speak_through_stages(
 	sequence = list(sequence)
 	for stage in modules.pipeline.STAGES:
 		sequence = list(stage.fn(sequence, settings or stage_settings(), ctx))
-	if uwv and timing == "before":
-		sequence = synth.addDetectedLanguageCommands(sequence)
+	sequence = synth._detectBeforeNvda(sequence)
 	if nvda is not None:
 		sequence = nvda(sequence)
 	synth.speak(sequence)

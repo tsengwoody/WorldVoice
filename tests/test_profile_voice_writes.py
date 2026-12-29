@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 from hypothesis import HealthCheck, given, settings, strategies as st
 from nvda_profiles import ProfiledConf, nvda_init_settings, nvda_load_settings
+from nvda_stubs import StubModules, nvda_extension_points
 from pipeline_harness import Base, auto_properties, load_synth
 from worldvoice_harness import load_presenter
 
@@ -136,29 +137,13 @@ def test_ending_the_synth_after_a_switch_writes_nothing(build, before):
 NVDA_SETTINGS = ("voice", "variant", "rate", "pitch", "volume")
 
 
-class SpeechFilter:
-	"""NVDA's filter_speechSequence: a handler registered again keeps its place, and one that is not
-	registered may be unregistered."""
-
-	def __init__(self):
-		self.handlers = []
-
-	def register(self, handler):
-		if handler not in self.handlers:
-			self.handlers.append(handler)
-
-	def unregister(self, handler):
-		if handler in self.handlers:
-			self.handlers.remove(handler)
-
-
 def connect_detection(monkeypatch, synth, env):
 	"""Give synth the filter and the stored timing that decide where detection runs.
 
 	env.detections() speaks one utterance, through NVDA's filter and then the synth, and returns how
 	often language detection ran for it.
 	"""
-	speech_filter = SpeechFilter()
+	speech_filter = nvda_extension_points(monkeypatch, StubModules(monkeypatch)).Filter()
 	detected = []
 
 	def detect(sequence):
@@ -171,7 +156,6 @@ def connect_detection(monkeypatch, synth, env):
 
 	unchanged = lambda sequence, *args: sequence
 	for name, value in {
-		"filter_speechSequence": speech_filter,
 		"detection_settings": SimpleNamespace(get=timing),
 		"inject_langchange_reorder": unchanged,
 		"deduplicate_language_command": unchanged,
@@ -181,16 +165,14 @@ def connect_detection(monkeypatch, synth, env):
 		"queue_speech_sequence": lambda *args, **options: None,
 	}.items():
 		monkeypatch.setitem(type(synth).speak.__globals__, name, value)
-	synth.addDetectedLanguageCommands = detect
+	synth._detectLanguages = detect
+	speech_filter.register(synth._detectBeforeNvda)  # As the driver does when it is constructed.
 	synth.speechContext = lambda: None
 	synth._terminated, synth._taskManager = False, None
 
 	def detections():
 		detected.clear()
-		sequence = ["text"]
-		for handler in speech_filter.handlers:
-			sequence = handler(sequence)
-		synth.speak(sequence)
+		synth.speak(speech_filter.apply(["text"]))
 		return len(detected)
 
 	env.detections = detections
@@ -284,6 +266,17 @@ def test_detection_runs_once_after_a_switch_to_another_timing(start, normal, wor
 		env.switch(*names)
 		runs.append(env.detections())
 	assert runs == [1, 1, 1]
+
+
+@pytest.mark.parametrize(("normal", "word"), [("after", "before"), ("before", "after")])
+def test_detection_runs_once_before_the_synth_learns_of_a_switch(start, normal, word):
+	# NVDA changes the configuration first and has the synth reload its settings afterwards.
+	env = start(
+		with_timing(configuration(voice="VE:a"), normal),
+		word=with_timing(configuration(), word),
+	)
+	env.conf.activate("word")
+	assert env.detections() == 1
 
 
 def test_a_voice_loaded_but_not_used_follows_the_profile(start):

@@ -1,14 +1,13 @@
 """The stage table and the one handler that runs it in NVDA's filter_speechSequence: every stage in
 order, with one reading of the settings and context of the synth that speaks, and logged on request.
 
-Here too are the two stages too small for a module of their own (apply_speech_dictionaries and
-speech_viewer), and listable, with which the synth makes language detection a filter.
+Here too are the two stages too small for a module of their own: apply_speech_dictionaries and
+speech_viewer.
 """
 
 import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from functools import wraps
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -35,17 +34,6 @@ if TYPE_CHECKING:
 
 # The pipeline log is addon/log/pipeline.csv; parents[3] of a module in pipeline/ is addon/.
 pl = PipelineLog(Path(__file__).resolve().parents[3] / "log" / "pipeline.csv")
-
-
-def listable(func):
-	@wraps(func)
-	def wrapper(speech_sequence):
-		speech_sequence = list(speech_sequence)
-		speech_sequence = func(speech_sequence)
-		speech_sequence = list(speech_sequence)
-		return speech_sequence
-
-	return wrapper
 
 
 def speech_viewer(speech_sequence, settings: "PipelineSettings", ctx: SpeechContext):

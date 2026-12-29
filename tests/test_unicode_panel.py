@@ -23,9 +23,6 @@ class Synth:
 		self.events.append(("set", name))
 		object.__setattr__(self, name, value)
 
-	def refreshLanguageDetection(self):
-		self.events.append(("refresh",))
-
 
 class NoConfig:
 	"""The panel reaches the detection keys only through the settings service."""

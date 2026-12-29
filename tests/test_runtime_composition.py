@@ -674,11 +674,7 @@ def test_entry_point_imports_real_ledger_and_completion_policy(monkeypatch, nvda
 		},
 	)
 	stub(package + ".pipeline.numberStages", detect_with_number_language=lambda *args: None)
-	stub(
-		package + ".pipeline.registry",
-		LOG_SWITCHES=(),
-		listable=lambda *args: None,
-	)
+	stub(package + ".pipeline.registry", LOG_SWITCHES=())
 	stub(
 		package + ".pipeline.settings",
 		NUMBER_LANGUAGE_CHOICES=(),

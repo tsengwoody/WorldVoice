@@ -152,6 +152,11 @@ def _construction_environment(failure, changes, close_error=None):
 		changes.append("pipeline stopped")
 
 	repositories = []
+	filter_changes = []
+
+	def change_filter(what, handler):
+		changes.append(f"filter {what}")
+		filter_changes.append((what, handler))
 
 	class NVDASynthDriver:
 		pass
@@ -216,15 +221,12 @@ def _construction_environment(failure, changes, close_error=None):
 		"NumberLanguageChoice": number_language_choice_class(),
 		"speech": speech,
 		"filter_speechSequence": types.SimpleNamespace(
-			unregister=lambda handler: changes.append("filter unregistered"),
+			register=lambda handler: change_filter("registered", handler),
+			unregister=lambda handler: change_filter("unregistered", handler),
 		),
 		"LanguageDetector": LanguageDetector,
 		"is_internal_break": lambda command: "pipeline check",
-		"detection_settings": types.SimpleNamespace(
-			subscribe=lambda listener: changes.append("detection subscribed"),
-			unsubscribe=lambda listener: changes.append("detection unsubscribed"),
-		),
-		"listable": lambda function: function,
+		"detection_settings": types.SimpleNamespace(),
 		**_bringup(),
 		**commands,
 	}
@@ -240,6 +242,7 @@ def _construction_environment(failure, changes, close_error=None):
 		detectors=detectors,
 		config=config,
 		engine_configs=engine_configs,
+		filter_changes=filter_changes,
 	)
 
 
@@ -264,6 +267,7 @@ def test_failed_synth_construction_releases_acquired_resources(failure):
 	assert "pipeline started" not in changes and "pipeline stopped" not in changes
 	assert changes.count("end") == 1
 	assert changes.count("settings subscribed") == changes.count("settings unsubscribed")
+	assert changes.count("filter registered") == changes.count("filter unregistered") == 0
 	if failure == "detector":
 		assert "engine stopped" in changes
 		assert changes.index("bridge stopped") < changes.index("engine stopped")
@@ -310,19 +314,28 @@ def test_a_package_that_refuses_the_spelling_patch_leaves_nothing_patched():
 	assert built.speech_api.speakSpelling is built.spelling
 
 
-def test_detection_settings_unsubscribe_before_the_filter_unregisters():
+def test_the_detection_filter_lives_from_construction_to_terminate():
+	# The fake detection settings hold nothing to read, so the filter does not depend on them here.
 	changes = []
-	load_synth_class(_construction_environment(None, changes).environment)().terminate()
-	assert changes.count("detection subscribed") == changes.count("detection unsubscribed") == 1
-	assert changes.index("detection unsubscribed") < changes.index("filter unregistered")
+	built = _construction_environment(None, changes)
+	driver = load_synth_class(built.environment)()
+	assert built.filter_changes == [("registered", driver._detectBeforeNvda)]
+	# The stages, registered afterwards, move in front of it.
+	assert (
+		changes.index("detector built")
+		< changes.index("filter registered")
+		< changes.index("pipeline started")
+	)
+	driver.terminate()
+	assert built.filter_changes[1:] == [("unregistered", driver._detectBeforeNvda)]
 
 
-def test_construction_failing_after_detection_subscribed_unsubscribes():
-	changes = []
+def test_a_construction_that_fails_later_removes_the_detection_filter():
+	built = _construction_environment("pipeline", [])
 	with pytest.raises(RuntimeError, match="pipeline failure"):
-		load_synth_class(_construction_environment("pipeline", changes).environment)()
-	assert changes.count("detection subscribed") == changes.count("detection unsubscribed") == 1
-	assert changes.index("detection unsubscribed") < changes.index("filter unregistered")
+		load_synth_class(built.environment)()
+	((first, registered), (last, unregistered)) = built.filter_changes
+	assert (first, last) == ("registered", "unregistered") and registered == unregistered
 
 
 def test_check_reports_the_driver_available():
