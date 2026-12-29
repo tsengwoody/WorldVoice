@@ -350,6 +350,20 @@ def test_an_engine_that_failed_loads_after_its_files_are_repaired(load_package):
 	assert module.value == 2
 
 
+def test_a_failure_with_an_error_of_the_package_itself_has_its_traceback_once(load_package):
+	# Each try imports the package anew, so its error is another class each time.
+	files = {f"{ENGINE}/__init__.py": "class Refused(Exception):\n\tpass\nraise Refused('no license')"}
+	for _ in range(2):
+		assert load_package(files) is None
+	assert load_package.log.traced == [f"Failed to load ready state for {ENGINE}: no license"]
+
+
+def test_the_same_error_from_another_line_has_a_traceback_of_its_own(load_package):
+	for line in ("raise OSError('gone')", "\nraise OSError('gone')"):
+		assert load_package({f"{ENGINE}/__init__.py": line}) is None
+	assert load_package.log.traced == [f"Failed to load ready state for {ENGINE}: gone"] * 2
+
+
 def test_a_module_beside_the_package_is_not_found(load_package):
 	source = "import json\ntry:\n\timport wv_beside\nexcept ImportError:\n\twv_beside = None\n" + VOICE
 	module = load_package(
