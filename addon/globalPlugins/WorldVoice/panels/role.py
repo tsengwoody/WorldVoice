@@ -1,6 +1,6 @@
 """The Speech Role panel: the wx side of RolePanelPresenter."""
 
-from functools import wraps
+from functools import partial, wraps
 
 import addonHandler
 import config
@@ -10,6 +10,7 @@ from gui import guiHelper
 from gui.settingsDialogs import SettingsPanel
 from logHandler import log
 from synthDrivers.WorldVoice.pipeline.context import worldvoice_synth
+from synthDrivers.WorldVoice.ui.controls import addSlider, showSliderValue
 
 from ..rolePresenter import RolePanelPresenter
 from ..utils import guardErrors, reportError, showError
@@ -35,12 +36,12 @@ def onRunningWorldVoice(*, navigates=False):
 
 	def decorator(handler):
 		@wraps(handler)
-		def wrapper(self, event):
+		def wrapper(self, *args):
 			if not self._isCurrent():
 				self._followWorldVoice(lost=not navigates)
 				return
 			try:
-				handler(self, event)
+				handler(self, *args)
 			except Exception as error:
 				log.error(f"Unhandled exception in {handler.__qualname__}", exc_info=True)
 				edited = self._edited
@@ -62,6 +63,14 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 
 	title = _("Speech Role")
 	NO_SELECT = "no-select"
+	# The parameters with a slider, in the order the sliders are created: object navigation and the Tab key
+	# follow it.
+	_SLIDER_LABELS = (
+		("rate", _("&Rate:")),
+		("pitch", _("&Pitch:")),
+		("inflection", _("I&nflection:")),
+		("volume", _("V&olume:")),
+	)
 
 	# The voice manager the panel edits, and its one open edit; None while the panel shows nothing.
 	_manager = None
@@ -99,52 +108,23 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 		self._variantsChoice = settingsSizerHelper.addLabeledControl(_("Variant:"), wx.Choice, choices=[])
 		self.Bind(wx.EVT_CHOICE, self.onVariantChange, self._variantsChoice)
 
-		self._rateSlider = settingsSizerHelper.addLabeledControl(
-			_("&Rate:"),
-			wx.Slider,
-			value=50,
-			minValue=0,
-			maxValue=100,
-			style=wx.SL_HORIZONTAL,
-		)
-		self.Bind(wx.EVT_SLIDER, self.onSpeechRateSliderScroll, self._rateSlider)
-
-		self._rateBoostCheckBox = wx.CheckBox(
-			self,
-			label=_("Rate boost"),
-		)
-		settingsSizerHelper.addItem(self._rateBoostCheckBox)
-		self.Bind(wx.EVT_CHECKBOX, self.onRateBoostChange, self._rateBoostCheckBox)
-
-		self._pitchSlider = settingsSizerHelper.addLabeledControl(
-			_("&Pitch:"),
-			wx.Slider,
-			value=50,
-			minValue=0,
-			maxValue=100,
-			style=wx.SL_HORIZONTAL,
-		)
-		self.Bind(wx.EVT_SLIDER, self.onPitchSliderScroll, self._pitchSlider)
-
-		self._inflectionSlider = settingsSizerHelper.addLabeledControl(
-			_("I&nflection:"),
-			wx.Slider,
-			value=50,
-			minValue=0,
-			maxValue=100,
-			style=wx.SL_HORIZONTAL,
-		)
-		self.Bind(wx.EVT_SLIDER, self.onInflectionSliderScroll, self._inflectionSlider)
-
-		self._volumeSlider = settingsSizerHelper.addLabeledControl(
-			_("V&olume:"),
-			wx.Slider,
-			value=50,
-			minValue=0,
-			maxValue=100,
-			style=wx.SL_HORIZONTAL,
-		)
-		self.Bind(wx.EVT_SLIDER, self.onVolumeSliderScroll, self._volumeSlider)
+		self._sliders = {}
+		for parameter, label in self._SLIDER_LABELS:
+			slider = self._sliders[parameter] = addSlider(
+				settingsSizerHelper,
+				label,
+				value=50,
+				minimum=0,
+				maximum=100,
+				lineStep=1,
+				pageStep=10,
+			)
+			# The slider's event does not say which slider sent it.
+			self.Bind(wx.EVT_SLIDER, partial(self.onSliderMoved, parameter), slider)
+			if parameter == "rate":
+				self._rateBoostCheckBox = wx.CheckBox(self, label=_("Rate boost"))
+				settingsSizerHelper.addItem(self._rateBoostCheckBox)
+				self.Bind(wx.EVT_CHECKBOX, self.onRateBoostChange, self._rateBoostCheckBox)
 
 		self._keepEngineConsistentCheckBox = wx.CheckBox(
 			self,
@@ -288,7 +268,7 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 		self._localesChoice.SetItems([])
 		self._updateVoicesSelection()
 		self._variantsChoice.SetItems([])
-		self.sliderDisable()
+		self._enableParameters("")
 		for control in self._alwaysUsable():
 			control.Disable()
 
@@ -337,14 +317,12 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 	def _showVoice(self, voiceName):
 		if voiceName:
 			voiceInstance = self._presenter.voice(voiceName)
-			self._rateSlider.SetValue(voiceInstance.rate)
-			self._pitchSlider.SetValue(voiceInstance.pitch)
-			self._volumeSlider.SetValue(voiceInstance.volume)
-			self._inflectionSlider.SetValue(voiceInstance.inflection)
+			for parameter, slider in self._sliders.items():
+				# Not the slider's own SetValue: its event would count as a change by the user.
+				showSliderValue(slider, getattr(voiceInstance, parameter))
 			self._rateBoostCheckBox.SetValue(voiceInstance.rateBoost)
 		self._updateVariantsSelection()
-		self.sliderDisable()
-		self.sliderEnable()
+		self._enableParameters(voiceName)
 
 	def _updateVariantsSelection(self):
 		voiceName = self._getSelectedVoiceName()
@@ -397,46 +375,25 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 		self._presenter.setParameterConsistency(self._keepParameterConsistentCheckBox.GetValue())
 		self._showVoice(self._getSelectedVoiceName())
 
-	def sliderEnable(self):
-		voiceName = self._getSelectedVoiceName()
-		if voiceName:
-			supportedSettings = self._presenter.capabilities(voiceName)
-			self._rateSlider.Enable()
-			self._pitchSlider.Enable()
-			self._volumeSlider.Enable()
-			if "inflection" in supportedSettings:
-				self._inflectionSlider.Enable()
-			if "rateBoost" in supportedSettings:
-				self._rateBoostCheckBox.Enable()
-
-	def sliderDisable(self):
-		self._rateSlider.Disable()
-		self._pitchSlider.Disable()
-		self._volumeSlider.Disable()
-		self._inflectionSlider.Disable()
-		self._rateBoostCheckBox.Disable()
+	def _enableParameters(self, voiceName: str) -> None:
+		"""Enable the controls of the parameters that the voice has; none for an empty name."""
+		supported = (
+			{"rate", "pitch", "volume"} | self._presenter.capabilities(voiceName) if voiceName else set()
+		)
+		for parameter, slider in self._sliders.items():
+			slider.Enable(parameter in supported)
+		self._rateBoostCheckBox.Enable("rateBoost" in supported)
 
 	def _setParameter(self, parameter, value):
 		voiceName = self._getSelectedVoiceName()
-		if voiceName:
+		# At the end of its range a slider reports a key that changes nothing. That is no edit.
+		if voiceName and getattr(self._presenter.voice(voiceName), parameter) != value:
 			self._edited = True
 			self._presenter.setParameter(voiceName, parameter, value)
 
 	@onRunningWorldVoice()
-	def onSpeechRateSliderScroll(self, event):
-		self._setParameter("rate", self._rateSlider.GetValue())
-
-	@onRunningWorldVoice()
-	def onPitchSliderScroll(self, event):
-		self._setParameter("pitch", self._pitchSlider.GetValue())
-
-	@onRunningWorldVoice()
-	def onVolumeSliderScroll(self, event):
-		self._setParameter("volume", self._volumeSlider.GetValue())
-
-	@onRunningWorldVoice()
-	def onInflectionSliderScroll(self, event):
-		self._setParameter("inflection", self._inflectionSlider.GetValue())
+	def onSliderMoved(self, parameter, event):
+		self._setParameter(parameter, self._sliders[parameter].GetValue())
 
 	@onRunningWorldVoice()
 	def onRateBoostChange(self, event):

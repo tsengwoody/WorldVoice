@@ -2,6 +2,7 @@
 
 import sys
 import types
+from functools import partial
 
 import pytest
 from addon_loader import ADDON, load_definitions
@@ -16,10 +17,11 @@ from ui_harness import (
 	Choice,
 	SettingsPanel,
 	Sizer,
-	Slider,
 	StaticText,
 	fire,
+	load_ui_controls,
 	make_panel,
+	moveSlider,
 )
 from worldvoice_harness import load_presenter
 
@@ -60,16 +62,18 @@ def real_panel(composition, monkeypatch):
 	voice_settings = sys.modules[c.package + ".runtime.voiceSettings"]
 	current = [types.SimpleNamespace(name="WorldVoice", voiceManager=manager)]
 	told, logged = [], []
+	controls = load_ui_controls(monkeypatch).controls
 	environment = {
 		"SettingsPanel": SettingsPanel,
 		"_": lambda text: text,
 		"wraps": lambda function: lambda wrapper: wrapper,
+		"partial": partial,
+		"addSlider": controls.addSlider,
+		"showSliderValue": controls.showSliderValue,
 		"wx": types.SimpleNamespace(
 			StaticText=StaticText,
 			Choice=Choice,
 			CheckBox=CheckBox,
-			Slider=Slider,
-			SL_HORIZONTAL=0,
 			NOT_FOUND=NOT_FOUND,
 			EVT_CHOICE=EVT_CHOICE,
 			EVT_SLIDER=EVT_SLIDER,
@@ -96,8 +100,7 @@ def real_panel(composition, monkeypatch):
 	fire(panel._localesChoice, EVT_CHOICE, panel=panel)
 	panel._voicesChoice.Select(1)
 	fire(panel._voicesChoice, EVT_CHOICE, panel=panel)
-	panel._rateSlider.SetValue(80)
-	fire(panel._rateSlider, EVT_SLIDER, panel=panel)
+	moveSlider(panel._sliders["rate"], 80)
 	assert (told, logged, c.store.snapshot("VE:a").rate) == ([], [], 80)
 	return types.SimpleNamespace(panel=panel, manager=manager, store=c.store, current=current, told=told)
 
@@ -128,5 +131,18 @@ def test_an_ended_voice_manager_is_not_asked_for_a_voice(real_panel, monkeypatch
 			panel.onSave()
 		panel.onSave()
 	else:
-		fire(panel._rateSlider, EVT_SLIDER, panel=panel)
+		moveSlider(panel._sliders["rate"], 81)
 	assert len(real_panel.told) == (0 if finish == "onDiscard" else 1)
+
+
+def test_moving_a_slider_back_reaches_every_voice(real_panel):
+	panel, store = real_panel.panel, real_panel.store
+	real_panel.manager.get_voice_instance("VE:b")
+	panel._keepParameterConsistentCheckBox.SetValue(True)
+	fire(panel._keepParameterConsistentCheckBox, EVT_CHECKBOX, panel=panel)
+	before = store.snapshot("VE:a").rate
+	panel._edited = False
+	for value in (before + 7, before):
+		moveSlider(panel._sliders["rate"], value)
+		assert [store.snapshot(name).rate for name in ("VE:a", "VE:b")] == [value, value]
+		assert panel._edited is True

@@ -7,7 +7,7 @@ presenter stands in for RolePanelPresenter, which has its own tests.
 from types import SimpleNamespace
 
 import pytest
-from ui_harness import Sizer, fire, load_settings_dialog, make_panel
+from ui_harness import Sizer, fire, load_settings_dialog, make_panel, moveSlider, pressKey
 
 VOICES = {
 	"en": [("eva", "Eva (OneCore)"), ("tom", "Tom (SAPI5)")],
@@ -121,8 +121,7 @@ def switch_away(ui):
 def change_rate(ui):
 	"""Leave an edit of tom's rate that is not saved."""
 	choose(ui.panel, ui.panel._localesChoice, 0)
-	ui.panel._rateSlider.SetValue(15)
-	fire(ui.panel._rateSlider, "EVT_SLIDER", panel=ui.panel)
+	moveSlider(ui.panel._sliders["rate"], 15)
 
 
 def options(panel):
@@ -147,7 +146,7 @@ def choose(panel, choice, index):
 
 
 def sliders(panel):
-	return [panel._rateSlider, panel._pitchSlider, panel._volumeSlider, panel._inflectionSlider]
+	return [panel._sliders[parameter] for parameter in ("rate", "pitch", "volume", "inflection")]
 
 
 def test_setting_the_main_voice_goes_through_nvdas_change_voice(ui):
@@ -246,15 +245,10 @@ def test_parameter_controls_edit_the_selected_voice(ui):
 	choose(panel, panel._voicesChoice, 1)
 	ui.presenter.calls.clear()
 
-	for control, event, value in (
-		(panel._rateSlider, "EVT_SLIDER", 15),
-		(panel._pitchSlider, "EVT_SLIDER", 25),
-		(panel._volumeSlider, "EVT_SLIDER", 35),
-		(panel._inflectionSlider, "EVT_SLIDER", 45),
-		(panel._rateBoostCheckBox, "EVT_CHECKBOX", True),
-	):
-		control.SetValue(value)
-		fire(control, event, panel=panel)
+	for slider, value in zip(sliders(panel), (15, 25, 35, 45), strict=True):
+		moveSlider(slider, value)
+	panel._rateBoostCheckBox.SetValue(True)
+	fire(panel._rateBoostCheckBox, "EVT_CHECKBOX", panel=panel)
 	panel._variantsChoice.Select(1)
 	fire(panel._variantsChoice, "EVT_CHOICE", panel=panel)
 
@@ -271,10 +265,108 @@ def test_parameter_controls_edit_the_selected_voice(ui):
 def test_parameter_controls_without_a_voice_change_nothing(ui):
 	panel = ui.panel
 	choose(panel, panel._localesChoice, 1)  # no voice assigned
-	panel._rateSlider.SetValue(99)
-	fire(panel._rateSlider, "EVT_SLIDER", panel=panel)
+	moveSlider(panel._sliders["rate"], 99)
 	fire(panel._variantsChoice, "EVT_CHOICE", panel=panel)
 	assert ui.presenter.calls == []
+
+
+def test_role_sliders_are_nvdas_with_nvdas_steps(ui):
+	panel = ui.panel
+	assert {type(slider) for slider in sliders(panel)} == {ui.env.gui.nvdaControls.EnhancedInputSlider}
+	assert {(s.LineSize, s.PageSize, s.Min, s.Max) for s in sliders(panel)} == {(1, 10, 0, 100)}
+	# The order of creation is that of object navigation, and here of the Tab key too.
+	created = [child for child in panel.children if child in (*sliders(panel), panel._rateBoostCheckBox)]
+	assert [child.label for child in created] == [
+		"&Rate:",
+		"Rate boost",
+		"&Pitch:",
+		"I&nflection:",
+		"V&olume:",
+	]
+
+
+@pytest.mark.parametrize("parameter", ["rate", "pitch", "volume", "inflection"])
+def test_the_keys_move_a_role_slider_as_nvdas(ui, parameter):
+	panel, wx = ui.panel, ui.env.wx
+	choose(panel, panel._localesChoice, 0)
+	choose(panel, panel._voicesChoice, 1)
+	voice, slider = ui.presenter.instances["eva"], panel._sliders[parameter]
+	for key, start, moved in (
+		(wx.WXK_UP, 50, 51),
+		(wx.WXK_DOWN, 50, 49),
+		(wx.WXK_PAGEUP, 50, 60),
+		(wx.WXK_PAGEDOWN, 50, 40),
+		(wx.WXK_HOME, 50, 100),
+		(wx.WXK_END, 50, 0),
+		(wx.WXK_PAGEUP, 95, 100),
+		(wx.WXK_PAGEDOWN, 5, 0),
+	):
+		setattr(voice, parameter, start)
+		choose(panel, panel._localesChoice, 0)
+		panel._voicesChoice.Select(1)
+		panel._showVoice("eva")
+		ui.presenter.calls.clear()
+		assert slider.GetValue() == start
+		assert pressKey(slider, key)
+		assert slider.GetValue() == moved, key
+		assert ui.presenter.calls == [("setParameter", "eva", parameter, moved)], key
+
+
+@pytest.mark.parametrize("parameter", ["rate", "pitch", "volume", "inflection"])
+def test_a_key_at_the_end_of_the_range_edits_nothing(ui, parameter):
+	panel, wx = ui.panel, ui.env.wx
+	voice, slider = ui.presenter.instances["tom"], panel._sliders[parameter]
+	for end, keys in (
+		(100, (wx.WXK_UP, wx.WXK_PAGEUP, wx.WXK_HOME)),
+		(0, (wx.WXK_DOWN, wx.WXK_PAGEDOWN, wx.WXK_END)),
+	):
+		setattr(voice, parameter, end)
+		choose(panel, panel._localesChoice, 0)
+		for key in keys:
+			assert pressKey(slider, key)
+			assert (slider.GetValue(), ui.presenter.calls, panel._edited) == (end, [], False), key
+
+
+def test_showing_values_edits_nothing(ui):
+	panel, reported = ui.panel, []
+	for slider in sliders(panel):
+		# Before the panel's own handler. Even one that then edits nothing could load the panel again
+		# while it is being filled, if WorldVoice has just ended.
+		slider.Bind(ui.env.wx.EVT_SLIDER, lambda event: (reported.append(event), event.Skip()))
+	for show in (
+		lambda: choose(panel, panel._localesChoice, 0),
+		lambda: choose(panel, panel._localesChoice, 1),
+		lambda: choose(panel, panel._localesChoice, 0),
+		panel._reload,
+		lambda: rebuild(ui, assigned={"en": "eva"}) and panel._reload(),
+	):
+		show()
+		assert panel._edited is False
+		assert "setParameter" not in {name for name, *_values in panel._presenter.calls}
+	assert [slider.value for slider in sliders(panel)] == [10, 20, 30, 40]
+	# These change something, but not a parameter: the values they show are another voice's, or reread.
+	for change, call in (
+		(lambda: choose(panel, panel._voicesChoice, 2), "selectVoice"),
+		(lambda: use(ui, "_keepConsistentCheckBox"), "setVoiceConsistency"),
+		(lambda: use(ui, "_keepParameterConsistentCheckBox"), "setParameterConsistency"),
+		(lambda: use(ui, "_keepEngineConsistentCheckBox"), "setEngineConsistency"),
+	):
+		panel._presenter.calls.clear()
+		for instance in panel._presenter.instances.values():
+			instance.rate += 1
+		change()
+		assert [name for name, *_values in panel._presenter.calls] == [call]
+	assert reported == []
+	moveSlider(panel._sliders["rate"], 99)
+	assert len(reported) == 1
+
+
+def test_a_move_edits_once(ui):
+	panel = ui.panel
+	choose(panel, panel._localesChoice, 0)
+	moveSlider(panel._sliders["rate"], 61)
+	assert ui.presenter.calls == [("setParameter", "tom", "rate", 61)]
+	assert panel._edited is True
 
 
 def test_engine_consistency_reloads_the_locales(ui):
@@ -299,7 +391,7 @@ def test_voice_and_parameter_consistency_reach_the_presenter(ui):
 
 	assert ui.presenter.calls == [("setVoiceConsistency", True), ("setParameterConsistency", False)]
 	# The shown parameters are reread: with consistency off each role has its own.
-	assert panel._rateSlider.value == 77
+	assert panel._sliders["rate"].value == 77
 
 
 def test_discard_drops_pending_edits_and_errors_stay_in_the_log(ui):
@@ -338,8 +430,7 @@ def test_a_failed_save_reports_the_error_and_keeps_the_dialog_open(ui):
 def test_controls_used_before_choosing_a_locale_change_nothing(ui):
 	panel = ui.panel
 	fire(panel._voicesChoice, "EVT_CHOICE", panel=panel)
-	panel._rateSlider.SetValue(99)
-	fire(panel._rateSlider, "EVT_SLIDER", panel=panel)
+	moveSlider(panel._sliders["rate"], 99)
 	assert ui.presenter.calls == []
 	assert ui.env.shown == []
 
@@ -379,7 +470,7 @@ def test_reload_for_the_same_worldvoice_undoes_the_pending_edits_first(ui):
 	assert ui.panel._reload() is True
 	assert ui.presenter.calls[-2:] == [("discard",), ("close",)]
 	assert ui.panel._presenter is not ui.presenter
-	assert ui.panel._rateSlider.value == 60
+	assert ui.panel._sliders["rate"].value == 60
 
 
 def test_reload_without_the_selected_locale_selects_none(ui):
@@ -459,7 +550,7 @@ def test_reload_moves_the_focus_before_a_control_is_disabled_or_filled(ui, shown
 	for control in (panel._localesChoice, panel._voicesChoice, panel._variantsChoice):
 		control.SetItems = lambda items: events.append("change")
 	for control in (*sliders(panel), panel._rateBoostCheckBox, *options(panel)):
-		control.Disable = lambda: events.append("change")
+		control.Disable = control.Enable = lambda enable=True: events.append("change")
 	rebuild(ui)
 	panel._reload()
 	assert events.count("focus") == int(shown)
@@ -470,16 +561,10 @@ def test_only_a_change_marks_the_panel_as_edited(ui):
 	panel = ui.panel
 	choose(panel, panel._localesChoice, 0)
 	assert panel._edited is False
-	changes = [
-		(panel._voicesChoice, "EVT_CHOICE"),
-		(panel._variantsChoice, "EVT_CHOICE"),
-		*((slider, "EVT_SLIDER") for slider in sliders(panel)),
-		*((box, "EVT_CHECKBOX") for box in (panel._rateBoostCheckBox, *options(panel))),
-	]
-	for control, event in changes:
+	for name in CHANGING:
 		choose(panel, panel._localesChoice, 0)  # Turning engine consistency on or off clears it.
-		fire(control, event, panel=panel)
-		assert panel._edited is True, control
+		use(ui, name)
+		assert panel._edited is True, name
 		panel._edited = False
 	panel._edited = True
 	choose(panel, panel._localesChoice, 1)
@@ -537,14 +622,15 @@ def assert_told(ui, *texts):
 	ui.env.shown.clear()
 
 
-# Every control that changes something: its attribute, its event and the presenter call it makes.
+# Every control that changes something: its attribute, or its parameter for a slider, its event and the
+# presenter call it makes.
 CHANGING = {
 	"_voicesChoice": ("EVT_CHOICE", "selectVoice"),
 	"_variantsChoice": ("EVT_CHOICE", "setVariant"),
-	"_rateSlider": ("EVT_SLIDER", "setParameter"),
-	"_pitchSlider": ("EVT_SLIDER", "setParameter"),
-	"_volumeSlider": ("EVT_SLIDER", "setParameter"),
-	"_inflectionSlider": ("EVT_SLIDER", "setParameter"),
+	"rate": ("EVT_SLIDER", "setParameter"),
+	"pitch": ("EVT_SLIDER", "setParameter"),
+	"volume": ("EVT_SLIDER", "setParameter"),
+	"inflection": ("EVT_SLIDER", "setParameter"),
 	"_rateBoostCheckBox": ("EVT_CHECKBOX", "setParameter"),
 	"_keepEngineConsistentCheckBox": ("EVT_CHECKBOX", "setEngineConsistency"),
 	"_keepConsistentCheckBox": ("EVT_CHECKBOX", "setVoiceConsistency"),
@@ -553,7 +639,16 @@ CHANGING = {
 
 
 def use(ui, name):
-	fire(getattr(ui.panel, name), CHANGING[name][0], panel=ui.panel)
+	"""Change something with the control, as the user does."""
+	event = CHANGING[name][0]
+	if event == "EVT_SLIDER":
+		slider = ui.panel._sliders[name]
+		moveSlider(slider, slider.GetValue() + 1)
+		return
+	control = getattr(ui.panel, name)
+	if event == "EVT_CHECKBOX":
+		control.SetValue(not control.GetValue())
+	fire(control, event, panel=ui.panel)
 
 
 def test_choosing_a_locale_after_a_rebuild_shows_its_new_voices_without_a_message(ui):
@@ -678,7 +773,7 @@ def test_the_message_comes_after_the_reload(ui):
 	ui.env.gui.messageBox = lambda *args: at_message.append(
 		(ui.panel._isCurrent(), ui.panel._localesChoice.focused),
 	)
-	use(ui, "_rateSlider")
+	use(ui, "rate")
 	assert at_message == [(True, True)]
 
 
@@ -694,7 +789,7 @@ def test_the_message_about_a_failed_change_comes_after_the_reload(ui):
 			ui.panel._localesChoice.focused,
 		),
 	)
-	use(ui, "_rateSlider")
+	use(ui, "rate")
 	assert at_message == [(("close",), True, True)]
 
 

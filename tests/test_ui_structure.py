@@ -102,3 +102,50 @@ def test_settings_ui_asks_for_worldvoice_not_for_the_synth():
 			elif isinstance(node, (ast.Import, ast.ImportFrom)):
 				names |= {alias.name for alias in node.names} | {alias.asname for alias in node.names}
 		assert "getSynth" not in names, str(path.relative_to(ADDON))
+
+
+def slider_calls(source):
+	"""The lines that name wx.Slider or call SetValue on a slider, as (function, code)."""
+	tree = ast.parse(source)
+	functions = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)]
+	found = []
+	for node in ast.walk(tree):
+		code = None
+		if isinstance(node, ast.Attribute) and ast.unparse(node) == "wx.Slider":
+			code = "wx.Slider"
+		elif isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "SetValue":
+			receiver = ast.unparse(node.func.value)
+			if "slider" in receiver.lower():
+				code = receiver + ".SetValue"
+		if code is not None:
+			inside = [f.name for f in functions if f.lineno <= node.lineno <= f.end_lineno]
+			found.append((inside[-1] if inside else None, code))
+	return found
+
+
+@pytest.mark.parametrize(
+	("source", "found"),
+	[
+		("def f():\n\thelper.addLabeledControl(label, wx.Slider, value=1)", [("f", "wx.Slider")]),
+		("wx.Slider(self)", [(None, "wx.Slider")]),
+		("self._rateSlider.SetValue(5)", [(None, "self._rateSlider.SetValue")]),
+		("self._sliders['rate'].SetValue(5)", [(None, "self._sliders['rate'].SetValue")]),
+		("self._checkBox.SetValue(True)", []),
+	],
+)
+def test_slider_calls_finds_a_plain_slider_and_a_reported_value(source, found):
+	assert slider_calls(source) == found
+
+
+def test_every_slider_is_nvdas_and_shows_values_without_an_event():
+	# NVDA's settings copy in the Voice panel sets NVDA's own sliders, which no handler of ours follows.
+	found = {
+		path.name: calls
+		for path in [*PLUGIN.rglob("*.py"), *(WORLDVOICE / "ui").rglob("*.py")]
+		if (calls := slider_calls(path.read_text(encoding="utf-8")))
+	}
+	assert found == {
+		# It calls the method of the plain class, by which it goes around the event.
+		"controls.py": [("showSliderValue", "wx.Slider.SetValue"), ("showSliderValue", "wx.Slider")],
+		"voicePanel.py": [("_updateValueForControl", "getattr(self, f'{setting.id}Slider').SetValue")],
+	}
