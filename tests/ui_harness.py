@@ -439,13 +439,51 @@ class SettingsPanel:
 		return (600, 400)
 
 
+class CategoryEvent:
+	"""The list event for choosing another category; it is skipped when NVDA has nothing to change."""
+
+	def __init__(self, index):
+		self.index = index
+		self.Skipped = False
+
+	def GetIndex(self):
+		return self.index
+
+	def Skip(self):
+		self.Skipped = True
+
+
 class MultiCategorySettingsDialog:
+	"""NVDA's dialog as far as its title goes: makeSettings runs in __init__ and shows the first category.
+
+	currentCategory is an instance of the category's class, which this dialog does not build.
+	"""
+
+	title = ""
+
 	def __init__(self, parent):
 		self.parent = parent
 		self.opened_with = list(self.categoryClasses)
+		self.currentCategory = None
+		# Each title set, in order.
+		self.titles = []
+		self.makeSettings(Sizer())
+
+	def makeSettings(self, settingsSizer):
+		self._showCategory(0)
+
+	def _showCategory(self, index):
+		self.currentCategory = self.categoryClasses[index].__new__(self.categoryClasses[index])
+
+	def onCategoryChange(self, evt):
+		if evt.GetIndex() != self.categoryClasses.index(type(self.currentCategory)):
+			self._showCategory(evt.GetIndex())
+		else:
+			evt.Skip()
 
 	def SetTitle(self, title):
 		self.title = title
+		self.titles.append(title)
 
 
 class DriverSetting:

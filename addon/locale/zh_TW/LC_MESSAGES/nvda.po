@@ -100,8 +100,9 @@ msgstr "關閉 WorldVoice 的日誌紀錄"
 msgid "Settings"
 msgstr "設定"
 
-#. 這時父類別會讀取 self.categoryClasses
-#: addon/globalPlugins/WorldVoice/dialog.py:37
+#. Translators: The title of the WorldVoice settings dialog. %s is "Settings", the category and the
+#. configuration, for example "Settings: Speech Engine (normal configuration)".
+#: addon/globalPlugins/WorldVoice/dialog.py:62
 #, python-format
 msgid "WorldVoice - %s"
 msgstr "WorldVoice - %s"

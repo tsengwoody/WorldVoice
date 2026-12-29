@@ -1,6 +1,9 @@
 """The WorldVoice settings dialog and the panels it offers."""
 
+import builtins
+
 import addonHandler
+import config
 from gui.settingsDialogs import MultiCategorySettingsDialog
 from synthDrivers.WorldVoice.pipeline.context import worldvoice_synth
 
@@ -34,4 +37,26 @@ class WorldVoiceSettingsDialog(MultiCategorySettingsDialog):
 				LogSettingsPanel,
 			]
 		super().__init__(parent)  # 這時父類別會讀取 self.categoryClasses
-		self.SetTitle(_("WorldVoice - %s") % self.dialogTitle)
+
+	def makeSettings(self, settingsSizer):
+		# Here and at each change of category, as in NVDA's own settings dialog.
+		super().makeSettings(settingsSizer)
+		self._showTitle()
+
+	def onCategoryChange(self, evt):
+		super().onCategoryChange(evt)
+		if not evt.Skipped:
+			self._showTitle()
+
+	def _showTitle(self) -> None:
+		"""Name the category and the configuration that its changes go to, in NVDA's form."""
+		# The add-on's _ knows only the add-on's strings. The normal configuration must have the name that
+		# NVDA's own dialogs give it, so that comes from NVDA's _, under another name because the
+		# add-on's catalogs shall not ask translators for it.
+		translatedByNvda = builtins._
+		profile = None if getattr(self.currentCategory, "isGlobal", False) else config.conf.profiles[-1].name
+		configuration = profile or translatedByNvda("normal configuration")
+		title = f"{self.dialogTitle}: {self.currentCategory.title} ({configuration})"
+		# Translators: The title of the WorldVoice settings dialog. %s is "Settings", the category and the
+		# configuration, for example "Settings: Speech Engine (normal configuration)".
+		self.SetTitle(_("WorldVoice - %s") % title)

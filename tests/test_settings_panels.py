@@ -4,6 +4,7 @@ Each panel's real makeSettings runs against the fake wx in ui_harness, over a fr
 profile and the real pipeline settings service.
 """
 
+import builtins
 import sys
 from dataclasses import replace
 from types import SimpleNamespace
@@ -13,6 +14,7 @@ from nvda_profiles import Profile, ProfiledConf
 from nvda_stubs import RefusingSection
 from pipeline_harness import LOG_SWITCH_ORDER
 from ui_harness import (
+	CategoryEvent,
 	Sizer,
 	StaticText,
 	TextCtrl,
@@ -888,4 +890,67 @@ def test_dialog_offers_role_and_unicode_panels_only_for_worldvoice(monkeypatch, 
 		expected.append(module.UnicodeDetectionSettingsPanel)
 	expected.append(module.LogSettingsPanel)
 	assert dialog.opened_with == expected
-	assert dialog.title == "WorldVoice - Settings"
+
+
+NORMAL_TITLE = "WorldVoice - Settings: Speech Pipeline (normal configuration)"
+
+
+def open_dialog(monkeypatch, conf=None):
+	env = load_settings_dialog(monkeypatch, conf=conf, synth=SimpleNamespace(name="WorldVoice"))
+	return env, env.module.WorldVoiceSettingsDialog("main frame")
+
+
+def show_category(env, dialog, name):
+	index = dialog.categoryClasses.index(getattr(env.module, name))
+	dialog.onCategoryChange(CategoryEvent(index))
+
+
+def test_the_title_names_the_category_and_the_configuration(monkeypatch):
+	_env, dialog = open_dialog(monkeypatch)
+	assert dialog.titles == [NORMAL_TITLE]
+	_env, dialog = open_dialog(monkeypatch, profiled_conf({}, {}))
+	assert dialog.titles == ["WorldVoice - Settings: Speech Pipeline (word)"]
+
+
+def test_the_title_follows_the_category_and_the_profile_active_then(monkeypatch):
+	conf = profiled_conf(Profile(), {})
+	env, dialog = open_dialog(monkeypatch, conf)
+	show_category(env, dialog, "SpeechRoleSettingsPanel")
+	assert dialog.title == "WorldVoice - Settings: Speech Role (word)"
+	conf.activate()
+	show_category(env, dialog, "UnicodeDetectionSettingsPanel")
+	assert dialog.title == "WorldVoice - Settings: Unicode Detection (normal configuration)"
+	assert len(dialog.titles) == 3
+
+
+@pytest.mark.parametrize(
+	("name", "title"),
+	[("SpeechEngineSettingsPanel", "Speech Engine"), ("LogSettingsPanel", "Log Record")],
+)
+def test_a_global_panel_always_names_the_normal_configuration(monkeypatch, name, title):
+	env, dialog = open_dialog(monkeypatch, profiled_conf({}, {}))
+	show_category(env, dialog, name)
+	assert dialog.title == f"WorldVoice - Settings: {title} (normal configuration)"
+
+
+def test_a_skipped_category_change_keeps_the_title(monkeypatch):
+	env, dialog = open_dialog(monkeypatch)
+	show_category(env, dialog, "SpeechPipelinePanel")
+	assert dialog.titles == [NORMAL_TITLE]
+
+
+def test_the_normal_configuration_has_nvdas_name(monkeypatch):
+	# initTranslation gives a module the add-on's _, which knows none of NVDA's strings.
+	env = load_settings_dialog(monkeypatch)
+	monkeypatch.setattr(env.module, "_", lambda text: f"add-on {text}", raising=False)
+	monkeypatch.setattr(builtins, "_", lambda text: f"NVDA {text}")
+	dialog = env.module.WorldVoiceSettingsDialog("main frame")
+	assert dialog.title == "add-on WorldVoice - Settings: Speech Pipeline (NVDA normal configuration)"
+
+
+@pytest.mark.parametrize("name", ["50% {quiet}", "100%s", "a (b) & c", "中文"])
+def test_the_title_shows_any_profile_name_as_it_is(monkeypatch, name):
+	conf = ProfiledConf({}, chosen=Profile({}, name))
+	conf.activate("chosen")
+	_env, dialog = open_dialog(monkeypatch, conf)
+	assert dialog.title == f"WorldVoice - Settings: Speech Pipeline ({name})"

@@ -62,6 +62,20 @@ def test_nvda_update_value_for_control_is_the_reviewed_version(nvda):
 	assert hashlib.sha256(ast.unparse(function).encode()).hexdigest() == UPDATE_VALUE_FINGERPRINT
 
 
+def test_nvdas_settings_dialog_names_its_title_at_the_same_two_places(nvda):
+	# WorldVoiceSettingsDialog does the same with the hooks of the dialog class both derive from. When
+	# this fails, compare its title with NVDA's new one.
+	for name in ("makeSettings", "onCategoryChange"):
+		assert ast.unparse(method(nvda, "NVDASettingsDialog", name)).count("self._doOnCategoryChange()") == 1
+		method(nvda, "MultiCategorySettingsDialog", name)
+	shown = ast.unparse(method(nvda, "NVDASettingsDialog", "_doOnCategoryChange"))
+	# The same string: "normal configuration" is looked up in NVDA's catalog, not in the add-on's.
+	assert "_('normal configuration')" in shown
+	assert "config.conf.profiles[-1].name" in shown
+	title = ast.unparse(method(nvda, "NVDASettingsDialog", "_getDialogTitle"))
+	assert "{self.title}: {self.currentCategory.title} (" in title
+
+
 @pytest.mark.parametrize(
 	("name", "fingerprint"),
 	[
