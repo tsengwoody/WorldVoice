@@ -327,12 +327,13 @@ The Chinese-space pattern needs a CJK character on both sides of the space insid
   - With nothing following, there is no punctuation pause, as today: the mark at the end of the sequence is never a pause point (`pipeline:569-570`).
   - The `"Total. 12"` results match today: the same pause before the number.
 - **D3: synths without roles.**
-  - For another synth, `_stage_handler` turns every break subclass into a plain `BreakCommand` after each stage (`pipeline:832-847`), because NVDA's `speechXml` picks a converter by class name (`ref/nvda/source/speechXml.py:256-258`). The punctuation stage could then not tell an edge break from any other break.
-  - So `_plain_breaks` sets the attribute `worldvoice_number_edge = True` on the plain `BreakCommand` it makes from an edge break. The class stays NVDA's `BreakCommand`:
-    - it has no `__slots__`;
-    - its `__eq__` compares only type and time (`ref/nvda/source/speech/commands.py:200-218`);
-    - OneCore, SAPI5 and eSpeak read only `.time`, so the attribute is invisible to them.
-  - Existing number and punctuation breaks get no marker. The documented limit for other synths (`tests/test_pipeline_filters.py:598-626`, number-unify spec 6.4.1) stays as it is.
+  - ~~For another synth, `_stage_handler` turns every break subclass into a plain `BreakCommand` after each stage (`pipeline:832-847`), because NVDA's `speechXml` picks a converter by class name (`ref/nvda/source/speechXml.py:256-258`). The punctuation stage could then not tell an edge break from any other break.~~
+  - ~~So `_plain_breaks` sets the attribute `worldvoice_number_edge = True` on the plain `BreakCommand` it makes from an edge break. The class stays NVDA's `BreakCommand`:~~
+    - ~~it has no `__slots__`;~~
+    - ~~its `__eq__` compares only type and time (`ref/nvda/source/speech/commands.py:200-218`);~~
+    - ~~OneCore, SAPI5 and eSpeak read only `.time`, so the attribute is invisible to them.~~
+  - ~~Existing number and punctuation breaks get no marker. The documented limit for other synths (`tests/test_pipeline_filters.py:598-626`, number-unify spec 6.4.1) stays as it is.~~
+  - **Corrected by phase 67** (`2026-12-30-phase67-old-nvda-and-plain-breaks-design.md` §3): the breaks keep their classes until after the last stage and are made plain once there, for the same reason (`speechXml`). The attribute is gone, and so is the limit of the number-unify spec.
 
 #### 4.6.4 Number wait (`pipeline:198-241`)
 

@@ -38,7 +38,7 @@ Each of these but D1 is: **Decided by orchestrator with the recommended default;
 |---|---|---|
 | D1 | **Decided by the user (2026-12-29).** The detection filter keeps the place it gets when WorldVoice starts. It no longer moves to the end when detection is switched on later | §7.2 |
 | D2 | If the settings or the context cannot be read, NVDA's log gets one entry per outage that names the pipeline, not nine entries that each name a stage | §6 |
-| D3 | The pauses are still made plain after every stage, not once at the end | §5.2 |
+| D3 | ~~The pauses are still made plain after every stage, not once at the end~~ **Corrected by phase 67** (`2026-12-30-phase67-old-nvda-and-plain-breaks-design.md` §3): they are made plain once, after the last stage | §5.2 |
 | D4 | The log level and the log switches are still read per stage | §5.4 |
 | D5 | The change events of the detection settings, which lose their only listener, are removed in a commit of their own | §5.5 |
 | D6 | No readme line for the one handler, as nothing changes for users in normal use | §11 |
@@ -170,7 +170,7 @@ def pipeline_filter(speech_sequence) -> list[SpeechCmd]:
 ```
 
 - **The stage gets a copy**, as today, so a stage that changes its input and then fails changes nothing.
-- **Plain breaks after every stage (D3).** The log then shows the same rows. A failing stage also leaves the same objects behind: a version that made the breaks plain only at the end differed in the comparison test.
+- ~~**Plain breaks after every stage (D3).** The log then shows the same rows. A failing stage also leaves the same objects behind: a version that made the breaks plain only at the end differed in the comparison test.~~ **Corrected by phase 67** (`2026-12-30-phase67-old-nvda-and-plain-breaks-design.md` §3): the breaks are made plain once, after the last stage and outside the `try`. The log rows are the same either way, as NVDA prints every kind of break as `BreakCommand(time=...)`. The difference in the comparison test was a doubled pause of the old code: it kept both number pauses around a mark that the punctuation stage removed.
 - **`stages` has no default value.** `pipeline_filter` looks `STAGES` up at each call, so tests can replace it.
 - **`pipeline_filter` is a module function**, so the weak reference stays alive, and it takes one argument, so NVDA can bind it.
 - `register_stages` and `unregister_stages` keep their names, as `scope.py` uses them. `order_move_to_start_register` becomes one `moveToEnd(pipeline_filter, False)` inside `register_stages`.
