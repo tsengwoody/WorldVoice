@@ -216,10 +216,11 @@ def test_log_script_switches_the_pipeline_log(monkeypatch, enabled):
 
 @pytest.mark.parametrize(
 	("name", "log_enabled"),
-	[("popupSpeechSettingsDialog", False), ("switchLogRecord", True)],
+	[("popupSpeechSettingsDialog", False), ("switchLogRecord", False), ("switchLogRecord", True)],
 )
 def test_secure_mode_blocks_the_scripts(monkeypatch, name, log_enabled):
-	# The menu is missing there, but a gesture the user assigned still reaches the script.
+	# The menu is missing there, but a gesture the user assigned still reaches the script. The log
+	# script has a branch to turn the log on and one to turn it off; neither may run.
 	env = plugin(monkeypatch, secure=True, log_enabled=log_enabled)
 	env.calls.clear()
 	getattr(env.plugin, f"script_{name}")(None)
