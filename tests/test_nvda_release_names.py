@@ -9,6 +9,7 @@ from types import ModuleType
 
 import pytest
 from addon_loader import ADDON, ROOT
+from mutation_support import running_under_mutmut
 from nvda_releases import (
 	ENGINES,
 	FIRST_COMPLETE,
@@ -236,6 +237,8 @@ def _imports_at_load(node):
 			yield from _imports_at_load(child)
 
 
+# mutmut's copy imports mutmut, as tests/test_pipeline_structure.py notes.
+@pytest.mark.skipif(running_under_mutmut(), reason="mutmut's copy imports mutmut")
 def test_the_oldest_release_has_every_nvda_name_imported_at_load():
 	# One name that is missing there keeps the whole synth, an engine or the global plugin from loading.
 	# Only imported names are looked up, not attributes reached through a module: after `import gui.message`,
