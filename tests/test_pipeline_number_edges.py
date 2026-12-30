@@ -484,6 +484,13 @@ def test_other_synths_get_plain_edge_breaks(monkeypatch):
 	assert result == ["第", B10, "3", B10, "章"]
 
 
+def test_other_synths_get_plain_edge_breaks_across_items(monkeypatch):
+	# The edge break at an item's end has a class of its own, and it too reaches another synth as a
+	# plain break. With no item pause nothing merges with it.
+	result = run_filter(monkeypatch, ["第3", "章"], {"item": 0}, lambda module: context(module, roles=False))
+	assert result == ["第", B10, "3", B10, "章"]
+
+
 @pytest.mark.parametrize(
 	("sequence", "item", "expected"),
 	[
