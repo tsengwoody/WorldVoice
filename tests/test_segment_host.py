@@ -567,6 +567,16 @@ def test_leased_player_latches_any_other_stop_failure_at_once(env, monkeypatch, 
 	assert steps == ["stop"]
 
 
+def test_leased_player_latches_a_stop_failure_that_is_no_os_error(env, monkeypatch):
+	error = RuntimeError("the player is broken")
+	player, steps = stopping_player(env, monkeypatch, error)
+	with pytest.raises(RuntimeError) as raised:
+		player.stop()
+	assert raised.value is error
+	assert env.host.control_error is error
+	assert steps == ["stop"]
+
+
 def test_leased_player_drops_what_a_failed_record_still_feeds(env):
 	real = FakePlayer()
 	player = env.module.LeasedPlayer(env.host, real)
