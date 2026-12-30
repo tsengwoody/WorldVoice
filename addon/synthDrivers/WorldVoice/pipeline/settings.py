@@ -358,13 +358,17 @@ class PipelineSettings:
 		"""The settings a synthesizer actually speaks with.
 
 		WorldVoice uses them as stored. Other synthesizers get the pipeline
-		only with scope "all"; otherwise every pause and removal is off.
+		only with scope "all"; otherwise every pause and removal is off, and
+		numbers and long text stay whole.
 		"""
 		if supports_roles:
 			return self
 		if self.scope != "all":
 			return replace(
 				self,
+				number_mode="none",
+				group_size=0,
+				segment_length=0,
 				number_wait_factor=0,
 				item_wait_factor=0,
 				sayall_wait_factor=0,

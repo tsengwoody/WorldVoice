@@ -255,6 +255,7 @@ def test_effective_matches_the_old_synth_scoping(monkeypatch):
 		**{
 			**DEFAULTS,
 			**factors,
+			"number_mode": "number",
 			"remove_punctuation_characters": True,
 			"group_size": 5,
 			"segment_length": 6,
@@ -265,6 +266,9 @@ def test_effective_matches_the_old_synth_scoping(monkeypatch):
 	assert asdict(settings.effective(False)) == {
 		**asdict(settings),
 		**dict.fromkeys(factors, 0),
+		"number_mode": "none",
+		"group_size": 0,
+		"segment_length": 0,
 		"punctuation_pause_enabled": False,
 		"remove_punctuation_characters": False,
 	}
