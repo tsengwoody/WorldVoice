@@ -72,7 +72,7 @@ Neither comes from this phase, and neither is fixed by it. They are recorded bec
 1. **A stop can fail on NVDA 2024.2 to 2025.1 with WASAPI.** `stop` resets the device on the stopping thread. If the feeding thread is just writing, Windows refuses the reset, and NVDA raises the error (`N2025.1:nvdaHelper/local/wasapi.cpp:588-610`). NVDA 2025.2 fixed this by moving the reset to the feeding thread (NVDA commit `7437c809f`, #18434; `N2025.3:nvdaHelper/local/wasapi.cpp:589-625`). In WorldVoice a failed `stop` ends the engine: `LeasedPlayer.stop` latches the error (`W:runtime/segmentHost.py:799-804`), and OneCore speaks nothing more until the synthesizer is loaded again (`W:driver/OneCore/__init__.py:303-309`).
    - In the model, one refused reset latched OneCore on 2024.2 to 2025.1 and did nothing on 2025.2 and later, with DRAIN and with LEGACY_DONE alike.
    - With DRAIN a cancel makes about 5 stops, about 3 of them while audio is being fed; with LEGACY_DONE 4 and 2. So DRAIN may meet the race a little more often. How often it happens on real Windows is not known; no report of it is known.
-   - The same `LeasedPlayer` serves other engines, so a fix belongs in the shared code and in a change of its own. It is a question for the user (§8).
+   - ~~The same `LeasedPlayer` serves other engines, so a fix belongs in the shared code and in a change of its own. It is a question for the user (§8).~~ **Corrected by `fix/stop-while-feeding`:** the user agreed to it. After a refused reset (`AUDCLNT_E_BUFFER_OPERATION_PENDING`, 0x8889000B, or `AUDCLNT_E_NOT_STOPPED`, 0x88890005) `LeasedPlayer.stop` now waits 1, 2, 5, 10 and 20 ms and stops again after each wait. Only a stop refused all six times, or any other error, ends the engine. In the model, the next segment is now spoken after a refused reset on 2024.2 to 2025.1.
 2. **Very long speech without a break.** NVDA computes milliseconds in 32 bits (`N2024.2:nvdaHelper/local/wasapi.cpp:203-205`, the same in all later releases). After about 268 s of audio at 16 kHz without a stop, `sync` returns at once, and segments end up to 400 ms early until the next stop. It is a defect of NVDA, for all engines, both ways of completion and every release.
 
 ### 2.5 The change
@@ -272,7 +272,7 @@ Checks before the merge:
 8. **Proof that DRAIN is in use:** set `legacyDone` as `docs/engine-interface.md` describes under "Testing without DRAIN", and restart. The log now has the line with the reason `DRAIN is switched off by the setting legacyDone` and `audio default`. Set it back to `False` afterwards.
 9. On a 2024.x, if one is at hand: turn WASAPI off in NVDA's advanced settings, restart, and repeat steps 1 to 4.
 
-If OneCore falls silent in step 2 on 2024.2 to 2025.1 and the log has an error from `stop`, that is the old race of §2.4, item 1. Repeat with `legacyDone` set to see whether it happens there as well.
+~~If OneCore falls silent in step 2 on 2024.2 to 2025.1 and the log has an error from `stop`, that is the old race of §2.4, item 1. Repeat with `legacyDone` set to see whether it happens there as well.~~ **Corrected by `fix/stop-while-feeding`:** OneCore must not fall silent in step 2 on 2024.2 to 2025.1 either. If it does and the log has an error from `stop`, the new tries of §2.4, item 1, were not enough: report it with the log.
 
 **OneCore on the current NVDA:** steps 1 to 4 briefly, as its profile changes.
 
@@ -301,7 +301,7 @@ Each of these is: **Decided by orchestrator with the recommended default; user m
 | O4 | `effective()` turns the three fields off, rather than only correcting its docstring | §3.4 |
 | O5 | Two more old specs get a correction note than the two the task names | §3.2 |
 
-**Question for the user, not decided here:** should the stop that can fail on NVDA 2024.2 to 2025.1 (§2.4, item 1) be fixed in a change of its own? A likely fix is that `LeasedPlayer.stop` tries again after that one error before it ends the engine. This phase does not need the answer.
+~~**Question for the user, not decided here:** should the stop that can fail on NVDA 2024.2 to 2025.1 (§2.4, item 1) be fixed in a change of its own? A likely fix is that `LeasedPlayer.stop` tries again after that one error before it ends the engine. This phase does not need the answer.~~ **Corrected by `fix/stop-while-feeding`:** yes, and it is fixed that way.
 
 ## 9. Order of work
 
