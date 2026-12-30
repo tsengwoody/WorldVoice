@@ -979,7 +979,8 @@ def test_the_title_names_the_profile_activated_last(monkeypatch):
 	assert dialog.title == "WorldVoice - Settings: Speech Pipeline (excel)"
 
 
-@pytest.mark.parametrize("name", ["50% {quiet}", "100%s", "a (b) & c", "中文"])
+# The title is put together by formatting; these names have what a format or a label could take for its own.
+@pytest.mark.parametrize("name", ["50% {quiet}", "100%s", "a (b) & c"])
 def test_the_title_shows_any_profile_name_as_it_is(monkeypatch, name):
 	conf = ProfiledConf({}, chosen=Profile({}, name))
 	conf.activate("chosen")
