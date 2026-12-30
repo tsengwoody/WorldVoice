@@ -7,6 +7,7 @@ import weakref
 from threading import Event, current_thread
 
 import pytest
+from engine_contract import fresh_policies
 from onecore_drain_harness import (
 	VERSION,
 	empty_token,
@@ -658,8 +659,14 @@ def test_capability_rejects_partial_initialization(env, missing):
 		env.driver._callbackInst = None
 	else:
 		env.native.ocSpeech_speak = None
-	support = env.driver.get_segment_drain_support(nvda_version=VERSION, audio_mode="wasapi")
+	support = env.driver.get_segment_drain_support(nvda_version=VERSION, audio_mode="default")
 	assert not support.supported and support.reason
+
+
+def test_the_audio_mode_reads_default(env, monkeypatch):
+	# OneCore has no useWasapi, and drains on every player NVDA gives it.
+	policy = fresh_policies(monkeypatch).CompletionPolicy()
+	assert policy.audioMode(env.outer.Voice, env.driver) == "default"
 
 
 def test_drain_reports_while_a_resume_is_in_flight(env):

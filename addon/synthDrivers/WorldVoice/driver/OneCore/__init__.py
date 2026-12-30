@@ -701,7 +701,7 @@ class SynthDriver(BaseOneCoreSynthDriver, SegmentHostSpeaker):
 
 class Voice(BaseVoice):
 	engine = "OneCore"
-	drainProfile = DrainProfile(wasapi_dependent=True)
+	drainProfile = DrainProfile()
 	synthDriverClass = SynthDriver
 
 	def applyEngineSettings(self, core, snapshot):

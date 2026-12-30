@@ -156,7 +156,7 @@ class SAPI5Adapter(EngineAdapter):
 
 class OneCoreAdapter(EngineAdapter):
 	engine = "OneCore"
-	audio_modes = (("wasapi", True),)
+	audio_modes = (("default", True),)
 
 	def open(self, monkeypatch, tmp_path):
 		fresh_lifecycle_module(monkeypatch)

@@ -740,7 +740,7 @@ def installed_drain_voice(c, monkeypatch, name="OneCore", *, supported=True):
 	work = importlib.import_module(c.package + ".runtime.playbackWork")
 	support_type = work.DrainSupport
 	cls = c.engine(name)
-	cls.drainProfile = work.DrainProfile(wasapi_dependent=name in ("OneCore", "SAPI5"))
+	cls.drainProfile = work.DrainProfile(wasapi_dependent=name == "SAPI5")
 	checked, spoken = [], []
 
 	class SynthDriver(c.Core):
@@ -775,7 +775,6 @@ def test_supported_installed_wrapper_is_bound_before_first_drain_speech(
 ):
 	c = composition
 	installed = installed_drain_voice(c, monkeypatch, "OneCore")
-	installed.driver.useWasapi = True
 	configured = []
 	configure = c.module.VoiceClassAdapter.configureSegmentEvents
 
@@ -790,7 +789,7 @@ def test_supported_installed_wrapper_is_bound_before_first_drain_speech(
 	port = manager.resolve_playback("OneCore:a")
 	assert port.completion.mode is c.models.CompletionMode.DRAIN
 	assert configured == [port_adapter(port)]
-	assert installed.checked == [("synthetic", "wasapi")]
+	assert installed.checked == [("synthetic", "default")]
 	assert logs == []
 	done, indexes = threading.Event(), []
 	c.done.register(lambda synth: done.set() if synth is c.owner else None)
