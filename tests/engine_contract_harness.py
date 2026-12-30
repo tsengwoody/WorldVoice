@@ -28,6 +28,8 @@ class EngineAdapter:
 	# What pause() does after terminate(): None when it returns, or the error it raises. One behaviour
 	# for all would change a shutdown race, so each engine keeps its own, and a change is deliberate.
 	pause_after_terminate = None
+	# The NVDA release whose drivers open() runs; None for the default of nvda_releases.py.
+	release = None
 
 	@property
 	def display_name(self):
@@ -110,7 +112,7 @@ class EspeakAdapter(EngineAdapter):
 
 	def open(self, monkeypatch, tmp_path):
 		fresh_lifecycle_module(monkeypatch)
-		env = load_espeak(monkeypatch, tmp_path)
+		env = load_espeak(monkeypatch, tmp_path, release=self.release)
 		self.bind(env, env.driver)
 
 	def complete(self):
@@ -131,7 +133,7 @@ class SAPI5Adapter(EngineAdapter):
 
 	def open(self, monkeypatch, tmp_path):
 		fresh_lifecycle_module(monkeypatch)
-		env = load_sapi5(monkeypatch)
+		env = load_sapi5(monkeypatch, release=self.release)
 		self.bind(env, env.driver)
 
 	def complete(self):
@@ -158,7 +160,7 @@ class OneCoreAdapter(EngineAdapter):
 
 	def open(self, monkeypatch, tmp_path):
 		fresh_lifecycle_module(monkeypatch)
-		env = load_onecore(monkeypatch)
+		env = load_onecore(monkeypatch, release=self.release)
 		self.bind(env, env.driver)
 
 	def complete(self):

@@ -11,6 +11,7 @@ import pytest
 from addon_loader import ADDON, ROOT
 from nvda_releases import (
 	ENGINES,
+	FIRST_COMPLETE,
 	NVDA,
 	RELEASES,
 	WORKING_TREE,
@@ -21,10 +22,6 @@ from nvda_releases import (
 	static_missing,
 )
 
-# The first NVDA release with every name the engine lists (phase 51 spec §1.1). SAPI5's wrapper is
-# built on the request-queue worker NVDA 2025.3 introduced: on older NVDA, Voice.ready() uses
-# NVDA's own SAPI5 driver instead (tests/test_sapi5_old_nvda.py).
-FIRST_COMPLETE = {"Espeak": "2024.2", "SAPI5": "2025.3", "OneCore": "2024.2"}
 VERSIONS = (*RELEASES, WORKING_TREE)
 
 AGREEMENT_SOURCE = textwrap.dedent(

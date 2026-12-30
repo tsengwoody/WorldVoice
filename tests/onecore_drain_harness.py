@@ -14,6 +14,7 @@ from threading import Condition, Event, Thread
 from types import SimpleNamespace
 
 from addon_loader import REF, ROOT, load_source
+from nvda_releases import DEFAULT_RELEASE, WORKING_TREE, load_release_driver
 from nvda_stubs import StubModules
 from runtime_harness import load_runtime, load_scheduler
 from waiting import HOLD_TIMEOUT, WAIT_TIMEOUT
@@ -156,7 +157,17 @@ def in_thread(function):
 	return SimpleNamespace(thread=thread, done=done, errors=errors)
 
 
-def load_onecore(monkeypatch, *, rt=None, scheduler=None, voice_base=object, commands=None):
+def load_onecore(
+	monkeypatch,
+	*,
+	release=None,
+	rt=None,
+	scheduler=None,
+	voice_base=object,
+	commands=None,
+):
+	"""The wrapper over the drivers of NVDA *release*: by default nvda_releases.DEFAULT_RELEASE."""
+	release = release or DEFAULT_RELEASE
 	stubs = StubModules(monkeypatch)
 	module, package = stubs.module, stubs.package
 
@@ -241,9 +252,14 @@ def load_onecore(monkeypatch, *, rt=None, scheduler=None, voice_base=object, com
 	)
 	module("comtypes", BSTR=str)
 	module("winreg")
-	module("config", conf={"audio": {"outputDevice": "default"}})
+	config = module("config", conf={"audio": {"outputDevice": "default"}})
 	module("languageHandler", getWindowsLanguage=lambda: "en_US", getLanguage=lambda: "en")
-	module("NVDAHelper", getHelperLocalWin10Dll=lambda: native)
+	helper = module("NVDAHelper", getHelperLocalWin10Dll=lambda: native)
+	if release != WORKING_TREE:
+		# Not for the working tree, so that a new need of current NVDA still fails a test.
+		module("winVersion")
+		helper.bstrReturn = str
+		config.conf["speech"] = {"outputDevice": "default"}
 	module("nvwave", WavePlayer=lambda **kwargs: player, __file__=str(NVDA / "source/nvwave.py"))
 	module("buildVersion", version=VERSION)
 	module("queueHandler", eventQueue=object(), queueFunction=lambda *args: None)
@@ -266,7 +282,7 @@ def load_onecore(monkeypatch, *, rt=None, scheduler=None, voice_base=object, com
 		synthDoneSpeaking=Notification(lambda **kw: dones.append(kw["synth"])),
 	)
 	monkeypatch.setattr(builtins, "_", lambda value: value, raising=False)
-	base = load("synthDrivers.oneCore", NVDA / "source/synthDrivers/oneCore.py")
+	base = load_release_driver(monkeypatch, "oneCore", release)
 	monkeypatch.delitem(sys.modules, "synthDrivers.WorldVoice.driver.OneCore.driver", raising=False)
 	outer = load(
 		"synthDrivers.WorldVoice.driver.OneCore",

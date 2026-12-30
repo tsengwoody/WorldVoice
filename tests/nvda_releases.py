@@ -1,10 +1,22 @@
-"""Read NVDA releases from ref/nvda and check host names on their source (phase 51 §4.2, §5).
+"""Read NVDA releases from ref/nvda, run their synth drivers, and check host names on their source
+(phase 51 §4.2, §5).
 
-The runtime check (runtime/hostNames.py) looks at the live NVDA module and class. Old releases
-cannot be imported here, so static_missing builds the same view from a release's compiled source:
-a module name exists when the module body stores it at top level (STORE_NAME, or STORE_GLOBAL
-for a name some function declares `global`); a class name exists when the class body stores it
-or the code nested in the body stores it as an attribute. It sees one class and one file, where
+The engine harnesses (onecore_drain_harness.py, espeak_drain_harness.py, sapi5_drain_harness.py) run
+the drivers of one release behind stand-ins for Windows and the rest of NVDA. A test names the
+release; the others use the ref/nvda working tree, or the release in WORLDVOICE_NVDA_RELEASE. The
+normal suite runs three small checks on each release (test_engines_on_nvda_releases.py). When
+ref/nvda gets a new release, run every test file that uses the harnesses on it, once:
+
+	WORLDVOICE_NVDA_RELEASE=2025.3 python3 -m pytest -q tests/test_engine_segment_contract.py \
+	  tests/test_espeak_segment_drain.py tests/test_onecore_segment_drain.py tests/test_sapi5_segment_drain.py \
+	  tests/test_nvda_ready.py tests/test_runtime_completion_policies.py tests/test_runtime_drain_integration.py \
+	  tests/test_sapi5_old_nvda.py tests/test_set_voice_in_flight.py tests/test_wrapper_init_cleanup.py
+
+The runtime check (runtime/hostNames.py) looks at the live NVDA module and class. The check here needs
+no stand-ins, as static_missing builds the same view from a release's compiled source: a module name
+exists when the module body stores it at top level (STORE_NAME, or STORE_GLOBAL for a name some
+function declares `global`); a class name exists when the class body stores it or the code nested in
+the body stores it as an attribute. It sees one class and one file, where
 the live check sees the whole MRO, so the static view is the stricter one, with two exceptions:
 
 - a module name bound only inside `if` or `try` (a platform check, `except ImportError`) counts
@@ -21,11 +33,14 @@ either way. A name added to a list later is not checked for this automatically.
 import ast
 import dis
 import functools
+import importlib.util
+import os
 import subprocess
+import sys
 import warnings
 from collections.abc import Iterable
 from dataclasses import dataclass
-from types import CodeType
+from types import CodeType, ModuleType
 
 import pytest
 from addon_loader import REF, WORLDVOICE, load_source
@@ -46,6 +61,12 @@ RELEASES = (
 	"2026.3beta6",
 )
 WORKING_TREE = "working-tree"
+# The version whose drivers the engine harnesses run when a test names none.
+DEFAULT_RELEASE = os.environ.get("WORLDVOICE_NVDA_RELEASE") or WORKING_TREE
+# The first NVDA release with every name the engine lists (phase 51 spec §1.1). SAPI5's wrapper is
+# built on the request-queue worker NVDA 2025.3 introduced: on older NVDA, Voice.ready() uses
+# NVDA's own SAPI5 driver instead (tests/test_sapi5_old_nvda.py).
+FIRST_COMPLETE = {"Espeak": "2024.2", "SAPI5": "2025.3", "OneCore": "2024.2"}
 
 host_names = load_source(None, "hostNames_for_releases", WORLDVOICE / "runtime/hostNames.py", register=False)
 
@@ -76,6 +97,24 @@ def release_source(version: str, file: str) -> str:
 			"`git -C ref/nvda fetch --tags` or use a full clone.",
 		)
 	return source
+
+
+def wrapper_releases(engine: str) -> tuple[str, ...]:
+	"""The releases on which WorldVoice's wrapper of *engine* runs."""
+	return RELEASES[RELEASES.index(FIRST_COMPLETE[engine]) :]
+
+
+def load_release_driver(monkeypatch, name: str, version: str) -> ModuleType:
+	"""Run synthDrivers/<name>.py of NVDA <version> as the module synthDrivers.<name>."""
+	module_name = f"synthDrivers.{name}"
+	if version == WORKING_TREE:
+		return load_source(monkeypatch, module_name, NVDA / f"source/synthDrivers/{name}.py")
+	code = _compiled(release_source(version, f"{name}.py"), f"release-{version}/synthDrivers/{name}.py")
+	# The spec gives the module its package, for relative imports; the source has no file of its own.
+	module = importlib.util.module_from_spec(importlib.util.spec_from_loader(module_name, None))
+	monkeypatch.setitem(sys.modules, module_name, module)
+	exec(code, module.__dict__)  # noqa: S102 - NVDA's own source
+	return module
 
 
 def _stored_names(code: CodeType, opnames=frozenset({"STORE_NAME"})) -> set[str]:

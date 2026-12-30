@@ -15,7 +15,7 @@ from types import ModuleType, SimpleNamespace
 import pytest
 from addon_loader import WORLDVOICE, load_source
 from engine_contract_harness import fresh_lifecycle_module
-from nvda_releases import RELEASES, release_missing, release_source
+from nvda_releases import RELEASES, WORKING_TREE, release_missing, release_source
 from sapi5_drain_harness import load_sapi5
 
 # This one carries the same synthDrivers/sapi5.py as the release before it.
@@ -99,7 +99,7 @@ class Conf(dict):
 def load_release(monkeypatch, tmp_path, version):
 	"""NVDA <version>'s sapi5 module, WorldVoice's SAPI5 wrapper on it, and the bridge modules."""
 	fresh_lifecycle_module(monkeypatch)
-	harness = load_sapi5(monkeypatch)
+	harness = load_sapi5(monkeypatch, release=WORKING_TREE)
 	harness.driver.terminate()
 	spVoices = []
 

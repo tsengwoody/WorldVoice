@@ -9,7 +9,15 @@ from dataclasses import dataclass
 from threading import Condition, Event, current_thread
 from types import SimpleNamespace
 
-from addon_loader import REF, ROOT, load_source
+import pytest
+from addon_loader import ROOT, load_source
+from nvda_releases import (
+	DEFAULT_RELEASE,
+	RELEASES,
+	WORKING_TREE,
+	load_release_driver,
+	wrapper_releases,
+)
 from nvda_stubs import StubModules
 from runtime_harness import load_runtime, load_scheduler
 from waiting import HOLD_TIMEOUT, WAIT_TIMEOUT
@@ -136,7 +144,33 @@ class Native:
 		self.sink.EndStream(stream, 0)
 
 
-def load_sapi5(monkeypatch, *, rt=None, scheduler=None, voice_base=object, commands=None):
+class TaskMemory:
+	"""ole32's task memory, which keeps every block it gave."""
+
+	def __init__(self):
+		self.blocks = []
+		# NVDA sets restype on each function.
+		self.CoTaskMemAlloc = lambda size: self._allocate(size)
+		self.CoTaskMemFree = lambda pointer: None
+
+	def _allocate(self, size):
+		self.blocks.append(ctypes.create_string_buffer(size))
+		return ctypes.addressof(self.blocks[-1])
+
+
+def load_sapi5(
+	monkeypatch,
+	*,
+	release=None,
+	rt=None,
+	scheduler=None,
+	voice_base=object,
+	commands=None,
+):
+	"""The wrapper over the drivers of NVDA *release*: by default nvda_releases.DEFAULT_RELEASE."""
+	release = release or DEFAULT_RELEASE
+	if release in RELEASES and release not in wrapper_releases("SAPI5"):
+		pytest.skip(f"on NVDA {release}, WorldVoice uses NVDA's own SAPI5 driver")
 	stubs = StubModules(monkeypatch)
 	module, package = stubs.module, stubs.package
 
@@ -319,8 +353,11 @@ def load_sapi5(monkeypatch, *, rt=None, scheduler=None, voice_base=object, comma
 		lambda **kw: indexes.append(kw["index"]),
 	)
 	sys.modules["synthDriverHandler"].synthDoneSpeaking = Notification(lambda **kw: dones.append(kw["synth"]))
+	if release != WORKING_TREE:
+		# Not for the working tree, so that a new need of current NVDA still fails a test.
+		monkeypatch.setattr(ctypes, "windll", SimpleNamespace(ole32=TaskMemory()), raising=False)
 	monkeypatch.setattr(builtins, "_", lambda text: text, raising=False)
-	base = load("synthDrivers.sapi5", REF / "nvda/source/synthDrivers/sapi5.py")
+	base = load_release_driver(monkeypatch, "sapi5", release)
 	outer = load(
 		"synthDrivers.WorldVoice.driver.SAPI5",
 		ROOT / "addon/synthDrivers/WorldVoice/driver/SAPI5/__init__.py",
