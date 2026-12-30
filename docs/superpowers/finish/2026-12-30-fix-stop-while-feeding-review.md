@@ -211,3 +211,28 @@
 - **模型不是 NVDA。** 它是作者用 Python 重寫的播放器。我對過 `stop`、`feed`、`sync`、`pause` 的流程，但它沒有模擬 audio ducking，那一部分只靠閱讀。
 - **`prek run --all-files` 我沒有跑。** 複本不是 git repo，我也不想在 worktree 裡跑可能改檔案的 hook。改用 `ruff` 檢查改到的檔案。
 - **F1 的另一個做法**（在那一套引擎自己的測試裡檢查）我沒有試。
+
+## 修正記錄
+
+日期：2026-12-30。七項都先對照程式確認，描述都正確，全部已修。產品程式沒有改。
+
+| 項目 | 處理 |
+| --- | --- |
+| F1 | 已修：`5259927f`，照建議：沒有指定錯誤時讓 `_player()` 失敗，指定錯誤時讓 `_wave_player()` 失敗。docstring 說明原因 |
+| F2 | 已修：`50dcb250`，照建議的那一行 |
+| F3 | 已修：`6385bfea`，加了 `test_leased_player_latches_a_stop_failure_that_is_no_os_error` |
+| F4 | 已修：`bf1a4e17`，在 spec §2.4 開頭那一段的後面加一段更正。標題與正文沒有改 |
+| F5 | 已修：`f65b1c7f`，舊的句子加刪除線，後面寫「只有 2024.2；從 2024.3 起 NVDA 只記錄」與新的引用 |
+| F6 | 已修：`feb71331`，在 `ControlFaultPolicy` 那一列補一句。沒有新增或移除名稱 |
+| F7 | 已修：`0aff4eb4`。標題照建議。另外兩處放進整句後稍作調整：「如果在語音引擎正在輸出聲音時」有兩個「在」，改成「如果在語音引擎輸出聲音時」；「現在停止後，之後的內容可以照常朗讀」有兩個「後」，改成「現在停止之後，仍可照常朗讀其他內容」。使用者可以再改；其他語言還沒有同步 |
+
+**F1 到 F3 的錯誤**，在暫存的副本一次放一個（F1 用引擎套件的副本，原本的 repo 沒有動）：
+
+| 錯誤 | 跑的範圍 | 沒有錯誤時 | 修改後 |
+| --- | --- | --- | --- |
+| F1 甲：整個拿掉 | 那一套引擎的全部測試 | 275 passed | 4 failed、271 passed。合約測試 `test_segment_after_player_stop_failure_fails` 失敗；另外 3 個是原始碼規則與 ruff |
+| F1 乙：只在已經鎖住時才執行 | 同上 | 275 passed | 2 failed、273 passed。同一個合約測試失敗；另一個是 ruff 的格式檢查，因為我把改壞的程式寫成一行 |
+| F2：等待只剩 `(0.001,)` | `T:test_segment_host.py` | 82 passed | 1 failed、81 passed |
+| F3：`except OSError` | 同上 | 82 passed | 1 failed、81 passed |
+
+**修正後的檢查**：完整測試 3482 passed、1 skipped（多的 1 個是 F3 的測試）；引擎套件 756 passed；`prek run --all-files` 8 個 hook 全部 Passed；`git diff --check` 沒有輸出；受保護路徑沒有變動。Windows 上的情形仍然沒有驗證。
