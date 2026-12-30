@@ -44,9 +44,10 @@ def section(name, **values):
 	[{}, {"WorldVoice": {}}, {"WorldVoice": {"engine": {"SAPI5": "False"}, "pipeline": {"scope": "all"}}}],
 	ids=["no-section", "empty-section", "other-values"],
 )
-@pytest.mark.parametrize("word", [{}, section("engine", VE="False")], ids=["empty", "own-value"])
-def test_store_with_a_profile_active_changes_only_the_normal_configuration(env, base, word):
-	base, word = copy.deepcopy((base, word))
+def test_store_with_a_profile_active_changes_only_the_normal_configuration(env, base):
+	# The profile has a value of its own, from a WorldVoice before 7.2. One without any is the profile of
+	# test_the_completion_switch_is_stored_in_the_normal_configuration.
+	base, word = copy.deepcopy(base), section("engine", VE="False")
 	expected = copy.deepcopy(base)
 	expected.setdefault("WorldVoice", {}).setdefault("engine", {})["VE"] = True
 	word_before = copy.deepcopy(word)
