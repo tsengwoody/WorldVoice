@@ -124,6 +124,8 @@ Checked for the same kind of defect, a value whose type or meaning changed betwe
 2. `CompletionPolicy.select` gives DRAIN, and logs nothing. This check finds D1;
 3. one segment ends with `SEGMENT_DRAINED`; the next is cancelled while the native engine speaks and gives no event; a third ends with `SEGMENT_DRAINED`.
 
+One more test checks the harnesses themselves: NVDA's drivers were read from that release. Without it the three checks also pass when a harness loads the wrong release. A test of the same kind in `T:test_engine_segment_contract.py`, which the command below runs, checks the release of the environment variable, or the working tree without one.
+
 The prototype has 66 tests and takes 3 to 4 s.
 
 **The full suites on one release:**

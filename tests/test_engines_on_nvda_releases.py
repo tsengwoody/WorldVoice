@@ -1,13 +1,13 @@
 """WorldVoice's eSpeak, OneCore and SAPI5 wrappers over the drivers of each NVDA release they support.
 
-Three small checks for each release. nvda_releases.py says how to run the full engine tests on one.
+Small checks for each release. nvda_releases.py says how to run the full engine tests on one.
 """
 
 from types import SimpleNamespace
 
 import pytest
 from engine_contract import Events, fresh_policies
-from engine_contract_harness import EspeakAdapter, OneCoreAdapter, SAPI5Adapter
+from engine_contract_harness import EspeakAdapter, OneCoreAdapter, SAPI5Adapter, nvda_driver_folders
 from nvda_releases import wrapper_releases
 from waiting import eventually
 
@@ -26,6 +26,11 @@ def engine(request, monkeypatch, tmp_path):
 	adapter.open(monkeypatch, tmp_path)
 	yield adapter
 	adapter.close()
+
+
+def test_the_drivers_are_those_of_the_release(engine):
+	# The other checks pass on any release, so they would not notice a wrong one.
+	assert nvda_driver_folders(engine) == {f"release-{engine.release}/synthDrivers"}
 
 
 def test_the_wrapper_is_ready(engine):

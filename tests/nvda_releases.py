@@ -4,7 +4,7 @@
 The engine harnesses (onecore_drain_harness.py, espeak_drain_harness.py, sapi5_drain_harness.py) run
 the drivers of one release behind stand-ins for Windows and the rest of NVDA. A test names the
 release; the others use the ref/nvda working tree, or the release in WORLDVOICE_NVDA_RELEASE. The
-normal suite runs three small checks on each release (test_engines_on_nvda_releases.py). When
+normal suite runs small checks on each release (test_engines_on_nvda_releases.py). When
 ref/nvda gets a new release, run every test file that uses the harnesses on it, once:
 
 	WORLDVOICE_NVDA_RELEASE=2025.3 python3 -m pytest -q tests/test_engine_segment_contract.py \

@@ -6,6 +6,7 @@ barrier; only ``complete`` lets the current segment finish. Runtime access
 stays here so later phases only need to update the adapters.
 """
 
+import os.path
 import sys
 
 from espeak_drain_harness import finish as finish_espeak, load_espeak
@@ -19,6 +20,17 @@ def fresh_lifecycle_module(monkeypatch):
 	# event enum belongs to that same runtime copy.
 	monkeypatch.delitem(sys.modules, "synthDrivers.WorldVoice.runtime._segmentLifecycle", raising=False)
 	monkeypatch.delitem(sys.modules, "synthDrivers.WorldVoice.runtime.segmentHost", raising=False)
+
+
+def nvda_driver_folders(adapter):
+	"""The folders the NVDA drivers under an opened eSpeak, OneCore or SAPI5 wrapper were read from.
+
+	For a release, nvda_releases.py compiles the source as release-<version>/synthDrivers/<name>.py.
+	"""
+	functions = [adapter.env.base.SynthDriver.__init__]
+	if adapter.engine == "Espeak":
+		functions.append(adapter.env.inner.initialize)
+	return {os.path.dirname(function.__code__.co_filename) for function in functions}
 
 
 class EngineAdapter:
