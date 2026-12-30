@@ -26,7 +26,7 @@ addon_info = AddonInfo(
 	addon_version="7.2",
 	# Brief changelog for this version
 	# Translators: what's new content for the add-on version to be shown in the add-on store
-	addon_changelog=_("Speech engines other than eSpeak, OneCore and SAPI5 are now separate packages. Adds a setting for shared characters after an automatic language switch, and improves configuration profiles and file import."),
+	addon_changelog=_("Speech engines other than eSpeak, OneCore and SAPI5 are now separate packages. Adds a setting for shared characters after an automatic language switch. Browsing voices or switching configuration profiles no longer changes your voice settings unintentionally."),
 	# Author(s)
 	addon_author="Tseng Woody <tsengwoody.tw@gmail.com>",
 	# URL for the add-on documentation support

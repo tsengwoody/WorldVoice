@@ -528,5 +528,5 @@ msgstr "Багатомовний синтезатор: автоматичне п
 #. Brief changelog for this version
 #. Translators: what's new content for the add-on version to be shown in the add-on store
 #: buildVars.py:29
-msgid "Speech engines other than eSpeak, OneCore and SAPI5 are now separate packages. Adds a setting for shared characters after an automatic language switch, and improves configuration profiles and file import."
-msgstr "Мовленнєві рушії, крім eSpeak, OneCore і SAPI5, тепер є окремими пакетами; додано параметр для спільних символів після автоматичного перемикання мови; покращено конфігураційні профілі та імпорт файлів."
+msgid "Speech engines other than eSpeak, OneCore and SAPI5 are now separate packages. Adds a setting for shared characters after an automatic language switch. Browsing voices or switching configuration profiles no longer changes your voice settings unintentionally."
+msgstr "Мовленнєві рушії, крім eSpeak, OneCore і SAPI5, тепер є окремими пакетами. Додано параметр для спільних символів після автоматичного перемикання мови. Перегляд голосів і перемикання конфігураційних профілів більше не призводять до випадкової зміни налаштувань голосу."
