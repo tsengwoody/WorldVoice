@@ -520,7 +520,17 @@ class SynthDriver(BaseSynthDriver):
 		return values
 
 	def _get_variant(self):
-		return self._voiceManager.default_voice_instance.variant
+		"""The main voice's variant, or "default" when the voice has no variant of the stored name.
+
+		NVDA may hand over a variant of another voice: a configuration profile's voice takes the variant
+		of the normal configuration. The engines then speak with the default, and NVDA's settings ring
+		raises an error for a value that availableVariants does not list.
+		"""
+		variant = self._voiceManager.default_voice_instance.variant
+		if variant == "default":
+			return variant
+		offered = self._voiceManager.get_voice_variants(self._voiceManager.default_voice_name)
+		return variant if any(item["id"] == variant for item in offered) else "default"
 
 	def _set_variant(self, value):
 		self._setVoiceParameter("variant", value)

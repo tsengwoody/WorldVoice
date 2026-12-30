@@ -217,6 +217,8 @@ def test_parameter_getters_read_the_main_voice(monkeypatch, name, value):
 	)
 	synth._voiceManager = types.SimpleNamespace(
 		default_voice_instance=instance,
+		default_voice_name="Fake:a",
+		get_voice_variants=lambda key: ({"id": "v5", "name": "V5"}, {"id": "v55", "name": "V55"}),
 		parameter_consistency=types.SimpleNamespace(enabled=False),
 	)
 	# The AST-loaded class has no NVDA auto-property metaclass; call the accessors themselves.

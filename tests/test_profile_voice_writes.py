@@ -15,10 +15,15 @@ from nvda_stubs import StubModules, nvda_extension_points
 from pipeline_harness import Base, auto_properties, load_synth
 from worldvoice_harness import load_presenter
 
+VARIANTS = {"a": ("old", "new"), "b": ("own",)}
+
 
 @pytest.fixture
 def build(composition):
-	"""Make a manager with the voices a (en) and b (zh) of one engine, VE:a and VE:b, over a ProfiledConf."""
+	"""Make a manager with the voices a (en) and b (zh) of one engine, VE:a and VE:b, over a ProfiledConf.
+
+	Each voice offers its own VARIANTS besides the default.
+	"""
 	c = composition
 
 	def make(base, *, engine="VE", wait_factor=False, capabilities=(), **profiles):
@@ -30,6 +35,7 @@ def build(composition):
 		c.engines.clear()
 		voice = c.engine(engine)
 		voice.extraCapabilities = frozenset({*capabilities, *(("waitfactor",) if wait_factor else ())})
+		voice.variants = property(lambda self: [{"id": item, "name": item} for item in VARIANTS[self.id]])
 		manager = c.create()
 		return SimpleNamespace(
 			conf=conf,
@@ -498,6 +504,29 @@ def test_a_main_voice_chosen_in_the_speech_role_panel_keeps_its_own_variant(star
 	env.switch("word")
 	env.switch()
 	assert (env.synth.voice, env.synth.variant) == ("VE:b", own)
+
+
+def test_a_variant_the_profiles_voice_does_not_have_reads_as_the_default(start):
+	# NVDA hands the variant of the normal configuration to the profile's voice, which may be of another
+	# engine. NVDA's settings ring and Voice panel find no value that availableVariants does not list.
+	word = configuration(voice="VE:b")
+	env = start(configuration(voice="VE:a", variant="old"), word=word)
+	assert env.synth.variant == "old"
+	env.switch("word")
+	assert (env.synth.voice, env.synth.variant) == ("VE:b", "default")
+	env.switch()
+	assert (env.synth.voice, env.synth.variant) == ("VE:a", "old")
+	assert (word["speech"], voices_section(word)) == ({"WorldVoice": {"voice": "VE:b"}}, {})
+
+
+def test_a_stored_variant_no_voice_has_any_more_reads_as_the_default(start):
+	base = configuration({"VE:a": {"variant": "gone"}}, voice="VE:a", variant="gone")
+	stored = copy.deepcopy(base)
+	env = start(base)
+	assert env.synth.variant == "default"
+	assert (env.base, env.conf.dirty) == (stored, set())
+	env.ring("variant", "new")
+	assert env.synth.variant == "new"
 
 
 @pytest.mark.parametrize("consistent", [False, True])
