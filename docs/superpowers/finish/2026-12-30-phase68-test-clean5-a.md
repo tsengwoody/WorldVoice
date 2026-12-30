@@ -1,6 +1,6 @@
 # Phase 68 測試清理第 5 輪：A 組紀錄
 
-日期：2026-12-30。分支：`phase68a-test-clean5`（基準 `0dcb00be`）。範圍：runtime、NVDA bridge、語音引擎、NVDA 各版本的檢查，共 50 個測試檔。
+日期：2026-12-30。分支：`phase68a-test-clean5`（基準 `49f4e8c7`）。範圍：runtime、NVDA bridge、語音引擎、NVDA 各版本的檢查，共 50 個測試檔。
 依據：`docs/superpowers/specs/2026-12-30-phase68-test-clean5-design.md`。只改了 `tests/` 與本檔。
 
 **結論：能清的很少。** 50 個檔都連同受測程式讀過。上一輪已經清得很徹底，之後加的測試幾乎都各守一條規則。45 個檔沒有動。

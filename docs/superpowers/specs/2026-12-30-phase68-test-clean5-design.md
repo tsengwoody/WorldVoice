@@ -53,10 +53,14 @@ Each group writes `docs/superpowers/finish/2026-12-30-phase68-test-clean5-<group
 | Group | Before | After | Record |
 |---|---|---|---|
 | A | 1144 | 1132 | `2026-12-30-phase68-test-clean5-a.md` |
-| B | 1214 | 1113 | `2026-12-30-phase68-test-clean5-b.md` |
-| C | 1125 | 1077 | `2026-12-30-phase68-test-clean5-c.md` |
-| All | 3483 | 3322 | |
+| B | 1214 | 1114 | `2026-12-30-phase68-test-clean5-b.md` |
+| C | 1125 | 1079 | `2026-12-30-phase68-test-clean5-c.md` |
+| All | 3483 | 3325 | |
 
 After joining (3317 tests): 3316 passed, 1 skipped, twice. All 13,295 arcs of the base ran again in both rounds. The engine packages' tests: 756 passed. No group relies on a test of another group.
 
 The review (`2026-12-30-phase68-test-clean5-review.md`) found faults that only removed rows had caught. Five rows came back, and the counts above include them; the group records give the counts from before: one shutdown row of the request builder (A), the `index` row with detection before NVDA's processing (B), a second slider at the end of its range, turning the log on in secure mode, and the word "yes" of a stored switch (C). With them: 3321 passed, 1 skipped. The section on fixes in the review has the details.
+
+The check of those fixes brought back two rows of the first install, for a profile without a speech section (C), and added a test of an index before a language change without detection (B): 3325 tests.
+
+Then the branch was rebased onto `07b2b937`, which has the variant fixes and three more tests: 3486 tests before the cleanup, 3328 after; 3327 passed, 1 skipped. Coverage was measured again on that commit. Of 13,313 arcs, one did not run again: `pipeline/punctuation.py` 213 to 218. Only random examples of `test_property_another_synth_pauses_where_worldvoice_does` reach it, now and then; none of the four earlier rounds did, before or after the cleanup, and the test is still there.

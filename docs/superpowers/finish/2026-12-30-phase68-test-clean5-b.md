@@ -1,6 +1,6 @@
 # Phase 68 測試清理第五輪：B 組紀錄
 
-日期：2026-12-30。分支：`phase68b-test-clean5`，基準 `0dcb00be`。範圍：語音管線、語言偵測、文字處理與 `test_worldvoice_speak.py`，共 32 個檔案。只改了 `tests/` 的 6 個檔案。
+日期：2026-12-30。分支：`phase68b-test-clean5`，基準 `49f4e8c7`。範圍：語音管線、語言偵測、文字處理與 `test_worldvoice_speak.py`，共 32 個檔案。只改了 `tests/` 的 6 個檔案。
 
 ## 1. 數量
 
@@ -18,7 +18,7 @@
 
 | 檔案與測試 | 原因 | 涵蓋它的測試 | 怎麼確認 |
 | --- | --- | --- | --- |
-| `test_worldvoice_speak.py`：27 個函式的 `before` 列，共 89 個（見 2.1） | 重複。沒有模擬 NVDA 處理的測試，兩個時間點把同一個序列交給同一個偵測 | 同檔仍跑兩個時間點的測試：`test_numbers_reach_nvda_in_their_item_where_the_voice_stays`、`test_a_hyphen_after_a_word_stays_with_it`、`test_a_marked_line_through_nvda`、`test_a_digit_in_a_symbol_name_takes_the_number_language_after_nvda`、`test_speak_detects_nothing_unless_detection_runs_after_nvda` | 讀程式；覆蓋：84 對只差 `__init__.py` 進入點的 7 條 arc，2 對完全相同，3 對是 property 測試；突變 27／14／14。`fix/leading-punctuation-language` 的 spec §7.4 當初要求兩個時間點都跑；有模擬 NVDA 處理的測試仍然兩個都跑 |
+| `test_worldvoice_speak.py`：27 個函式的 `before` 列，共 89 個（見 2.1） | 重複。沒有模擬 NVDA 處理的測試，兩個時間點把同一個序列交給同一個偵測 | 同檔仍跑兩個時間點的測試：`test_numbers_reach_nvda_in_their_item_where_the_voice_stays`、`test_a_hyphen_after_a_word_stays_with_it`、`test_a_marked_line_through_nvda`、`test_speak_detects_nothing_unless_detection_runs_after_nvda` | 讀程式；覆蓋：84 對只差 `__init__.py` 進入點的 7 條 arc，2 對完全相同，3 對是 property 測試；突變 27／14／14。`fix/leading-punctuation-language` 的 spec §7.4 當初要求兩個時間點都跑；有模擬 NVDA 處理的測試維持原本的時間點 |
 | `test_pipeline_filters.py::test_run_logged_records_only_when_switched_on[INFO-True-True-writes1]` | 已涵蓋 | `test_run_logged_follows_the_switches_of_the_normal_configuration[True]` | 讀程式；突變 60／13／13 |
 | `test_pipeline_number_edges.py::test_other_synths_get_plain_edge_breaks[29]` | 已涵蓋。輸出與列 30 相同，列 30 多檢查一件事 | `test_other_synths_get_plain_edge_breaks`（原來的列 30） | 突變（見表後） |
 | `test_pipeline_number_edges.py::test_other_synths_get_plain_edge_breaks_across_items[end-item10]` | 太窄。預期的輸出與 `[end-item0]` 相同 | `test_other_synths_get_plain_edge_breaks_across_items`（原來的 `[end-item0]`）；項目停頓取代邊界停頓的規則在 `test_worked_examples_through_every_stage[end-item10]` | 突變（見表後） |
@@ -78,7 +78,7 @@ id 有變的測試：
 | --- | --- |
 | `test_pipeline_stages.py::test_a_failing_stage_is_skipped` 的 24 列（九個階段裡六個階段的全部四列） | 突變 71／32／32，單看突變可以移除。但有 14 條 arc 只有這些列會跑（階段的 generator 在第一個項目後被放棄），Phase 64 的 spec §9.2 第 3 點也寫明它九個階段都留。Phase 67 審查的突變 9（轉換放進最後一個階段的 `try`）在管線的測試檔裡只由其中兩列（`speech_viewer-before-other`、`speech_viewer-after-other`）與「全部階段失敗」的測試抓到 |
 | `test_pipeline_number_edges.py::test_other_synths_get_plain_edge_breaks[30]` | 3 個突變只有它抓到：WorldVoice 的語言指令沒有從其他合成器的序列拿掉（`numberStages.py:325`、`languageCommands.py:17`、`:18`）。改成單一測試留下 |
-| `test_pipeline_number_edges.py::test_other_synths_get_plain_edge_breaks_across_items[end-item0]` | 已移除後又放回。手寫突變「轉換漏掉項目邊界停頓的類別」在移除之後只剩 property 測試的隨機例子抓到，所以留一個固定例子（提交 `f5333893`） |
+| `test_pipeline_number_edges.py::test_other_synths_get_plain_edge_breaks_across_items[end-item0]` | 已移除後又放回。手寫突變「轉換漏掉項目邊界停頓的類別」在移除之後只剩 property 測試的隨機例子抓到，所以留一個固定例子（提交 `ea6f0e9a`） |
 | `test_worldvoice_speak.py` 其餘的端對端表格 | 與偵測器自己的測試比過：偵測器的表格檢查語言指令，這裡檢查哪個語音讀哪段文字，有幾列的文字相同。跑過的 99 個突變（`__init__.py` 40、`numberStages.py` 的數字包裝 46、`languageCommands.py` 13）裡，端對端的列抓到 58 個，表格以外的測試也都抓到（`test_pipeline_stages.py` 27、同檔不在表格裡的測試 24、`test_pipeline_filters.py` 7）；單看突變，這些列大多可以移除。但每一列是 spec 表格的一列，而且只有這個檔案從階段一路檢查到語音，所以留下 |
 
 ## 4. 依賴其他組
@@ -119,7 +119,7 @@ id 有變的測試：
 2.1 移除的列裡，約 25 列屬於這兩節（審查照函式名稱數的）。這些測試現在只跑「NVDA 處理之後」：標點停頓與數字停頓那兩對、項目停頓 0 的限制、Price/100、開頭往後看的列、「Follow main language」的包裝列、mirror，以及 Invariant 2 的 property 測試。
 
 - **為什麼可以：** 這些列沒有模擬 NVDA 的處理，兩個時間點把同一個序列交給同一個偵測，跑的是同一段程式。
-- **仍然兩個時間點都跑的：** 有模擬 NVDA 處理的測試。使用者會遇到的差別只有這些測試測得到。spec 點名要看 NVDA 符號處理的 `"नेपाल"` 與 `(नेपाल)` 沒有動；其中 `(नेपाल)` 照 spec 本來就只跑「之後」。
+- **仍然兩個時間點都跑的：** 有模擬 NVDA 處理的測試，原本跑哪些時間點就維持不變（其中少數本來就只跑一個，例如 `test_a_digit_in_a_symbol_name_takes_the_number_language_after_nvda` 只跑「之後」）。使用者會遇到的差別只有這些測試測得到。spec 點名要看 NVDA 符號處理的 `"नेपाल"` 與 `(नेपाल)` 沒有動；其中 `(नेपाल)` 照 spec 本來就只跑「之後」。
 - spec 的 §7.3、§7.4 已各加一段註記，原文保留。
 - 要照 spec 的字面恢復，把 `@TIMINGS` 加回那幾個函式就可以。
 
