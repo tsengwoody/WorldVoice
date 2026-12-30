@@ -315,4 +315,9 @@ Each of these is: **Decided by orchestrator with the recommended default; user m
 - **Run on Linux:** the product changes of this spec in a copy, for the counts of §6. The `ValueError` of `update()` for the timing (§4, item 4) was added after that run and tried only with the tests of the settings, the panel and the driver: no further failure. The new docstrings of `W:text/__init__.py` and `W:pipeline/breaks.py` were not tried. The per-release tests three times: 66 passed each time. The full suites of §2.7 on all nine releases: 2 failures on each release before 2026.1, both explained in §2.7. The audio models of §2.2 and the stop counts of §2.4. The property test on old and new code.
 - **Only read:** NVDA's C++ code, and that eSpeak and SAPI5 have no value that changed its type.
 - **Only Windows can show:** real audio devices, Windows' own OneCore voices, the timing of the stop race, and how DRAIN sounds on older NVDA. WorldVoice must not be released with D1 before the manual tests on NVDA 2025.3 passed.
-- **Not run:** the tests of the engine packages, and mutmut.
+- ~~**Not run:** the tests of the engine packages, and mutmut.~~ Run after the implementation: the engine packages 751 passed; the full suite 3446 passed, 1 skipped; the command of §2.7 on all nine releases without a failure.
+- **mutmut** on `pipeline/breaks.py`, `pipeline/registry.py` and `pipeline/settings.py`: 327 mutants, 316 killed, 11 survived. None of the 11 changes what the pipeline does:
+  - `_Outage.__init__` and `ends` store `None` for `False` (2): only read with `not`;
+  - the debug text of `register_stages` and `unregister_stages` (6): no code reads it;
+  - `moveToEnd(pipeline_filter, None)` and without the argument (2): NVDA's default is `False`, and `None` means the same;
+  - `<` for the lower `<=` in `PipelineSettingSpec.convert` (1): it resets 0 to the default, and that is 0 for both settings that reset.
