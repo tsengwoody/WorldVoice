@@ -58,6 +58,16 @@ def test_neural_style_plugin_runs_through_the_manager(composition):
 	assert core.terminated
 
 
+def test_a_variant_without_an_id_is_not_offered(composition):
+	# VE reports "" for a voice with a single model: the model "default" already stands for.
+	class Voice(neural_voice(composition.driver.Voice)):
+		variants = ({"id": "", "name": ""}, {"id": "bright", "name": "Bright"})
+
+	manager = composition.create(engine_classes={"Neural": Voice})
+	assert manager.get_voice_variants("Neural:v1") == ({"id": "bright", "name": "Bright"},)
+	manager.terminate(commit=False)
+
+
 def test_a_plugin_voice_gives_the_opened_core(composition):
 	class Voice(composition.driver.Voice):
 		engine = "Neural"

@@ -171,7 +171,13 @@ class VoiceManager:
 		return self._published(self.get_voice_spec(key).engine).session.capabilities
 
 	def get_voice_variants(self, key: str) -> tuple[Mapping[str, str], ...]:
-		return self._published(self.get_voice_spec(key).engine).session.variants(key)
+		"""The variants the voice's engine offers, without WorldVoice's "default".
+
+		VE reports a variant without a name for a voice with a single model. That is what "default" stands
+		for, and in a list NVDA would say nothing for it.
+		"""
+		variants = self._published(self.get_voice_spec(key).engine).session.variants(key)
+		return tuple(item for item in variants if item["id"] != "")
 
 	def begin_voice_settings_edit(self) -> VoiceEditSession:
 		return self.settings.begin_edit()
