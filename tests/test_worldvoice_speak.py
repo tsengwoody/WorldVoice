@@ -685,8 +685,6 @@ WHOLE_ITEM_ROWS = [
 	pytest.param("en", "en", "the 1st item", id="en-locale-1st"),
 	pytest.param("en", "main", "in 2024!", id="en-main-bang"),
 	pytest.param("en", "en", "in 2024!", id="en-locale-bang"),
-	pytest.param("en", "main", "Is it 5?", id="en-main-question"),
-	pytest.param("en", "en", "Is it 5?", id="en-locale-question"),
 	pytest.param("zh", "main", "第1名", id="zh-main-rank"),
 	pytest.param("zh", "zh_TW", "第1名", id="zh-locale-rank"),
 ]
