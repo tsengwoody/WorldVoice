@@ -87,8 +87,12 @@ class EngineAdapter:
 		return self._player()
 
 	def fail_next_stop(self, error=None):
-		"""Make the engine's real player fail its next stop() once, with error if one is given."""
-		player = self._wave_player()
+		"""Make a player of the engine fail its next stop() once.
+
+		With an error, NVDA's WavePlayer raises it, below the LeasedPlayer. Without one, it is what _player
+		gives: where that is something around the WavePlayer, the engine itself has to notice the failure.
+		"""
+		player = self._player() if error is None else self._wave_player()
 		original = player.stop
 		failures = [error or OSError("player stop failed")]
 
