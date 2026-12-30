@@ -308,7 +308,7 @@ def test_role_sliders_are_nvdas_with_nvdas_steps(ui):
 
 def test_the_keys_move_a_role_slider_as_nvdas(ui):
 	# One loop makes the four sliders alike (test_role_sliders_are_nvdas_with_nvdas_steps), and one handler
-	# serves them, so the rate stands for all of them here and in the next test.
+	# serves them, so the rate stands for all of them.
 	panel, wx, parameter = ui.panel, ui.env.wx, "rate"
 	choose(panel, panel._localesChoice, 0)
 	choose(panel, panel._voicesChoice, 1)
@@ -334,8 +334,11 @@ def test_the_keys_move_a_role_slider_as_nvdas(ui):
 		assert ui.presenter.calls == [("setParameter", "eva", parameter, moved)], key
 
 
-def test_a_key_at_the_end_of_the_range_edits_nothing(ui):
-	panel, wx, parameter = ui.panel, ui.env.wx, "rate"
+# The handler compares the new value with the voice's: a second slider shows that it reads that slider's own
+# parameter, not always the rate.
+@pytest.mark.parametrize("parameter", ["rate", "inflection"])
+def test_a_key_at_the_end_of_the_range_edits_nothing(ui, parameter):
+	panel, wx = ui.panel, ui.env.wx
 	voice, slider = ui.presenter.instances["tom"], panel._sliders[parameter]
 	for end, keys in (
 		(100, (wx.WXK_UP, wx.WXK_PAGEUP, wx.WXK_HOME)),
