@@ -497,6 +497,8 @@ MAIN_ROWS = [
 		[(ZH, "中 "), (EN, "12 ."), "|", (EN, " Next")],
 		id="next",
 	),
+	# Detection puts the change to English after the index. Only this row fails when speak leaves it there
+	# after its own detection: the index would be reported with the Chinese text.
 	pytest.param(["中", IndexCommand(1), "12"], {}, [(ZH, "中"), (EN, "[1]12")], id="index"),
 	# The one row for both timings: speak must move the change also when detection ran before it.
 	pytest.param(
