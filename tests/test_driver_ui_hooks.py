@@ -46,7 +46,6 @@ def test_detection_before_nvda_reads_uwv_and_the_timing_at_each_call(synth):
 		(False, "before"),
 		(True, "before"),
 		(False, "after"),
-		(True, "neither"),  # speak does not detect for an unknown stored value either.
 	]:
 		synth.synth.uwv, synth.detection.timing = uwv, timing
 		result = synth.synth._detectBeforeNvda(sequence)

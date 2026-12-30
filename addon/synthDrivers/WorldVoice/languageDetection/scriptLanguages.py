@@ -1,5 +1,5 @@
 """The candidate languages of each Unicode script, the scripts whose assumed language the user picks,
-and what shared characters do after a switch.
+what shared characters do after a switch, and when languages are detected.
 
 Standard library only, so the tables load without NVDA: the settings, the settings panel and the
 detector all read them from here.
@@ -127,3 +127,9 @@ DETECTION_SCRIPTS: tuple[DetectionScript, ...] = (
 SHARED_FOLLOW = "follow"
 SHARED_MAIN = "main"
 SHARED_CHARACTERS_MODES = (SHARED_FOLLOW, SHARED_MAIN)
+
+# When languages are detected: before or after (the default) NVDA processes speech commands. In the
+# Unicode Detection panel's order.
+TIMING_BEFORE = "before"
+TIMING_AFTER = "after"
+DETECTION_TIMINGS = (TIMING_BEFORE, TIMING_AFTER)

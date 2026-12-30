@@ -7,6 +7,7 @@ from gui import guiHelper
 from gui.settingsDialogs import SettingsPanel
 from synthDrivers.WorldVoice.languageDetection.scriptLanguages import (
 	DETECTION_SCRIPTS,
+	DETECTION_TIMINGS,
 	SCRIPT_LANGUAGES,
 	SHARED_CHARACTERS_MODES,
 )
@@ -73,21 +74,17 @@ class UnicodeDetectionSettingsPanel(SettingsPanel):
 			for detectionScript in DETECTION_SCRIPTS
 		}
 
+		# Labels in DETECTION_TIMINGS order.
 		detectLanguageTimingLabel = [
 			_("Before NVDA processes speech commands"),
 			_("After NVDA processes speech commands"),
 		]
-		self._DetectLanguageTimingValue = ["before", "after"]
-		self._DLTChoice = settingsSizerHelper.addLabeledControl(
+		self._timingChoice = settingsSizerHelper.addLabeledControl(
 			_("Language detection timing:"),
 			wx.Choice,
 			choices=detectLanguageTimingLabel,
 		)
-		self._DetectLanguageTiming = self._detection.timing
-		try:
-			self._DLTChoice.Select(self._DetectLanguageTimingValue.index(self._DetectLanguageTiming))
-		except ValueError:
-			self._DLTChoice.Select(0)
+		self._timingChoice.Select(DETECTION_TIMINGS.index(self._detection.timing))
 		self._shown = self._selected()
 
 	def _script_labels(self):
@@ -130,7 +127,7 @@ class UnicodeDetectionSettingsPanel(SettingsPanel):
 				for script, (choice, locales) in self._scriptChoices.items()
 				if choice.IsEnabled()
 			},
-			self._DetectLanguageTimingValue[self._DLTChoice.GetCurrentSelection()],
+			DETECTION_TIMINGS[self._timingChoice.GetCurrentSelection()],
 			SHARED_CHARACTERS_MODES[self._sharedCharactersChoice.GetCurrentSelection()],
 		)
 

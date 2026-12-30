@@ -11,11 +11,18 @@ from typing import Any
 
 import config
 
-from .scriptLanguages import DETECTION_SCRIPTS, SHARED_CHARACTERS_MODES, SHARED_FOLLOW
+from .scriptLanguages import (
+	DETECTION_SCRIPTS,
+	DETECTION_TIMINGS,
+	SHARED_CHARACTERS_MODES,
+	SHARED_FOLLOW,
+	TIMING_AFTER,
+)
 
 # Each script of the table, then the timing and the shared characters mode, which are not scripts.
 DETECTION_CONFSPEC = {
 	**{row.config_key: f"string(default={row.default_language})" for row in DETECTION_SCRIPTS},
+	# One of DETECTION_TIMINGS; the default is TIMING_AFTER.
 	"detectLanguageTiming": "string(default=after)",
 	# One of SHARED_CHARACTERS_MODES; the default is SHARED_FOLLOW.
 	"sharedCharactersMode": "string(default=follow)",
@@ -32,7 +39,7 @@ class DetectionSettings:
 
 	# Read-only; keyed by the script names of SCRIPT_CONFIG_KEYS.
 	script_language: Mapping[str, str]
-	# "before" or "after" NVDA processes speech commands, as stored.
+	# One of DETECTION_TIMINGS; any other stored value reads as TIMING_AFTER.
 	timing: str
 	# One of SHARED_CHARACTERS_MODES; any other stored value reads as SHARED_FOLLOW.
 	shared_characters_mode: str
@@ -53,8 +60,12 @@ class DetectionSettingsService:
 			script_language=MappingProxyType(
 				{script: section[key] for script, key in SCRIPT_CONFIG_KEYS.items()},
 			),
-			timing=section[_TIMING_KEY],
-			shared_characters_mode=_shared_characters_mode(section[_SHARED_CHARACTERS_KEY]),
+			timing=_known(section[_TIMING_KEY], DETECTION_TIMINGS, TIMING_AFTER),
+			shared_characters_mode=_known(
+				section[_SHARED_CHARACTERS_KEY],
+				SHARED_CHARACTERS_MODES,
+				SHARED_FOLLOW,
+			),
 		)
 
 	def update(
@@ -66,12 +77,14 @@ class DetectionSettingsService:
 	) -> DetectionSettings:
 		"""Store the given values; None leaves a field alone, script_language may name some scripts.
 
-		An unknown script raises KeyError and an unknown shared characters mode ValueError, before
-		anything is written."""
+		An unknown script raises KeyError and an unknown timing or shared characters mode ValueError,
+		before anything is written."""
 		script_language = dict(script_language or {})
 		unknown = set(script_language) - set(SCRIPT_CONFIG_KEYS)
 		if unknown:
 			raise KeyError(f"Unknown detection scripts: {sorted(unknown)}")
+		if timing is not None and timing not in DETECTION_TIMINGS:
+			raise ValueError(f"Unknown detection timing: {timing!r}")
 		if shared_characters_mode is not None and shared_characters_mode not in SHARED_CHARACTERS_MODES:
 			raise ValueError(f"Unknown shared characters mode: {shared_characters_mode!r}")
 		current = self.get()
@@ -91,10 +104,10 @@ class DetectionSettingsService:
 		return self.get()
 
 
-def _shared_characters_mode(stored: str) -> str:
-	"""The stored mode, or SHARED_FOLLOW for a value this version does not know, such as one
-	a newer version stored."""
-	return stored if stored in SHARED_CHARACTERS_MODES else SHARED_FOLLOW
+def _known(stored: str, values: tuple[str, ...], default: str) -> str:
+	"""The stored value, or *default* for one that is not in *values*, such as one a newer version
+	stored."""
+	return stored if stored in values else default
 
 
 detection_settings = DetectionSettingsService(lambda: config.conf)

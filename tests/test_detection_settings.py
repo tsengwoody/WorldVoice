@@ -81,6 +81,18 @@ def test_an_unknown_stored_mode_reads_as_follow(env, stored):
 	assert env.service.get().shared_characters_mode == "follow"
 
 
+def test_unknown_timing_is_rejected_before_any_write(env):
+	with pytest.raises(ValueError, match="'later'"):
+		env.service.update(timing="later", shared_characters_mode="main")
+	assert env.section.writes == []
+
+
+@pytest.mark.parametrize("stored", ["later", "Before", ""])
+def test_an_unknown_stored_timing_reads_as_after(env, stored):
+	env.section["detectLanguageTiming"] = stored
+	assert env.service.get().timing == "after"
+
+
 def test_script_languages_are_read_only(env):
 	with pytest.raises(TypeError):
 		env.service.get().script_language["Han"] = "zh"

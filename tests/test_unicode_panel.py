@@ -210,9 +210,9 @@ def test_another_language_can_replace_one_that_is_not_offered(env):
 	assert built.written == ["latinCharactersLanguage"]
 
 
-def test_stored_timing_not_offered_selects_the_first(env):
+def test_an_unknown_stored_timing_selects_after(env):
 	built = build(env, LANGUAGES, {"detectLanguageTiming": "later"})
-	assert built.added[TIMING].selection == 0
+	assert built.added[TIMING].selection == 1
 
 
 def test_script_without_candidates_is_disabled_and_not_saved(env):
