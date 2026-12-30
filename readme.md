@@ -90,7 +90,7 @@ These options adjust how WorldVoice handles character sets shared by multiple la
 
 # WorldVoice Changelog
 
-## WorldVoice 7.1 Update
+## WorldVoice 7.2 Update
 
 * **Long text no longer pauses mid-sentence:** WorldVoice 7.0 split text longer than 100 characters at spaces, so long sentences paused noticeably in the middle even with punctuation pauses off. Text is no longer split by default, as in 6.2. When needed, the new "Segment wait factor" and "Segment length" cut text into segments, with every speech engine.
 * **Pitch and spelling settings kept after a pause:** After WorldVoice pauses or switches voices, the pitch, rate, volume and character spelling settings in effect before the pause keep applying instead of going back to their defaults.
