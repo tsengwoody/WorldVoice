@@ -267,3 +267,43 @@
 - 找「會改動 parametrize 值」的外掛只比對印出來不含記憶體位址的值，含指令物件的序列沒有比。
 - A21、A22 只跑了 5 個 runtime 測試檔，沒有跑整套。
 - 第 3 節建議 4 的「約 25 列」是我照函式名稱數的，沒有逐列對 spec。
+
+## 修正記錄
+
+日期：2026-12-30。每一項都先對照程式確認。產品程式沒有改。
+
+| 項目 | 處理 | commit |
+|---|---|---|
+| I1 | 照建議：測試一開始先複製 `base` 和 `profiles` | `46f46d45` |
+| I2 | (a)、(b) 都做。`index` 列在時間點「之前」也跑（`[index-before]`）。`:254` 的測試多了一個索引，放在前一個語音的文字和語言指令之間；原來的索引和斷言都保留 | `4d89ca66` |
+| M1 | 加回一列 `inflection` | `1f0ba539` |
+| M2 | 加回 `("switchLogRecord", False)` | `fab4ecaf` |
+| M3 | B 組紀錄加第 7 節，寫明偏離已核准的 spec；spec §7.3、§7.4 各加一段註記，原文保留 | `37ccdd2f` |
+| M4 | 兩處加註解。補上 I2 之後，`speak` 完全不重排（B24）已有三個測試抓到。`index` 列現在獨自守住的是另一個錯（下表的 X1），註解寫的是這一個 | `9444c22f` |
+| M5，A23 | 加回一列 `[end-shutdown]` | `cce26c4d` |
+| M5，C20 | 加回一列 `"yes"` | `baac5f40` |
+
+第 6 節 B-3 那三處註解沒有改：使用者知道那份 spec 放在別的地方。
+
+**改壞的結果。** 在新的暫存副本一次放一個，跑相關的整個測試檔。沒有改壞時先跑一次：`1150 passed`。
+
+| 編號 | 修正後失敗的測試 |
+|---|---|
+| B05 | 2 個：`test_language_changes_lead_the_commands_they_follow_and_revert_to_the_default_voice`、`test_main_language_numbers[index-before]` |
+| B24 | 3 個：上面兩個，加 `test_main_language_numbers[index]` |
+| X1（新）：`speak` 只在時間點「之前」才重排 | 1 個：`test_main_language_numbers[index]` |
+| C41 | 2 個：首次安裝的兩個 `two profiles` 列 |
+| C42 | 2 個：同上 |
+| C01 | 1 個：`test_a_key_at_the_end_of_the_range_edits_nothing[inflection]` |
+| C61 | 1 個：`test_secure_mode_blocks_the_scripts[switchLogRecord-False]` |
+| A23 | 1 個：`test_cancel_with_only_silent_commands_held_returns_false[end-shutdown]` |
+| C20 | 1 個：`test_a_switch_is_read_as_nvda_reads_a_boolean[yes-True]` |
+| B12 | 1 個：`test_property_another_synth_pauses_where_worldvoice_does` |
+
+這一輪審查列出「只有清理前抓到」的 7 種，現在都抓得到。
+
+**修正後的檢查**（`37ccdd2f`；之後只加了這份記錄和設計第 6 節的數字）：
+
+- 收集到 3322 個測試，比審查時多 5 個。A 組 1132、B 組 1113、C 組 1077。
+- 整套測試分三份同時跑：`1211 passed`、`911 passed`、`1199 passed, 1 skipped`，合計 3321 通過、1 個略過。
+- arc 比對：`stable base arcs: 13295 lost: 2`。少的兩條是 `_segmentLifecycle.py` 的 `(163, 164)` 和 `(164, -162)`，也就是 `_discard_operation_locked` 那個看執行緒時機的提早返回（第 6 節 A-F4）。同樣的整套測試再跑一輪，結果相同，還是少這兩條。接著單獨跑一次 `tests/test_espeak_segment_drain.py` 並加進第二輪的資料，就走到了：`stable base arcs: 13295 lost: 0`。這個檔案和 `addon/` 在這個分支都沒有改過。

@@ -52,9 +52,11 @@ Each group writes `docs/superpowers/finish/2026-12-30-phase68-test-clean5-<group
 
 | Group | Before | After | Record |
 |---|---|---|---|
-| A | 1144 | 1131 | `2026-12-30-phase68-test-clean5-a.md` |
-| B | 1214 | 1112 | `2026-12-30-phase68-test-clean5-b.md` |
-| C | 1125 | 1074 | `2026-12-30-phase68-test-clean5-c.md` |
-| All | 3483 | 3317 | |
+| A | 1144 | 1132 | `2026-12-30-phase68-test-clean5-a.md` |
+| B | 1214 | 1113 | `2026-12-30-phase68-test-clean5-b.md` |
+| C | 1125 | 1077 | `2026-12-30-phase68-test-clean5-c.md` |
+| All | 3483 | 3322 | |
 
-After joining: 3316 passed, 1 skipped, twice. All 13,295 arcs of the base ran again in both rounds. The engine packages' tests: 756 passed. No group relies on a test of another group.
+After joining (3317 tests): 3316 passed, 1 skipped, twice. All 13,295 arcs of the base ran again in both rounds. The engine packages' tests: 756 passed. No group relies on a test of another group.
+
+The review (`2026-12-30-phase68-test-clean5-review.md`) found faults that only removed rows had caught. Five rows came back, and the counts above include them; the group records give the counts from before: one shutdown row of the request builder (A), the `index` row with detection before NVDA's processing (B), a second slider at the end of its range, turning the log on in secure mode, and the word "yes" of a stored switch (C). With them: 3321 passed, 1 skipped. The section on fixes in the review has the details.
