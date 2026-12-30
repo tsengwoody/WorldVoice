@@ -9,6 +9,7 @@ from threading import Event, current_thread
 import pytest
 from onecore_drain_harness import (
 	VERSION,
+	empty_token,
 	has_player,
 	in_thread,
 	load_onecore,
@@ -652,7 +653,7 @@ def test_native_submission_exception_fails_and_allows_following_work(env):
 @pytest.mark.parametrize("missing", ["token", "callback", "native speak"])
 def test_capability_rejects_partial_initialization(env, missing):
 	if missing == "token":
-		env.driver._ocSpeechToken.value = None
+		empty_token(env.driver)
 	elif missing == "callback":
 		env.driver._callbackInst = None
 	else:

@@ -65,6 +65,11 @@ class _OneCoreHostNames:
 	NVDA_OVERRIDES = frozenset({"_queueSpeech", "_processQueue", "_callback", "_maybeInitPlayer"})
 
 
+def _isLive(token) -> bool:
+	"""Whether ocSpeech_initialize gave a token: NVDA keeps a HANDLE since 2026.1, and a plain int before."""
+	return bool(getattr(token, "value", token))
+
+
 class _DetachableCallback:
 	"""Fixed native callback pointer with revocable, weak driver ownership."""
 
@@ -266,7 +271,7 @@ class SynthDriver(BaseOneCoreSynthDriver, SegmentHostSpeaker):
 		token = getattr(self, "_ocSpeechToken", None)
 		try:
 			# A token ocSpeech_initialize never filled (it raised or returned null) has nothing to end.
-			if token is not None and token.value:
+			if _isLive(token):
 				self._dll.ocSpeech_terminate(token)
 		finally:
 			self._ocSpeechToken = None
@@ -284,7 +289,7 @@ class SynthDriver(BaseOneCoreSynthDriver, SegmentHostSpeaker):
 		self._leasedPlayer = player
 
 	def get_segment_drain_support(self, *, nvda_version: str, audio_mode: str) -> DrainSupport:
-		if self._segmentTerminated or not self._ocSpeechToken or not self._ocSpeechToken.value:
+		if self._segmentTerminated or not _isLive(self._ocSpeechToken):
 			return DrainSupport(
 				False,
 				"OneCore",

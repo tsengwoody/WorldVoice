@@ -19,7 +19,7 @@ from init_cleanup_harness import (
 	fresh_runtime,
 	record_cleanup,
 )
-from onecore_drain_harness import load_onecore, native_release_state
+from onecore_drain_harness import load_onecore, native_release_state, token_value
 from sapi5_drain_harness import Native as SapiNative, Player as SapiPlayer, load_sapi5
 
 # eSpeak ---------------------------------------------------------------------
@@ -113,9 +113,9 @@ def test_espeak_a_failing_cleanup_step_is_logged_and_the_host_still_released(esp
 
 
 @pytest.fixture
-def onecore(monkeypatch):
+def onecore(request, monkeypatch):
 	fresh_runtime(monkeypatch)
-	env = load_onecore(monkeypatch)
+	env = load_onecore(monkeypatch, release=getattr(request, "param", None))
 	env.driver.terminate()
 	return env, record_cleanup(monkeypatch, env.outer)
 
@@ -142,12 +142,16 @@ def _record_token_release(env, record, built, error=None):
 	def terminate(token):
 		record.calls.append("token")
 		state = native_release_state(built[0])
-		released.append((token.value, state.early_exit, state.detached))
+		released.append((token_value(token), state.early_exit, state.detached))
 		if error is not None:
 			raise error
 
 	env.native.ocSpeech_terminate = env.native.ocSpeech_terminate.__class__(terminate)
 	return released
+
+
+# NVDA keeps the token in a HANDLE since 2026.1 and as a plain int before.
+both_tokens = pytest.mark.parametrize("onecore", [None, "2025.3"], ids=["default", "2025.3"], indirect=True)
 
 
 def _onecore_probe(env):
@@ -173,6 +177,7 @@ def test_onecore_a_failing_nvda_constructor_releases_the_host(onecore):
 	assert record.calls == ["host"]
 
 
+@both_tokens
 def test_onecore_a_failing_step_after_the_token_terminates_it_and_releases_the_host(onecore):
 	env, record = onecore
 	probe, built = _onecore_probe(env)
@@ -190,6 +195,7 @@ def test_onecore_a_failing_step_after_the_token_terminates_it_and_releases_the_h
 	assert state.callback is None
 
 
+@both_tokens
 def test_onecore_a_null_token_is_not_terminated(onecore):
 	env, record = onecore
 	probe, built = _onecore_probe(env)
@@ -202,6 +208,7 @@ def test_onecore_a_null_token_is_not_terminated(onecore):
 	assert_host_released(record)
 
 
+@both_tokens
 def test_onecore_a_failing_token_release_is_logged_and_the_original_error_raised(onecore):
 	env, record = onecore
 	probe, built = _onecore_probe(env)

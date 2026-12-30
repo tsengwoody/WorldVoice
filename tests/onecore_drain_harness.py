@@ -359,6 +359,19 @@ def segment_worker(driver):
 	return driver._segmentWorker
 
 
+def token_value(token):
+	"""The number of a native token: NVDA keeps it in a HANDLE since 2026.1, and as a plain int before."""
+	return getattr(token, "value", token)
+
+
+def empty_token(driver):
+	"""Leave the driver the token of a failed ocSpeech_initialize, in the form its NVDA keeps it."""
+	if isinstance(driver._ocSpeechToken, int):
+		driver._ocSpeechToken = 0
+	else:
+		driver._ocSpeechToken.value = None
+
+
 def native_release_state(driver):
 	"""What the wrapper and NVDA's constructor hold of the native callback and token."""
 	return SimpleNamespace(
