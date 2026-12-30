@@ -614,6 +614,14 @@ def test_numbers_without_detection(monkeypatch, numlan, sequence, options, expec
 	assert speak_through_stages(monkeypatch, sequence, numlan=numlan, uwv=False, **options) == expected
 
 
+def test_an_index_moves_behind_a_language_change_of_the_document_without_detection(monkeypatch):
+	sequence = [LangChangeCommand("zh"), "中", IndexCommand(1), LangChangeCommand(None), "ok"]
+	assert speak_through_stages(monkeypatch, sequence, numlan="default", uwv=False) == [
+		(ZH, "中"),
+		(EN, "[1]ok"),
+	]
+
+
 LOCALE_ROWS = [
 	# The voice of the number language is the main voice: the stage's own dedupe drops its wrappers.
 	pytest.param(["abc 123 def"], {"main": "zh"}, [(EN, "abc "), (ZH, "123 "), (EN, "def")], id="zh-main"),
