@@ -138,11 +138,14 @@ def test_storing_keeps_nothing_from_the_last_time(env, names):
 	assert base == section("engine", VE=True, SAPI5=True)
 
 
-# What the add-on stores, what NVDA writes to the file, and one more word of each kind: enough to tell
-# NVDA's reading from bool() and from a comparison with "True". The list of words is NVDA's own.
+# What the add-on stores, what NVDA writes to the file, and a few more words: enough to tell NVDA's reading
+# from bool(), from a comparison with "True" and from a short list of words. The full list is NVDA's own.
 @pytest.mark.parametrize(
 	("stored", "expected"),
-	[(True, True), ("True", True), ("on", True), (False, False), ("False", False), ("0", False)],
+	[
+		*((value, True) for value in (True, "True", "on", "yes")),
+		*((value, False) for value in (False, "False", "0")),
+	],
 )
 def test_a_switch_is_read_as_nvda_reads_a_boolean(env, stored, expected):
 	conf = env.configure(section("log", enable=stored))
