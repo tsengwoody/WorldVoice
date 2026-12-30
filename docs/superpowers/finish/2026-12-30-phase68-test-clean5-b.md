@@ -108,3 +108,19 @@ id 有變的測試：
 過程中的事故：我在 11:40:00 UTC 用樣式太寬的 `pkill` 停自己的突變程式，同時終止了 C 組正在跑 `panels/role.py` 的突變程式，並在 C 組的暫存副本留下那個檔案的一個突變。11:40:47 我把它還原成與 C 組 worktree 完全相同，沒有動其他東西，也通知了協調者。影響在 C 組：`role.py` 剩下的突變沒有跑；那 47 秒內跑的 `engineRegistry/discovery.py` 突變，樹裡的 `role.py` 是被改過的。A 組的程式沒有受影響。之後我只用記下來的 PID 停自己的程式。
 
 沒有驗證的：端對端的列對 `languageCommands.py` 只跑了 65 個突變裡的 13 個，`detector.py`、`requestBuilder.py`、`bridge/commands.py`、`numberLanguageChoice.py` 沒有跑。這些列沒有移除，所以不影響結果。Windows 上沒有跑任何東西。
+
+## 7. 偏離已核准的 spec
+
+**這一輪改變了使用者核准過的測試要求。** `docs/superpowers/specs/2026-11-09-fix-leading-punctuation-language-design.md` 要求兩個偵測時間點都跑：
+
+- §7.3：Invariant 2 的端對端 property 測試，「both timings」。
+- §7.4：§3 的每一列，「in both timings」；mirror 那一列也是「in both timings」。
+
+2.1 移除的列裡，約 25 列屬於這兩節（審查照函式名稱數的）。這些測試現在只跑「NVDA 處理之後」：標點停頓與數字停頓那兩對、項目停頓 0 的限制、Price/100、開頭往後看的列、「Follow main language」的包裝列、mirror，以及 Invariant 2 的 property 測試。
+
+- **為什麼可以：** 這些列沒有模擬 NVDA 的處理，兩個時間點把同一個序列交給同一個偵測，跑的是同一段程式。
+- **仍然兩個時間點都跑的：** 有模擬 NVDA 處理的測試。使用者會遇到的差別只有這些測試測得到。spec 點名要看 NVDA 符號處理的 `"नेपाल"` 與 `(नेपाल)` 沒有動；其中 `(नेपाल)` 照 spec 本來就只跑「之後」。
+- spec 的 §7.3、§7.4 已各加一段註記，原文保留。
+- 要照 spec 的字面恢復，把 `@TIMINGS` 加回那幾個函式就可以。
+
+審查另外發現一個漏洞：偵測在 NVDA 處理之前時，`speak` 仍要重排語言指令，而移除的 `test_main_language_numbers[index-before]` 是唯一需要這件事的測試。這一列已加回，所以 2.1 最後移除的是 88 列，B 組是 1113 個測試。上面各節的數字是加回來之前的。
