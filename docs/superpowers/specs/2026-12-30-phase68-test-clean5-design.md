@@ -50,4 +50,11 @@ Each group writes `docs/superpowers/finish/2026-12-30-phase68-test-clean5-<group
 
 ## 6. Results
 
-Filled in at the end.
+| Group | Before | After | Record |
+|---|---|---|---|
+| A | 1144 | 1131 | `2026-12-30-phase68-test-clean5-a.md` |
+| B | 1214 | 1112 | `2026-12-30-phase68-test-clean5-b.md` |
+| C | 1125 | 1074 | `2026-12-30-phase68-test-clean5-c.md` |
+| All | 3483 | 3317 | |
+
+After joining: 3316 passed, 1 skipped, twice. All 13,295 arcs of the base ran again in both rounds. The engine packages' tests: 756 passed. No group relies on a test of another group.
