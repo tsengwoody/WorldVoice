@@ -17,17 +17,15 @@ def test_index_range_rejects_invalid_bounds(rt, minimum, maximum):
 		rt.models.IndexRange(minimum, maximum)
 
 
-@pytest.mark.parametrize("minimum,maximum", [(1, 1)])
-def test_index_range_accepts_inclusive_positive_bounds_and_is_frozen(rt, minimum, maximum):
-	index_range = rt.models.IndexRange(minimum, maximum)
-	assert (index_range.minimum, index_range.maximum) == (minimum, maximum)
+def test_index_range_accepts_inclusive_positive_bounds_and_is_frozen(rt):
+	index_range = rt.models.IndexRange(1, 1)
+	assert (index_range.minimum, index_range.maximum) == (1, 1)
 	with pytest.raises(FrozenInstanceError):
-		index_range.maximum = maximum + 1
+		index_range.maximum = 2
 
 
-@pytest.mark.parametrize("mode", ["END_INDEX"])
-def test_correlated_completion_requires_range(rt, mode):
-	mode = getattr(rt.models.CompletionMode, mode)
+def test_correlated_completion_requires_range(rt):
+	mode = rt.models.CompletionMode.END_INDEX
 	with pytest.raises(ValueError):
 		rt.models.CompletionContract(mode)
 	index_range = rt.models.IndexRange(1, 502)
