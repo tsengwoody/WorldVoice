@@ -69,6 +69,8 @@ The audio mode does not matter either, so group C changes OneCore's profile to `
 
 Neither comes from this phase, and neither is fixed by it. They are recorded because the manual tests may meet them.
 
+**Corrected by `fix/stop-while-feeding`:** item 1 does not stay. That later change fixed it, see the last point of the item; what the item says before that is how it was. Item 2 stays.
+
 1. **A stop can fail on NVDA 2024.2 to 2025.1 with WASAPI.** `stop` resets the device on the stopping thread. If the feeding thread is just writing, Windows refuses the reset, and NVDA raises the error (`N2025.1:nvdaHelper/local/wasapi.cpp:588-610`). NVDA 2025.2 fixed this by moving the reset to the feeding thread (NVDA commit `7437c809f`, #18434; `N2025.3:nvdaHelper/local/wasapi.cpp:589-625`). In WorldVoice a failed `stop` ends the engine: `LeasedPlayer.stop` latches the error (`W:runtime/segmentHost.py:799-804`), and OneCore speaks nothing more until the synthesizer is loaded again (`W:driver/OneCore/__init__.py:303-309`).
    - In the model, one refused reset latched OneCore on 2024.2 to 2025.1 and did nothing on 2025.2 and later, with DRAIN and with LEGACY_DONE alike.
    - With DRAIN a cancel makes about 5 stops, about 3 of them while audio is being fed; with LEGACY_DONE 4 and 2. So DRAIN may meet the race a little more often. How often it happens on real Windows is not known; no report of it is known.
