@@ -877,6 +877,20 @@ def test_an_import_with_a_damaged_list_waits_until_the_file_is_imported_again(
 	assert contents(workspace) == UPDATED
 
 
+def test_a_list_that_is_no_text_is_damaged_too(imported, start, workspace, log):
+	# Python has another error for bytes that are no UTF-8 than for text that is no JSON.
+	imported(PACKAGE)
+	(workspace / "_import/1/files.json").write_bytes(b"\xff\xfe")
+	assert start() == ([("VE", [])], set())
+	((level, message),) = log.lines
+	assert level == "warning"
+	assert message.startswith("VE has to be imported again: files.json is missing or damaged: ")
+
+	imported(PACKAGE)
+	assert start() == ([], set())
+	assert contents(workspace) == UPDATED
+
+
 def test_a_list_that_is_only_in_use_keeps_its_import(imported, start, workspace, monkeypatch):
 	imported(PACKAGE)
 	imported({"VE/lib/ve.dll": "newer"})
