@@ -59,8 +59,5 @@ class VoiceFacade:
 	def updateSettings(self, **values):
 		self._state.update(**values)
 
-	def loadParameter(self):
-		self._binding.settings.reload(self.name)
-
 	def commit(self):
 		self._binding.settings.commit(self.name)

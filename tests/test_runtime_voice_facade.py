@@ -47,7 +47,7 @@ def test_constructor_and_reload_do_not_activate_core(setup):
 	assert setup.adapter.applied == []
 	assert setup.adapter.open_count == 0
 	setup.repo.values["Fake:a"] = {"rate": 81}
-	setup.voice.loadParameter()
+	setup.binding.settings.reload(setup.voice.name)
 	assert setup.voice.rate == 81
 	assert setup.store.state(setup.voice.name).baseline("rate") == 81
 	assert setup.adapter.applied == []
