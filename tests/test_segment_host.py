@@ -531,8 +531,9 @@ def test_leased_player_stops_again_after_a_refused_stop(env, monkeypatch, winerr
 
 def test_leased_player_latches_a_stop_that_is_refused_every_time(env, monkeypatch):
 	waits = env.module._STOP_RETRY_WAITS
-	# A cancel waits for this on NVDA's main thread.
-	assert 0 < sum(waits) <= 0.05
+	# A cancel waits for this on NVDA's main thread: one new try is quick, and all of them stay short but
+	# outlast a feeding thread that Windows has put aside for a moment.
+	assert waits[0] <= 0.002 and 0.03 <= sum(waits) <= 0.05
 	errors = [stop_refused() for _ in range(len(waits) + 1)]
 	player, steps = stopping_player(env, monkeypatch, *errors)
 	latched = []
