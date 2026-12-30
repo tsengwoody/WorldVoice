@@ -251,3 +251,33 @@ scratch 都在本次工作階段的暫存目錄 `phase67-review/`：`tip`、`bas
 - **替身遮住的東西。** 各版本的檢查用的是該版本的 `synthDrivers/*.py`，但 `nvwave`、`speechXml`、`NVDAHelper`、`config` 與原生 DLL 都是替身。播放器這一塊由上面的模型與閱讀補上，但那個模型不是 commit 進去的測試。
 - **引擎套件。** 只跑了測試。Task 8 的逐位元組比對沒有重做。
 - **其他附加元件的過濾器實際上長什麼樣子。** 沒有調查。
+
+## 修正記錄
+
+日期：2026-12-30。三項都先對照程式確認，描述都正確。產品程式沒有改。
+
+| 項目 | 處理 |
+|---|---|
+| F1 | 已修：`db5992e8`，加了兩個測試。`test_the_drivers_are_those_of_the_release`（`T:test_engines_on_nvda_releases.py`）檢查 22 組「引擎×版本」的驅動程式都讀自該版本。`test_the_drivers_are_those_of_the_chosen_release` 檢查沒有指定版本時，讀的是 `WORLDVOICE_NVDA_RELEASE` 的版本，沒有設定時是工作目錄。第二個放在 `T:test_engine_segment_contract.py`，spec §2.7 的指令本來就會跑到它，所以指令沒有改。spec §2.7 補上說明 |
+| F2 | 已修：`42e530a9`，照建議的文字改兩行，spec §7 引用的兩行同步。使用者可以再改；其他語言還沒有同步 |
+| F3 | 已修：`7d989b0f`，照建議加上略過標記 |
+| 空白停頓的例子（review 不列為發現） | 已加：`c6f7e639`，照建議的那一行 `@example`。在暫存的副本讓 `_plain_breaks` 漏掉空白停頓，這個 property 測試現在會失敗 |
+
+**F1 的六個錯誤**，在暫存的副本一次放一個，跑上面兩個測試檔（沒有錯誤時 133 個通過）。修改前六個都沒有抓到：
+
+| 錯誤 | 修改後 |
+|---|---|
+| `load_release_driver` 一律載入工作目錄 | 22 個失敗 |
+| OneCore 的 adapter 不傳 `release` | 9 個失敗 |
+| eSpeak 的 adapter 不傳 | 9 個失敗 |
+| SAPI5 的 adapter 不傳 | 4 個失敗 |
+| `_espeak` 固定用工作目錄 | 9 個失敗 |
+| `DEFAULT_RELEASE` 不讀環境變數，以 `WORLDVOICE_NVDA_RELEASE=2025.3` 執行 | 3 個失敗 |
+
+第六個錯誤只有在設了環境變數時才抓得到；平常的完整測試沒有設，不會發現。
+
+**F3：spec §10 的那次 mutmut 是怎麼跑的。** 在暫存的副本執行，工作目錄的設定沒有動。副本的 `pyproject.toml` 改了三處：`source_paths` 只留三個檔案；`pytest_add_cli_args` 加上 `--ignore=tests/test_nvda_release_names.py`，跳過整個檔案；`also_copy` 加上 `docs/`，事後確認並不需要，沒有它時讀 `docs/engine-interface.md` 的測試會自己略過。指令是 `mutmut run --max-children 3`。
+
+修正後在新的副本重跑，只把 `source_paths` 縮成 `pipeline/breaks.py`，沒有其他改動：通過收集階段，30 個 mutant 全部被抓到。
+
+**修正後的檢查**（`7d989b0f`；之後只加了這份記錄）：完整測試分三份同時跑，`889 passed`、`1336 passed, 1 skipped`、`1246 passed`，合計 3471 passed、1 skipped。多出的 25 個是 F1 的 22＋3 個。spec §2.7 的指令：2024.2 是 `229 passed, 85 skipped`，2025.3 是 `314 passed`。引擎套件 `751 passed, 0 failed, 0 errors, 0 skipped`（F1 改了 `T:engine_contract_harness.py` 與 `T:nvda_releases.py`，所以重跑）。
