@@ -692,7 +692,7 @@ def test_a_folder_that_differs_in_case_has_the_name_of_the_package(discovery, tm
 
 
 # OneCore has no folder in driver/ here: the names are WorldVoice's list, not what it finds.
-@pytest.mark.parametrize("name", ["Espeak", "espeak", "OneCore"])
+@pytest.mark.parametrize("name", ["Espeak", "espeak", "OneCore", "SAPI5"])
 def test_no_workspace_folder_replaces_an_engine_of_worldvoices_own(discovery, tmp_path, name):
 	write_engine(tmp_path / "driver/Espeak", "{}")
 	package = tmp_path / "workspace" / name / name
