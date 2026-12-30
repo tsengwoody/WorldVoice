@@ -36,7 +36,7 @@ class WorldVoiceSettingsDialog(MultiCategorySettingsDialog):
 				SpeechEngineSettingsPanel,
 				LogSettingsPanel,
 			]
-		super().__init__(parent)  # 這時父類別會讀取 self.categoryClasses
+		super().__init__(parent)  # reads self.categoryClasses
 
 	def makeSettings(self, settingsSizer):
 		# Here and at each change of category, as in NVDA's own settings dialog.
