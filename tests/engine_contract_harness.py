@@ -86,11 +86,11 @@ class EngineAdapter:
 		"""NVDA's WavePlayer, when _player gives something around it."""
 		return self._player()
 
-	def fail_next_stop(self):
-		"""Make the engine's real player fail its next stop() once."""
-		player = self._player()
+	def fail_next_stop(self, error=None):
+		"""Make the engine's real player fail its next stop() once, with error if one is given."""
+		player = self._wave_player()
 		original = player.stop
-		failures = [OSError("player stop failed")]
+		failures = [error or OSError("player stop failed")]
 
 		def stop(*args, **kwargs):
 			if failures:

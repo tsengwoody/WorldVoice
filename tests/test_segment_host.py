@@ -494,6 +494,78 @@ def test_leased_player_stop_failure_latches_a_control_error(env):
 	assert env.host.control_error is real.stop_error
 
 
+# What NVDA 2024.2 to 2025.1 raises when its stop() meets a feed on another thread, as the winerror that
+# ctypes gives: AUDCLNT_E_BUFFER_OPERATION_PENDING (0x8889000B) and AUDCLNT_E_NOT_STOPPED (0x88890005).
+STOP_REFUSALS = [-2004287477, -2004287483]
+
+
+def stopping_player(env, monkeypatch, *errors):
+	"""A leased player whose stop() raises errors in turn, and the order of its stops and waits."""
+	real, errors, steps = FakePlayer(), list(errors), []
+
+	def stop():
+		steps.append("stop")
+		if errors:
+			raise errors.pop(0)
+		return "stopped"
+
+	real.stop = stop
+	monkeypatch.setattr(env.module, "sleep", steps.append)
+	return env.module.LeasedPlayer(env.host, real), steps
+
+
+def stop_refused(winerror=STOP_REFUSALS[0]):
+	error = OSError("stop refused")
+	error.winerror = winerror
+	return error
+
+
+@pytest.mark.parametrize("winerror", STOP_REFUSALS)
+def test_leased_player_stops_again_after_a_refused_stop(env, monkeypatch, winerror):
+	player, steps = stopping_player(env, monkeypatch, stop_refused(winerror))
+	assert player.stop() == "stopped"
+	first_wait = env.module._STOP_RETRY_WAITS[0]
+	assert steps == ["stop", first_wait, "stop"]
+	assert env.host.control_error is None
+
+
+def test_leased_player_latches_a_stop_that_is_refused_every_time(env, monkeypatch):
+	waits = env.module._STOP_RETRY_WAITS
+	# A cancel waits for this on NVDA's main thread.
+	assert 0 < sum(waits) <= 0.05
+	errors = [stop_refused() for _ in range(len(waits) + 1)]
+	player, steps = stopping_player(env, monkeypatch, *errors)
+	latched = []
+	env.host.fail_control = lambda error: (latched.append(error), env.host.latch_control_error(error))
+	with pytest.raises(OSError) as raised:
+		player.stop()
+	assert latched == [raised.value] == [errors[-1]]
+	assert steps == ["stop", *(step for wait in waits for step in (wait, "stop"))]
+
+
+def test_leased_player_does_not_wait_once_the_engine_has_failed(env, monkeypatch):
+	# Each later key press stops it again.
+	env.host.latch_control_error(OSError("the first failure"))
+	error = stop_refused()
+	player, steps = stopping_player(env, monkeypatch, error)
+	with pytest.raises(OSError) as raised:
+		player.stop()
+	assert raised.value is error
+	assert steps == ["stop"]
+
+
+# Without a winerror, AUDCLNT_E_DEVICE_INVALIDATED (0x88890004) and AUDCLNT_E_OUT_OF_ORDER (0x88890007).
+@pytest.mark.parametrize("winerror", [None, -2004287484, -2004287481])
+def test_leased_player_latches_any_other_stop_failure_at_once(env, monkeypatch, winerror):
+	error = stop_refused(winerror)
+	player, steps = stopping_player(env, monkeypatch, error)
+	with pytest.raises(OSError) as raised:
+		player.stop()
+	assert raised.value is error
+	assert env.host.control_error is error
+	assert steps == ["stop"]
+
+
 def test_leased_player_drops_what_a_failed_record_still_feeds(env):
 	real = FakePlayer()
 	player = env.module.LeasedPlayer(env.host, real)

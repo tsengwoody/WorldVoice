@@ -21,6 +21,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from threading import Condition, Event, RLock, Thread, local
+from time import sleep
 
 from ._segmentLifecycle import ProducerLease, SegmentLifecycle, SegmentOperation
 from .barriers import PLAYED_OUT
@@ -708,6 +709,14 @@ class SegmentHost:
 # AUDCLNT_E_NOT_STOPPED (0x88890005) as the winerror of the OSError that ctypes raises.
 _ALREADY_PLAYING = -2004287483
 
+# On NVDA 2024.2 to 2025.1, stop() stops the device and then resets it. Windows refuses the reset while another
+# thread writes to the device (AUDCLNT_E_BUFFER_OPERATION_PENDING, 0x8889000B) or has just started it again.
+_STOP_REFUSED = frozenset({-2004287477, _ALREADY_PLAYING})
+
+# Seconds to wait before each new try of a refused stop: 38 ms in all. The other thread has only a memory
+# copy left to do and needs neither the GIL nor a lock of ours for it, so the caller may hold locks meanwhile.
+_STOP_RETRY_WAITS = (0.001, 0.002, 0.005, 0.01, 0.02)
+
 
 class LeasedPlayer:
 	"""Admit every feed/idle as a consumer of the current record.
@@ -797,8 +806,15 @@ class LeasedPlayer:
 			return self._player.pause(False)
 
 	def stop(self):
-		try:
-			return self._player.stop()
-		except Exception as error:
-			self._stop_failed(error)
-			raise
+		waits = iter(_STOP_RETRY_WAITS)
+		while True:
+			try:
+				return self._player.stop()
+			except Exception as error:
+				refused = getattr(error, "winerror", None) in _STOP_REFUSED
+				# An engine that has failed already speaks nothing more, so its stops do not wait.
+				wait = next(waits, None) if refused and self._host.control_error is None else None
+				if wait is None:
+					self._stop_failed(error)
+					raise
+			sleep(wait)

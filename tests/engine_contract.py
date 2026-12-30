@@ -162,6 +162,30 @@ def test_segment_after_player_stop_failure_fails(engine):
 	assert engine.native_call_count() == native_calls
 
 
+def test_segment_after_a_cancel_whose_stop_is_refused_once_drains(engine):
+	# NVDA 2024.2 to 2025.1 cannot stop its player while another thread writes to the device:
+	# AUDCLNT_E_BUFFER_OPERATION_PENDING (0x8889000B).
+	def speak(segment):
+		calls, token, events = engine.native_call_count(), engine.new_token(), Events(engine)
+		engine.speak(("hello",), token, engine.PlaybackContext(object(), segment), events.append)
+		eventually(lambda: engine.native_call_count() > calls, message="nothing reached the native engine")
+		return token, events
+
+	token, cancelled = speak(25)
+	error = OSError("the device is being written to")
+	error.winerror = -2004287477
+	engine.fail_next_stop(error)
+	token.cancel()
+	engine.core.cancel()
+	engine.complete()
+	_, events = speak(26)
+	engine.complete()
+
+	assert events.wait_one().kind is engine.EventKind.SEGMENT_DRAINED
+	assert cancelled == []
+	assert segment_host(engine.core).control_error is None
+
+
 @pytest.mark.parametrize("switch", [True, False])
 def test_segment_after_a_failed_pause_or_resume_drains(engine, switch):
 	if not switch:
