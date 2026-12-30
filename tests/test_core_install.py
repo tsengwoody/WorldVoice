@@ -85,6 +85,9 @@ def test_first_install_turns_nvdas_automatic_language_switching_off(install):
 @pytest.mark.parametrize("base", [{}, {"speech": {"synth": "espeak"}}], ids=["empty base", "base"])
 def test_a_first_install_with_a_profile_active_changes_only_the_base(install, base, profiles):
 	# The add-on may be opened from a program with a profile of its own, such as the file manager.
+	# onInstall writes into these, and the next row gets the same objects: NVDA skips an unchanged value, so
+	# a base that has it already would hide a write through NVDA.
+	base, profiles = copy.deepcopy((base, profiles))
 	before = copy.deepcopy((base, profiles))
 	install.module.config.conf = active_profiles(base, *profiles)
 	install.module.onInstall()
