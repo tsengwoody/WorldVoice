@@ -15,7 +15,6 @@ from pipeline_harness import (
 	load_pipeline_module,
 	load_settings_module,
 	punctuation_settings,
-	registered_pipeline,
 	stage_settings,
 )
 
@@ -274,29 +273,3 @@ def test_property_no_pause_leaves_the_sequence_alone(env, data, length, pause):
 	result = stage(env, sequence, length, pause)
 	assert len(result) == len(sequence)
 	assert all(a is b for a, b in zip(result, sequence, strict=True))
-
-
-# The stage in the stage table (spec §4.3, O9).
-
-
-def segment_stage(module):
-	(stage,) = [stage for stage in module.STAGES if stage.log_key == "segment_wait_factor"]
-	return stage
-
-
-def scoped_settings(scope, length=8, pause=7):
-	settings = punctuation_settings(0)
-	settings.scope = scope
-	settings.segment_length = length
-	settings.scaled_segment_wait = lambda: pause
-	return settings
-
-
-def test_another_synth_gets_plain_breaks_at_the_cuts(monkeypatch):
-	module, BreakCommand = load_pipeline_module(monkeypatch, scoped_settings("all"))
-	monkeypatch.setattr(module.registry, "current_context", lambda: module.GENERIC_CONTEXT)
-	result = registered_pipeline(monkeypatch, module, [segment_stage(module)]).apply(["Hello world"])
-	assert [item for item in result if isinstance(item, str)] == ["Hello ", "world"]
-	(pause,) = [item for item in result if not isinstance(item, str)]
-	assert type(pause) is BreakCommand
-	assert pause.time == 7

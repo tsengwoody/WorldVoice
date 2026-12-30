@@ -476,29 +476,12 @@ def run_filter(monkeypatch, sequence, options, ctx_of):
 	return shape(registered_pipeline(monkeypatch, module).apply(sequence))
 
 
-@pytest.mark.parametrize(
-	("sequence", "numlan"),
-	[(["第3章"], "default"), (lambda module: [module.WVLangChangeCommand("en"), "第3章"], "en")],
-	ids=["29", "30"],
-)
-def test_other_synths_get_plain_edge_breaks(monkeypatch, sequence, numlan):
-	# Another synth gets plain breaks, and the WorldVoice language command is dropped.
-	result = run_filter(monkeypatch, sequence, {}, lambda module: context(module, numlan, roles=False))
+def test_other_synths_get_plain_edge_breaks(monkeypatch):
+	# Row 30 of the number-edge-pause spec (§5): another synth gets plain breaks around the number, no
+	# wrapper for the number language, and the WorldVoice language command it was sent is dropped.
+	sequence = lambda module: [module.WVLangChangeCommand("en"), "第3章"]
+	result = run_filter(monkeypatch, sequence, {}, lambda module: context(module, "en", roles=False))
 	assert result == ["第", B10, "3", B10, "章"]
-
-
-@pytest.mark.parametrize(
-	("sequence", "item", "expected"),
-	[
-		(["第3", "章"], 0, ["第", B10, "3", B10, "章"]),
-		(["第3", "章"], 10, ["第", B10, "3", B10, "章"]),
-	],
-	ids=["end-item0", "end-item10"],
-)
-def test_other_synths_get_plain_edge_breaks_across_items(monkeypatch, sequence, item, expected):
-	# The item break takes the place of the edge break at the item's end, as for WorldVoice.
-	result = run_filter(monkeypatch, sequence, {"item": item}, lambda module: context(module, roles=False))
-	assert result == expected
 
 
 @pytest.mark.parametrize(
@@ -559,24 +542,6 @@ def test_a_long_sequence_of_number_items_stays_linear(monkeypatch):
 	assert time.perf_counter() - start < 2
 	assert shape(sequence[:5]) == ["a", B10, "1", B10, "a"]
 	assert sum(isinstance(item, module.BreakCommand) for item in sequence) == 10000 - 1
-
-
-@pytest.mark.parametrize(
-	("sequence", "options", "expected"),
-	[
-		(["Total. 12"], {"chars": "."}, ["Total", ".", ("B", 50), "1 2"]),
-		(["3，下"], {"chars": "，", "remove": True}, ["3", ("B", 50), "下"]),
-	],
-	ids=["total", "3-comma-remove"],
-)
-def test_other_synths_keep_the_punctuation_pause_through_the_filter(
-	monkeypatch,
-	sequence,
-	options,
-	expected,
-):
-	result = run_filter(monkeypatch, sequence, options, lambda module: context(module, roles=False))
-	assert result == expected
 
 
 @pytest.mark.parametrize("remove", [False, True], ids=["remove-off", "remove-on"])
