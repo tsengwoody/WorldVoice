@@ -284,8 +284,8 @@ If OneCore falls silent in step 2 on 2024.2 to 2025.1 and the log has an error f
 
 `addon/doc/zh_TW/readme.md` gets two lines at the end of the section "WorldVoice 7.2 更新" (it starts at line 109). The orchestrator syncs the other languages later.
 
-> * **OneCore 在較舊的 NVDA 上使用相同的播放完成判斷：** 在 NVDA 2024.2 到 2025.3 上，OneCore 引擎現在和在 NVDA 2026.1 之後一樣，以每一段語音是否播放完畢來決定何時繼續。以前這些版本會改用舊的判斷方式，並在 NVDA 的事件記錄留下「WorldVoice OneCore uses LEGACY_DONE」的警告。
-> * **其他合成器的數字之間不再重複停頓：** 「作用範圍」為「所有合成器(全域)」並使用 WorldVoice 以外的合成器時，如果數字模式為「不處理」、數字分組位數大於 0，而且啟用標點停頓並移除停頓位置的指定標點符號，「3.14」、「18.0.0」這類文字的數字之間現在只停頓一次，和使用 WorldVoice 時相同。以前會連續停頓兩次以上。
+> * **OneCore 在較舊的 NVDA 上使用相同的播放完成判斷：** 在 NVDA 2024.2 到 2025.3 上，OneCore 引擎現在和在 NVDA 2026.1 以上版本一樣，以每一段語音是否播放完畢來決定何時繼續。以前這些版本會改用舊的判斷方式，並在 NVDA 的事件記錄留下「WorldVoice OneCore uses LEGACY_DONE」的警告。
+> * **其他合成器的數字之間不再重複停頓：** 「作用範圍」為「所有合成器(全域)」並使用 WorldVoice 以外的合成器時，如果數字模式為「不處理」、數字分組位數大於 0，而且開啟「啟用標點停頓控制」與「移除停頓位置的指定標點符號」，數字之間的符號又在「標點停頓字元」中，「3.14」、「18.0.0」這類文字的數字之間現在只停頓一次，和使用 WorldVoice 時相同。以前會連續停頓兩次以上。
 
 Group C and `effective()` get no line: users do not notice them.
 
