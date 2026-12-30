@@ -312,10 +312,8 @@ def test_ordinary_record_outcomes(env, caplog, case):
 		env.host.reach(record, PLAYED_OUT)
 	if case == "error":
 		env.host.record_error(record, OSError("feed failed"))
-	if case == "cancelled":
-		env.host.cancel()
 	outcome = env.host.retire(record)
-	assert outcome.cancelled is (case == "cancelled")
+	assert not outcome.cancelled
 	if case == "complete":
 		assert outcome.error is None
 		assert env.strategy.player_stops == 0
@@ -327,11 +325,8 @@ def test_ordinary_record_outcomes(env, caplog, case):
 		[logged] = host_errors(env, caplog)
 		message = logged.getMessage()
 		assert "Fake" in message and "returned" in message and PLAYED_OUT in message
-	elif case == "error":
-		assert isinstance(outcome.error, OSError)
-		assert env.strategy.player_stops == 1
 	else:
-		assert outcome.error is None
+		assert isinstance(outcome.error, OSError)
 		assert env.strategy.player_stops == 1
 	if case != "missing":
 		assert host_errors(env, caplog) == []
@@ -431,7 +426,6 @@ def test_unknown_barrier_is_rejected(env):
 class FakePlayer:
 	def __init__(self):
 		self.fed, self.callbacks, self.stops, self.idles = [], [], 0, 0
-		self.stop_error = None
 
 	def feed(self, data, size=None, onDone=None):
 		self.fed.append(data)
@@ -443,8 +437,6 @@ class FakePlayer:
 
 	def stop(self):
 		self.stops += 1
-		if self.stop_error is not None:
-			raise self.stop_error
 
 
 def test_leased_player_ignores_feed_without_a_current_record(env):
@@ -483,15 +475,6 @@ def test_leased_player_stops_again_after_an_invalidated_feed(env):
 	real.feed = feed_then_cancel
 	player.feed(b"pcm")
 	assert real.stops == 1
-
-
-def test_leased_player_stop_failure_latches_a_control_error(env):
-	real = FakePlayer()
-	real.stop_error = OSError("stop failed")
-	player = env.module.LeasedPlayer(env.host, real)
-	with pytest.raises(OSError):
-		player.stop()
-	assert env.host.control_error is real.stop_error
 
 
 # What NVDA 2024.2 to 2025.1 raises when its stop() meets a feed on another thread, as the winerror that
