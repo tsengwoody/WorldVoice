@@ -656,18 +656,12 @@ def test_off_mode_with_the_default_number_language_hands_on_the_same_text(env):
 	assert item is sequence[0]
 
 
-@pytest.mark.parametrize(
-	"level,enable,label_on,writes",
-	[
-		("INFO", False, True, []),
-		("INFO", True, True, ["before", "after"]),
-		("DEBUG", False, True, []),
-	],
-)
-def test_run_logged_records_only_when_switched_on(env, monkeypatch, level, enable, label_on, writes):
+@pytest.mark.parametrize("level", ["INFO", "DEBUG"])
+def test_run_logged_records_nothing_while_recording_is_off(env, monkeypatch, level):
+	# The stage's own switch is on; the rows of a recording that is on are tested below.
 	conf = sys.modules["config"].conf
 	conf["general"]["loggingLevel"] = level
-	conf["WorldVoice"]["log"] = {"enable": enable, "numberMode": label_on}
+	conf["WorldVoice"]["log"] = {"enable": False, "numberMode": True}
 	written = []
 	monkeypatch.setattr(
 		env.module.registry,
@@ -690,7 +684,7 @@ def test_run_logged_records_only_when_switched_on(env, monkeypatch, level, enabl
 	)
 	assert list(result) == ["out"]
 	assert calls == [["in"]]
-	assert written == writes
+	assert written == []
 
 
 @pytest.mark.parametrize("on", [True, False])
