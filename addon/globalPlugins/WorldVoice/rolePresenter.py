@@ -57,8 +57,9 @@ class RolePanelPresenter:
 	def capabilities(self, name: str) -> frozenset:
 		return self._manager.get_voice_capabilities(name).settings if name else frozenset()
 
-	def variants(self, name: str) -> list[str]:
-		return ["default"] + [item["id"] for item in self._manager.get_voice_variants(name)]
+	def variants(self, name: str) -> list[tuple[str, str]]:
+		"""The id and the name of each variant the voice's engine offers, without WorldVoice's "default"."""
+		return [(item["id"], item["name"]) for item in self._manager.get_voice_variants(name)]
 
 	# Edits
 

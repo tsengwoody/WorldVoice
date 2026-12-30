@@ -266,6 +266,7 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 		self._locales = []
 		self._localesChoice.SetItems([])
 		self._updateVoicesSelection()
+		self._variantIdsByChoiceIndex = []
 		self._variantsChoice.SetItems([])
 		self._enableParameters("")
 		for control in self._alwaysUsable():
@@ -329,12 +330,19 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 	def _updateVariantsSelection(self):
 		voiceName = self._getSelectedVoiceName()
 		if not voiceName:
+			self._variantIdsByChoiceIndex = []
 			self._variantsChoice.SetItems([])
 			return
 		variants = self._presenter.variants(voiceName)
-		self._variantsChoice.SetItems(variants)
+		self._variantIdsByChoiceIndex = ["default"] + [variantId for variantId, _name in variants]
+		# Translators: The first entry in the list of variants of a voice in the Speech Role panel: the
+		# variant the speech engine uses by itself.
+		default = _("default")
+		self._variantsChoice.SetItems([default] + [name for _variantId, name in variants])
 		try:
-			self._variantsChoice.Select(variants.index(self._presenter.voice(voiceName).variant))
+			self._variantsChoice.Select(
+				self._variantIdsByChoiceIndex.index(self._presenter.voice(voiceName).variant),
+			)
 		except ValueError:
 			self._variantsChoice.Select(0)
 
@@ -355,9 +363,10 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 	@onRunningWorldVoice()
 	def onVariantChange(self, event):
 		voiceName = self._getSelectedVoiceName()
-		if voiceName:
+		index = self._variantsChoice.GetCurrentSelection()
+		if voiceName and 0 <= index < len(self._variantIdsByChoiceIndex):
 			self._edited = True
-			self._presenter.setVariant(voiceName, self._variantsChoice.GetStringSelection())
+			self._presenter.setVariant(voiceName, self._variantIdsByChoiceIndex[index])
 
 	@onRunningWorldVoice()
 	def onKeepEngineConsistentChange(self, event):

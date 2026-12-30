@@ -341,7 +341,7 @@ def test_queries_go_through_the_manager(env):
 	)
 	env.manager.get_voice_variants = lambda key: ({"id": "bright", "name": "Bright"},)
 	assert env.presenter.capabilities(env.a.name) == {"rateBoost", "inflection"}
-	assert env.presenter.variants(env.a.name) == ["default", "bright"]
+	assert env.presenter.variants(env.a.name) == [("bright", "Bright")]
 	assert env.presenter.voices("en") == [(env.a.name, env.a.name), (env.c.name, env.c.name)]
 	assert env.presenter.selectedVoice("en") == env.a.name
 	assert env.presenter.selectedVoice("fr") == ""

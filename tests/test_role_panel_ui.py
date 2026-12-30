@@ -60,7 +60,7 @@ class Presenter:
 		return self.instances[name]
 
 	def variants(self, name):
-		return ["v1", "v2"]
+		return [("v1", "Variant 1"), ("v2", "Variant 2")]
 
 	def capabilities(self, name):
 		return self.supported[name]
@@ -189,8 +189,8 @@ def test_choosing_a_locale_shows_its_assigned_voice_and_parameters(ui):
 	assert panel._voicesChoice.selection == 2
 	assert [slider.value for slider in sliders(panel)] == [60, 61, 62, 63]
 	assert panel._rateBoostCheckBox.value is True
-	assert panel._variantsChoice.choices == ["v1", "v2"]
-	assert panel._variantsChoice.selection == 1
+	assert panel._variantsChoice.choices == ["default", "Variant 1", "Variant 2"]
+	assert panel._variantsChoice.selection == 2
 	# Tom supports neither inflection nor rate boost.
 	assert [slider.enabled for slider in sliders(panel)] == [True, True, True, False]
 	assert panel._rateBoostCheckBox.enabled is False
@@ -208,7 +208,8 @@ def test_locale_without_an_assignment_selects_no_voice(ui):
 
 def test_the_entry_without_a_voice_is_translated(ui, monkeypatch):
 	# The add-on's _ for this module, as addonHandler.initTranslation sets it.
-	monkeypatch.setattr(ui.env.panels.role, "_", {"Not selected": "未選擇"}.__getitem__, raising=False)
+	translations = {"Not selected": "未選擇", "default": "預設"}
+	monkeypatch.setattr(ui.env.panels.role, "_", translations.__getitem__, raising=False)
 	panel = ui.panel
 	choose(panel, panel._localesChoice, 0)
 	assert panel._voicesChoice.choices == ["未選擇", "Eva (OneCore)", "Tom (SAPI5)"]
@@ -235,14 +236,24 @@ def test_choosing_a_voice_assigns_it_and_shows_what_it_supports(ui):
 	assert [slider.value for slider in sliders(panel)] == [10, 20, 30, 40]
 	assert all(slider.enabled for slider in sliders(panel))
 	assert panel._rateBoostCheckBox.enabled is True
-	assert panel._variantsChoice.selection == 0
+	assert panel._variantsChoice.selection == 1
 
 	choose(panel, panel._voicesChoice, 0)
 	assert ui.presenter.calls[-1] == ("selectVoice", "en", "")
 	assert not any(slider.enabled for slider in sliders(panel))
 
 
-def test_a_stored_variant_the_voice_no_longer_has_selects_the_first(ui):
+def test_the_default_variant_is_translated_and_stored_by_its_id(ui, monkeypatch):
+	translations = {"Not selected": "未選擇", "default": "預設"}
+	monkeypatch.setattr(ui.env.panels.role, "_", translations.__getitem__, raising=False)
+	panel = ui.panel
+	choose(panel, panel._localesChoice, 0)
+	assert panel._variantsChoice.choices == ["預設", "Variant 1", "Variant 2"]
+	choose(panel, panel._variantsChoice, 0)
+	assert ui.presenter.calls == [("setVariant", "tom", "default")]
+
+
+def test_a_stored_variant_the_voice_no_longer_has_selects_the_default(ui):
 	panel = ui.panel
 	choose(panel, panel._localesChoice, 1)
 	choose(panel, panel._voicesChoice, 1)
@@ -259,7 +270,7 @@ def test_parameter_controls_edit_the_selected_voice(ui):
 		moveSlider(slider, value)
 	panel._rateBoostCheckBox.SetValue(True)
 	fire(panel._rateBoostCheckBox, "EVT_CHECKBOX", panel=panel)
-	panel._variantsChoice.Select(1)
+	panel._variantsChoice.Select(2)
 	fire(panel._variantsChoice, "EVT_CHOICE", panel=panel)
 
 	assert ui.presenter.calls == [
