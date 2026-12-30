@@ -63,7 +63,7 @@ DRAIN and LEGACY_DONE make the same calls to the player, one utterance at a time
 
 The audio mode does not matter either, so group C changes OneCore's profile to `DrainProfile()` (§4, item 5).
 
-**What becomes different on older NVDA, as on NVDA 2026.1 today:** a segment that fails ends its whole request, once, as `docs/engine-interface.md` says under "When an engine fails". Until now OneCore spoke on with the next part, and NVDA changed the synthesizer after five failures in a row (`N2024.2:synthDrivers/oneCore.py:431-441`). On 2024.2 to 2024.4 an error of the audio device while feeding is such a failure, since NVDA raises it (`N2024.2:nvwave.py:895-932`); from 2025.1 NVDA logs it and goes on (`N2025.1:nvwave.py:334-350`). Any key makes speech work again.
+**What becomes different on older NVDA, as on NVDA 2026.1 today:** a segment that fails ends its whole request, once, as `docs/engine-interface.md` says under "When an engine fails". Until now OneCore spoke on with the next part, and NVDA changed the synthesizer after five failures in a row (`N2024.2:synthDrivers/oneCore.py:431-441`). ~~On 2024.2 to 2024.4 an error of the audio device while feeding is such a failure, since NVDA raises it (`N2024.2:nvwave.py:895-932`); from 2025.1 NVDA logs it and goes on (`N2025.1:nvwave.py:334-350`).~~ **Corrected by `fix/stop-while-feeding`:** only on 2024.2 is an error of the audio device while feeding such a failure, since NVDA raises it (`N2024.2:nvwave.py:895-932`); from 2024.3 NVDA logs it and goes on (`N2024.3:nvwave.py:913-929`). Any key makes speech work again.
 
 ### 2.4 Two old defects that stay
 
