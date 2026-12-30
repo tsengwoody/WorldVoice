@@ -79,22 +79,31 @@ def test_first_install_turns_nvdas_automatic_language_switching_off(install):
 
 @pytest.mark.parametrize(
 	"profiles",
-	[
-		[{}],
-		[{"speech": {"synth": "espeak"}}],
-		[{"speech": {"autoLanguageSwitching": "True"}}],
-		[{"speech": {}}, {}],
-	],
-	ids=["no speech section", "speech section", "own value", "two profiles"],
+	[[{}], [{"speech": {"autoLanguageSwitching": "True"}}], [{"speech": {}}, {}]],
+	ids=["no speech section", "own value", "two profiles"],
 )
 @pytest.mark.parametrize("base", [{}, {"speech": {"synth": "espeak"}}], ids=["empty base", "base"])
 def test_a_first_install_with_a_profile_active_changes_only_the_base(install, base, profiles):
 	# The add-on may be opened from a program with a profile of its own, such as the file manager.
+	# onInstall writes into these, and the next row gets the same objects: NVDA skips an unchanged value, so
+	# a base that has it already would hide a write through NVDA.
+	base, profiles = copy.deepcopy((base, profiles))
 	before = copy.deepcopy((base, profiles))
 	install.module.config.conf = active_profiles(base, *profiles)
 	install.module.onInstall()
 	assert base == {**before[0], "speech": {**before[0].get("speech", {}), "autoLanguageSwitching": False}}
 	assert profiles == before[1]
+
+
+def test_a_first_install_without_a_profile_survives_nvdas_next_write(install):
+	# NVDA has looked for the speech section and remembers that the normal configuration lacks it. Put
+	# there behind its back, the section would be replaced at NVDA's next write into it.
+	base = {}
+	conf = install.module.config.conf = active_profiles(base)
+	conf["speech"]["synth"]
+	install.module.onInstall()
+	conf["speech"]["synth"] = "espeak"
+	assert base == {"speech": {"autoLanguageSwitching": False, "synth": "espeak"}}
 
 
 def test_an_update_keeps_the_users_language_switching(install):

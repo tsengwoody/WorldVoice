@@ -393,6 +393,7 @@ BREAK, UTTERANCE_END = "BREAK", "END"
 )
 @example(["18.0.0"], "none", 3, 10, ".,", True, 0, 0, 0)
 @example(["0..0"], "none", 3, 10, ".,", True, 0, 0, 0)
+# Only this example is sure to fail when a space pause is not made a plain break for another synth.
 @example(["第 章"], "none", 0, 0, "", False, 0, 10, 0)
 def test_property_another_synth_pauses_where_worldvoice_does(
 	env,

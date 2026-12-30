@@ -509,6 +509,8 @@ The prototype's full run: 3743 passed, 65 failed. One of the 65 was the prototyp
 
 ### 7.3 Property tests (Hypothesis)
 
+> **Note (2026-12-30, phase 68).** Invariant 2 end to end now runs with timing "after" only. The second timing ran the same code on the same sequence. Tests that model NVDA's processing keep the timings they had. See the note in §7.4.
+
 - **`tests/test_language_detector.py`.**
   - `SCRIPT_SAMPLES` (`:686-692`) gains `'"'`, `"("`, `"「"`, `"- "`.
   - The item strategy (`ITEMS`, `:713-716`) also draws: number wrappers; plain, internal-punctuation, punctuation, segment, number, number-edge, number-item-edge and unspaced breaks; `IndexCommand`s; utterance ends.
@@ -524,6 +526,8 @@ The prototype's full run: 3743 passed, 65 failed. One of the 65 was the prototyp
   - **Invariant 1** end to end: the harness against itself, with the detector's method swapped for the oracle. Item pause 0 or 10, random pauses. Same text, and no more voice changes.
 
 ### 7.4 End-to-end tests (`tests/test_worldvoice_speak.py`)
+
+> **Note (2026-12-30, phase 68).** "In both timings" below no longer holds for every row. Phase 68 dropped the timing twins that ran the same code: without NVDA's processing in between, both timings give the same sequence to the same detection. Those rows, the mirror among them, now run with timing "after" only. Tests that model NVDA's processing keep the timings they had, such as `"नेपाल"` at "some"; the rows with `(नेपाल)` named below keep timing "after", as written. The rule is at `TIMINGS` in `tests/test_worldvoice_speak.py`; the dropped rows are in `docs/superpowers/finish/2026-12-30-phase68-test-clean5-b.md` §2.1 and §7.
 
 - **The rows of §3**, in both timings. Use `heard_through_nvda`, or a level-parameterized `nvda_processes_each_item`, where NVDA's symbol processing matters:
   - `"नेपाल"` at "some" and at "most";

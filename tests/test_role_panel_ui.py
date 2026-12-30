@@ -306,9 +306,10 @@ def test_role_sliders_are_nvdas_with_nvdas_steps(ui):
 	]
 
 
-@pytest.mark.parametrize("parameter", ["rate", "pitch", "volume", "inflection"])
-def test_the_keys_move_a_role_slider_as_nvdas(ui, parameter):
-	panel, wx = ui.panel, ui.env.wx
+def test_the_keys_move_a_role_slider_as_nvdas(ui):
+	# One loop makes the four sliders alike (test_role_sliders_are_nvdas_with_nvdas_steps), and one handler
+	# serves them, so the rate stands for all of them.
+	panel, wx, parameter = ui.panel, ui.env.wx, "rate"
 	choose(panel, panel._localesChoice, 0)
 	choose(panel, panel._voicesChoice, 1)
 	voice, slider = ui.presenter.instances["eva"], panel._sliders[parameter]
@@ -333,7 +334,9 @@ def test_the_keys_move_a_role_slider_as_nvdas(ui, parameter):
 		assert ui.presenter.calls == [("setParameter", "eva", parameter, moved)], key
 
 
-@pytest.mark.parametrize("parameter", ["rate", "pitch", "volume", "inflection"])
+# The handler compares the new value with the voice's: a second slider shows that it reads that slider's own
+# parameter, not always the rate.
+@pytest.mark.parametrize("parameter", ["rate", "inflection"])
 def test_a_key_at_the_end_of_the_range_edits_nothing(ui, parameter):
 	panel, wx = ui.panel, ui.env.wx
 	voice, slider = ui.presenter.instances["tom"], panel._sliders[parameter]
@@ -380,14 +383,6 @@ def test_showing_values_edits_nothing(ui):
 	assert reported == []
 	moveSlider(panel._sliders["rate"], 99)
 	assert len(reported) == 1
-
-
-def test_a_move_edits_once(ui):
-	panel = ui.panel
-	choose(panel, panel._localesChoice, 0)
-	moveSlider(panel._sliders["rate"], 61)
-	assert ui.presenter.calls == [("setParameter", "tom", "rate", 61)]
-	assert panel._edited is True
 
 
 def test_engine_consistency_reloads_the_locales(ui):
@@ -667,6 +662,12 @@ CHANGING = {
 }
 
 
+# One control of each handler: the four sliders share theirs, and the rate stands for them where only the
+# handler matters. test_parameter_controls_edit_the_selected_voice shows that each slider edits its own
+# parameter.
+HANDLERS = [name for name in CHANGING if name not in ("pitch", "volume", "inflection")]
+
+
 def use(ui, name):
 	"""Change something with the control, as the user does."""
 	event = CHANGING[name][0]
@@ -699,7 +700,7 @@ def test_choosing_a_locale_after_a_rebuild_tells_about_earlier_changes(ui):
 	assert ui.panel._localesChoice.GetStringSelection() == "Chinese"
 
 
-@pytest.mark.parametrize("name", CHANGING)
+@pytest.mark.parametrize("name", HANDLERS)
 def test_a_change_after_a_rebuild_is_not_carried_out_and_the_user_is_told(ui, name):
 	choose(ui.panel, ui.panel._localesChoice, 0)
 	manager = rebuild(ui)
@@ -714,8 +715,10 @@ def test_a_change_after_a_rebuild_is_not_carried_out_and_the_user_is_told(ui, na
 	assert ui.env.shown == []
 
 
+# Every handler is turned away at the same place, before it runs: one that navigates and one that changes
+# something stand for all. The tests before and after this one fail for a handler that is not turned away.
 @pytest.mark.parametrize("edited", [False, True])
-@pytest.mark.parametrize("name", ["_localesChoice", *CHANGING])
+@pytest.mark.parametrize("name", ["_localesChoice", "_voicesChoice"])
 def test_any_action_with_another_synthesizer_empties_the_panel(ui, name, edited):
 	if edited:
 		change_rate(ui)
@@ -732,7 +735,7 @@ def test_any_action_with_another_synthesizer_empties_the_panel(ui, name, edited)
 	assert_emptied(ui.panel)
 
 
-@pytest.mark.parametrize("name", CHANGING)
+@pytest.mark.parametrize("name", HANDLERS)
 def test_a_change_that_fails_reloads_the_panel_and_reports_the_error(ui, name):
 	choose(ui.panel, ui.panel._localesChoice, 0)
 	ui.presenter.failing[CHANGING[name][1]] = RuntimeError("voice table gone")

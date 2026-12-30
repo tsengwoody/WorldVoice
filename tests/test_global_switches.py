@@ -44,9 +44,10 @@ def section(name, **values):
 	[{}, {"WorldVoice": {}}, {"WorldVoice": {"engine": {"SAPI5": "False"}, "pipeline": {"scope": "all"}}}],
 	ids=["no-section", "empty-section", "other-values"],
 )
-@pytest.mark.parametrize("word", [{}, section("engine", VE="False")], ids=["empty", "own-value"])
-def test_store_with_a_profile_active_changes_only_the_normal_configuration(env, base, word):
-	base, word = copy.deepcopy((base, word))
+def test_store_with_a_profile_active_changes_only_the_normal_configuration(env, base):
+	# The profile has a value of its own, from a WorldVoice before 7.2. One without any is the profile of
+	# test_the_completion_switch_is_stored_in_the_normal_configuration.
+	base, word = copy.deepcopy(base), section("engine", VE="False")
 	expected = copy.deepcopy(base)
 	expected.setdefault("WorldVoice", {}).setdefault("engine", {})["VE"] = True
 	word_before = copy.deepcopy(word)
@@ -137,11 +138,13 @@ def test_storing_keeps_nothing_from_the_last_time(env, names):
 	assert base == section("engine", VE=True, SAPI5=True)
 
 
+# What the add-on stores, what NVDA writes to the file, and a few more words: enough to tell NVDA's reading
+# from bool(), from a comparison with "True" and from a short list of words. The full list is NVDA's own.
 @pytest.mark.parametrize(
 	("stored", "expected"),
 	[
-		*((value, True) for value in (True, "True", "true", "on", "yes", "1")),
-		*((value, False) for value in (False, "False", "false", "off", "no", "0")),
+		*((value, True) for value in (True, "True", "on", "yes")),
+		*((value, False) for value in (False, "False", "0")),
 	],
 )
 def test_a_switch_is_read_as_nvda_reads_a_boolean(env, stored, expected):

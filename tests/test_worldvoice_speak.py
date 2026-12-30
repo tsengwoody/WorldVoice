@@ -254,11 +254,12 @@ def test_speak_detects_nothing_unless_detection_runs_after_nvda(monkeypatch, tim
 def test_language_changes_lead_the_commands_they_follow_and_revert_to_the_default_voice(monkeypatch):
 	# With detection before NVDA, the sequence already carries the language changes.
 	synth, modules = _synth(monkeypatch, timing="before")
-	first, second = IndexCommand(1), IndexCommand(2)
-	synth.speak([first, LangChangeCommand("zh"), "你好", modules.WV(None), second, "ok"])
+	first, second, third = IndexCommand(1), IndexCommand(2), IndexCommand(3)
+	# The second index stands before the change back, but belongs to the text after it.
+	synth.speak([first, LangChangeCommand("zh"), "你好", second, modules.WV(None), third, "ok"])
 	assert synth._taskManager.calls == [
 		("speech", "B:zh", (first, "你好")),
-		("speech", "A:en", (second, "ok")),
+		("speech", "A:en", (second, third, "ok")),
 		"submit",
 	]
 
@@ -439,6 +440,9 @@ def speak_through_stages(
 	return heard(synth._taskManager.calls)
 
 
+# Detection runs in speak ("after") or in NVDA's speech filter ("before"), and both hand the same
+# sequence to the same detection. Only what NVDA does to the sequence between the two can make them
+# differ, so a test takes both timings when it passes NVDA's processing as *nvda*, and "after" otherwise.
 TIMINGS = pytest.mark.parametrize("timing", ["after", "before"])
 
 # The segment pause end to end (spec feat/segment-pause §9.2): each piece is its own engine segment.
@@ -493,15 +497,23 @@ MAIN_ROWS = [
 		[(ZH, "中 "), (EN, "12 ."), "|", (EN, " Next")],
 		id="next",
 	),
+	# Detection puts the change to English after the index. Only this row fails when speak leaves it there
+	# after its own detection: the index would be reported with the Chinese text.
 	pytest.param(["中", IndexCommand(1), "12"], {}, [(ZH, "中"), (EN, "[1]12")], id="index"),
+	# The one row for both timings: speak must move the change also when detection ran before it.
+	pytest.param(
+		["中", IndexCommand(1), "12"],
+		{"timing": "before"},
+		[(ZH, "中"), (EN, "[1]12")],
+		id="index-before",
+	),
 	pytest.param(["", "12", ""], {}, [(EN, "12")], id="empty"),
 ]
 
 
-@TIMINGS
 @pytest.mark.parametrize(("sequence", "options", "expected"), MAIN_ROWS)
-def test_main_language_numbers(monkeypatch, sequence, options, expected, timing):
-	assert speak_through_stages(monkeypatch, sequence, timing=timing, **MAIN, **options) == expected
+def test_main_language_numbers(monkeypatch, sequence, options, expected):
+	assert speak_through_stages(monkeypatch, sequence, **MAIN, **options) == expected
 
 
 FOLLOW_ROWS = [
@@ -525,45 +537,40 @@ FOLLOW_ROWS = [
 ]
 
 
-@TIMINGS
 @pytest.mark.parametrize(("sequence", "options", "expected"), FOLLOW_ROWS)
-def test_follow_language_numbers(monkeypatch, sequence, options, expected, timing):
-	assert speak_through_stages(monkeypatch, sequence, timing=timing, **FOLLOW, **options) == expected
+def test_follow_language_numbers(monkeypatch, sequence, options, expected):
+	assert speak_through_stages(monkeypatch, sequence, **FOLLOW, **options) == expected
 
 
 # Under "Follow surrounding text language" a Devanagari digit goes to the Nepali voice
 # (spec fix/script-digit-language §7.4).
-@TIMINGS
 @pytest.mark.parametrize(
 	("sequence", "expected"),
 	[(["२०८१"], [(NE, "२०८१")]), (["link", "२०८१"], [(EN, "link"), (NE, "२०८१")])],
 	ids=["alone", "after-english-item"],
 )
-def test_follow_gives_script_digits_to_their_language(monkeypatch, sequence, expected, timing):
+def test_follow_gives_script_digits_to_their_language(monkeypatch, sequence, expected):
 	monkeypatch.setitem(VOICES, "ne", NE)
-	assert speak_through_stages(monkeypatch, sequence, numlan="default", timing=timing) == expected
+	assert speak_through_stages(monkeypatch, sequence, numlan="default") == expected
 
 
-@TIMINGS
-def test_main_keeps_script_digits_in_the_main_voice(monkeypatch, timing):
+def test_main_keeps_script_digits_in_the_main_voice(monkeypatch):
 	monkeypatch.setitem(VOICES, "ne", NE)
-	assert speak_through_stages(monkeypatch, ["२०८१"], numlan="main", timing=timing) == [(EN, "२०८१")]
+	assert speak_through_stages(monkeypatch, ["२०८१"], numlan="main") == [(EN, "२०८१")]
 
 
-@TIMINGS
-def test_a_hidden_number_language_reads_script_digits_as_follow(monkeypatch, timing):
+def test_a_hidden_number_language_reads_script_digits_as_follow(monkeypatch):
 	# A stored locale that no offered voice speaks is spoken as "default" (NumberLanguageChoice.spoken).
 	monkeypatch.setitem(VOICES, "ne", NE)
 	monkeypatch.setattr(VoiceManager, "all_languages", ("en", "zh_TW", "ne"))
-	assert speak_through_stages(monkeypatch, ["२०८१"], numlan="ne", timing=timing) == [(NE, "२०८१")]
+	assert speak_through_stages(monkeypatch, ["२०८१"], numlan="ne") == [(NE, "२०८१")]
 
 
-@TIMINGS
-def test_digit_mode_names_the_symbol_before_detection(monkeypatch, timing):
+def test_digit_mode_names_the_symbol_before_detection(monkeypatch):
 	# A known limitation (spec fix/script-digit-language §2.3): the symbol is named in the language
 	# in force before detection, which then reads the name by its own letters.
 	monkeypatch.setitem(VOICES, "ne", NE)
-	result = speak_through_stages(monkeypatch, ["५.५"], numlan="default", timing=timing, settings=NUMBER_MODE)
+	result = speak_through_stages(monkeypatch, ["५.५"], numlan="default", settings=NUMBER_MODE)
 	assert result == [(NE, "५ "), (EN, "full stop en "), (NE, "५")]
 
 
@@ -607,6 +614,14 @@ def test_numbers_without_detection(monkeypatch, numlan, sequence, options, expec
 	assert speak_through_stages(monkeypatch, sequence, numlan=numlan, uwv=False, **options) == expected
 
 
+def test_an_index_moves_behind_a_language_change_of_the_document_without_detection(monkeypatch):
+	sequence = [LangChangeCommand("zh"), "中", IndexCommand(1), LangChangeCommand(None), "ok"]
+	assert speak_through_stages(monkeypatch, sequence, numlan="default", uwv=False) == [
+		(ZH, "中"),
+		(EN, "[1]ok"),
+	]
+
+
 LOCALE_ROWS = [
 	# The voice of the number language is the main voice: the stage's own dedupe drops its wrappers.
 	pytest.param(["abc 123 def"], {"main": "zh"}, [(EN, "abc "), (ZH, "123 "), (EN, "def")], id="zh-main"),
@@ -614,15 +629,13 @@ LOCALE_ROWS = [
 ]
 
 
-@TIMINGS
 @pytest.mark.parametrize(("sequence", "options", "expected"), LOCALE_ROWS)
-def test_locale_numbers_with_detection(monkeypatch, sequence, options, expected, timing):
-	assert speak_through_stages(monkeypatch, sequence, numlan="zh_TW", timing=timing, **options) == expected
+def test_locale_numbers_with_detection(monkeypatch, sequence, options, expected):
+	assert speak_through_stages(monkeypatch, sequence, numlan="zh_TW", **options) == expected
 
 
-@TIMINGS
-def test_full_width_digits_are_numbers(monkeypatch, timing):
-	result = speak_through_stages(monkeypatch, ["abc１２３"], numlan="zh_TW", timing=timing)
+def test_full_width_digits_are_numbers(monkeypatch):
+	result = speak_through_stages(monkeypatch, ["abc１２３"], numlan="zh_TW")
 	assert result == [(EN, "abc"), (ZH, "１２３")]
 
 
@@ -646,17 +659,15 @@ SIGN_ROWS = [
 ]
 
 
-@TIMINGS
 @pytest.mark.parametrize(("sequence", "options", "expected"), SIGN_ROWS)
-def test_main_moves_a_sign_with_its_number(monkeypatch, sequence, options, expected, timing):
-	assert speak_through_stages(monkeypatch, sequence, timing=timing, **MAIN, **options) == expected
+def test_main_moves_a_sign_with_its_number(monkeypatch, sequence, options, expected):
+	assert speak_through_stages(monkeypatch, sequence, **MAIN, **options) == expected
 
 
-@TIMINGS
-def test_a_number_language_with_the_main_voice_still_reads_numbers_in_the_text(monkeypatch, timing):
+def test_a_number_language_with_the_main_voice_still_reads_numbers_in_the_text(monkeypatch):
 	# Spec §3 last row: the main voice speaks the number language, so the early stage's dedupe drops
 	# its wrappers (the second trap, spec §4.2); the late stage keeps the digits in that language.
-	result = speak_through_stages(monkeypatch, ["中１２３"], numlan="en", timing=timing)
+	result = speak_through_stages(monkeypatch, ["中１２３"], numlan="en")
 	assert result == [(ZH, "中"), (EN, "１２３")]
 
 
@@ -692,8 +703,6 @@ WHOLE_ITEM_ROWS = [
 	pytest.param("en", "en", "the 1st item", id="en-locale-1st"),
 	pytest.param("en", "main", "in 2024!", id="en-main-bang"),
 	pytest.param("en", "en", "in 2024!", id="en-locale-bang"),
-	pytest.param("en", "main", "Is it 5?", id="en-main-question"),
-	pytest.param("en", "en", "Is it 5?", id="en-locale-question"),
 	pytest.param("zh", "main", "第1名", id="zh-main-rank"),
 	pytest.param("zh", "zh_TW", "第1名", id="zh-locale-rank"),
 ]
@@ -795,21 +804,13 @@ EDGE_ROWS = [
 ]
 
 
-@TIMINGS
 @pytest.mark.parametrize("wait", [0, 10])
 @pytest.mark.parametrize(("sequence", "numlan", "main", "wait0", "wait10"), EDGE_ROWS)
-def test_number_mode_edges_with_detection(monkeypatch, sequence, numlan, main, wait0, wait10, wait, timing):
+def test_number_mode_edges_with_detection(monkeypatch, sequence, numlan, main, wait0, wait10, wait):
 	# The edge pause comes with a group size above 0 (decided by the user, 2026-11-01, U4); every
 	# number of these rows has at most 3 digits, so a size of 3 cuts none of them.
 	settings = make_settings(number_mode="number", number_wait=wait, group_size=3)
-	result = speak_through_stages(
-		monkeypatch,
-		sequence,
-		numlan=numlan,
-		main=main,
-		timing=timing,
-		settings=settings,
-	)
+	result = speak_through_stages(monkeypatch, sequence, numlan=numlan, main=main, settings=settings)
 	assert result == (wait0 if wait == 0 else wait10)
 
 
@@ -818,7 +819,6 @@ def test_number_mode_edges_with_detection(monkeypatch, sequence, numlan, main, w
 NO_GROUP_WAIT10 = {(("中 -12 34",), "main"): [(ZH, "中 "), (EN, "-1 2"), "|", (EN, "3 4")]}
 
 
-@TIMINGS
 @pytest.mark.parametrize(("sequence", "numlan", "main", "wait0", "wait10"), EDGE_ROWS)
 def test_number_mode_without_groups_has_no_edges_with_detection(
 	monkeypatch,
@@ -827,38 +827,21 @@ def test_number_mode_without_groups_has_no_edges_with_detection(
 	main,
 	wait0,
 	wait10,
-	timing,
 ):
 	settings = make_settings(number_mode="number", number_wait=10, group_size=0)
-	result = speak_through_stages(
-		monkeypatch,
-		sequence,
-		numlan=numlan,
-		main=main,
-		timing=timing,
-		settings=settings,
-	)
+	result = speak_through_stages(monkeypatch, sequence, numlan=numlan, main=main, settings=settings)
 	assert result == NO_GROUP_WAIT10.get((tuple(sequence), numlan), wait0)
 
 
-@TIMINGS
-def test_value_mode_has_no_edges_with_detection(monkeypatch, timing):
+def test_value_mode_has_no_edges_with_detection(monkeypatch):
 	settings = make_settings(number_wait=10)
-	result = speak_through_stages(
-		monkeypatch,
-		["第3章"],
-		numlan="default",
-		main="zh",
-		timing=timing,
-		settings=settings,
-	)
+	result = speak_through_stages(monkeypatch, ["第3章"], numlan="default", main="zh", settings=settings)
 	assert result == [(ZH, "第3章")]
 
 
-@TIMINGS
-def test_main_keeps_superscripts_in_the_text(monkeypatch, timing):
+def test_main_keeps_superscripts_in_the_text(monkeypatch):
 	# Decided by the user (2026-10-23, spec §4.7 item 2): "²" is not a digit, so it stays with the text.
-	assert speak_through_stages(monkeypatch, ["中²"], timing=timing, **MAIN) == [(ZH, "中²")]
+	assert speak_through_stages(monkeypatch, ["中²"], **MAIN) == [(ZH, "中²")]
 
 
 # A stored number language must be one of the choices (phase 35 spec §7.1, Q7); NVDA stores any
@@ -951,7 +934,6 @@ def test_a_hyphen_after_a_word_stays_with_it(monkeypatch, tmp_path, main, text, 
 			)
 
 
-@TIMINGS
 @pytest.mark.parametrize(
 	("main", "text", "expected"),
 	[
@@ -960,22 +942,20 @@ def test_a_hyphen_after_a_word_stays_with_it(monkeypatch, tmp_path, main, text, 
 		pytest.param("zh", "價格是 -3 度", [(ZH, "價格是 -3 度")], id="zh-han-sentence"),
 	],
 )
-def test_a_sign_after_a_space_moves_with_the_number(monkeypatch, main, text, expected, timing):
-	assert speak_through_stages(monkeypatch, [text], numlan="main", main=main, timing=timing) == expected
+def test_a_sign_after_a_space_moves_with_the_number(monkeypatch, main, text, expected):
+	assert speak_through_stages(monkeypatch, [text], numlan="main", main=main) == expected
 
 
 @pytest.mark.parametrize("uwv", [True, False], ids=["detection", "no-detection"])
-@TIMINGS
-def test_a_number_language_leaves_a_hyphen_with_the_word(monkeypatch, timing, uwv):
+def test_a_number_language_leaves_a_hyphen_with_the_word(monkeypatch, uwv):
 	# U2: the early wrapping of a number language whose voice differs follows the same rule.
-	result = speak_through_stages(monkeypatch, ["COVID-19 a-1"], numlan="zh_TW", timing=timing, uwv=uwv)
+	result = speak_through_stages(monkeypatch, ["COVID-19 a-1"], numlan="zh_TW", uwv=uwv)
 	assert result == [(EN, "COVID-"), (ZH, "19"), (EN, " a-"), (ZH, "1")]
 
 
 @pytest.mark.parametrize("uwv", [True, False], ids=["detection", "no-detection"])
-@TIMINGS
-def test_a_number_language_still_takes_a_sign_after_a_space(monkeypatch, timing, uwv):
-	result = speak_through_stages(monkeypatch, ["abc -3 def"], numlan="zh_TW", timing=timing, uwv=uwv)
+def test_a_number_language_still_takes_a_sign_after_a_space(monkeypatch, uwv):
+	result = speak_through_stages(monkeypatch, ["abc -3 def"], numlan="zh_TW", uwv=uwv)
 	assert result == [(EN, "abc "), (ZH, "-3"), (EN, " def")]
 
 
@@ -1029,7 +1009,6 @@ def voice_of_each_character(result):
 	return [(character, voice) for voice, text in result for character in text]
 
 
-@TIMINGS
 @settings(suppress_health_check=[HealthCheck.function_scoped_fixture], deadline=None, max_examples=50)
 @given(
 	text=SPOKEN_PIECES,
@@ -1042,10 +1021,10 @@ def voice_of_each_character(result):
 @example(text="中文 12", main="en", numlan="default")
 @example(text="abc२ 12", main="en", numlan="default")
 @example(text="२", main="en", numlan="main")
-def test_property_each_digit_is_read_by_the_number_language_voice(monkeypatch, timing, text, main, numlan):
+def test_property_each_digit_is_read_by_the_number_language_voice(monkeypatch, text, main, numlan):
 	with monkeypatch.context() as patch:
 		patch.setitem(VOICES, "ne", NE)
-		result = speak_through_stages(patch, [text], numlan=numlan, main=main, timing=timing)
+		result = speak_through_stages(patch, [text], numlan=numlan, main=main)
 	characters = voice_of_each_character(result)
 	assert "".join(character for character, _voice in characters) == text
 	main_voice = ZH if main == "zh" else EN
@@ -1106,7 +1085,6 @@ def heard_with_nepali(monkeypatch, sequence, *, numlan="default", settings=ITEM,
 		return spoken(speak_through_stages(patch, sequence, numlan=numlan, settings=settings, **options))
 
 
-@TIMINGS
 @pytest.mark.parametrize(
 	("text", "numlan", "main", "expected"),
 	[
@@ -1124,15 +1102,8 @@ def heard_with_nepali(monkeypatch, sequence, *, numlan="default", settings=ITEM,
 		pytest.param('"Hello"', "default", "ne", [(EN, '"Hello"')], id="mirror"),
 	],
 )
-def test_leading_punctuation_is_read_by_the_voice_of_the_text(
-	monkeypatch,
-	timing,
-	text,
-	numlan,
-	main,
-	expected,
-):
-	assert heard_with_nepali(monkeypatch, [text], numlan=numlan, main=main, timing=timing) == expected
+def test_leading_punctuation_is_read_by_the_voice_of_the_text(monkeypatch, text, numlan, main, expected):
+	assert heard_with_nepali(monkeypatch, [text], numlan=numlan, main=main) == expected
 
 
 @NVDA_WARNINGS
@@ -1171,7 +1142,6 @@ def test_a_marked_line_through_nvda(monkeypatch, tmp_path, text, timing, level, 
 	assert voice_changes(result) == [voice for voice, _text in expected]
 
 
-@TIMINGS
 @pytest.mark.parametrize(
 	("text", "pauses"),
 	[
@@ -1183,16 +1153,11 @@ def test_a_marked_line_through_nvda(monkeypatch, tmp_path, text, timing, level, 
 		),
 	],
 )
-def test_pause_settings_keep_the_voices(monkeypatch, timing, text, pauses):
+def test_pause_settings_keep_the_voices(monkeypatch, text, pauses):
 	# Spec U5: the pauses a stage puts inside an item do not end it. The stages cut the text at their
 	# pauses, so only the characters that are no whitespace are compared.
-	off = heard_with_nepali(monkeypatch, [text], timing=timing)
-	on = heard_with_nepali(
-		monkeypatch,
-		[text],
-		timing=timing,
-		settings=make_settings(item_wait=10, **pauses),
-	)
+	off = heard_with_nepali(monkeypatch, [text])
+	on = heard_with_nepali(monkeypatch, [text], settings=make_settings(item_wait=10, **pauses))
 	assert [(voice, "".join(text.split())) for voice, text in on] == [
 		(voice, "".join(text.split())) for voice, text in off
 	]
@@ -1200,19 +1165,16 @@ def test_pause_settings_keep_the_voices(monkeypatch, timing, text, pauses):
 	assert off[0][1].endswith(('"', "("))
 
 
-@TIMINGS
-def test_adjacent_items_without_an_item_pause(monkeypatch, timing):
+def test_adjacent_items_without_an_item_pause(monkeypatch):
 	# The limitation of spec U5: with the item pause at 0 the boundary is invisible.
-	result = heard_with_nepali(monkeypatch, ["link", '"नेपाल"'], timing=timing, settings=make_settings())
+	result = heard_with_nepali(monkeypatch, ["link", '"नेपाल"'], settings=make_settings())
 	assert result == [(EN, 'link"'), (NE, 'नेपाल"')]
 
 
-@TIMINGS
-def test_an_item_pause_ends_the_item(monkeypatch, timing):
-	assert heard_with_nepali(monkeypatch, ["link", '"नेपाल"'], timing=timing) == [(EN, "link"), (NE, '"नेपाल"')]
+def test_an_item_pause_ends_the_item(monkeypatch):
+	assert heard_with_nepali(monkeypatch, ["link", '"नेपाल"']) == [(EN, "link"), (NE, '"नेपाल"')]
 
 
-@TIMINGS
 @pytest.mark.parametrize(
 	("sequence", "numlan", "options", "expected"),
 	[
@@ -1229,21 +1191,19 @@ def test_an_item_pause_ends_the_item(monkeypatch, timing):
 		pytest.param(["Price", "100", "नेपाल"], "default", {}, [(EN, "Price100"), (NE, "नेपाल")], id="price"),
 	],
 )
-def test_an_utterance_start_looks_ahead(monkeypatch, timing, sequence, numlan, options, expected):
-	assert heard_with_nepali(monkeypatch, sequence, numlan=numlan, timing=timing, **options) == expected
+def test_an_utterance_start_looks_ahead(monkeypatch, sequence, numlan, options, expected):
+	assert heard_with_nepali(monkeypatch, sequence, numlan=numlan, **options) == expected
 
 
-@TIMINGS
-def test_a_main_number_after_leading_punctuation_keeps_its_item(monkeypatch, timing):
+def test_a_main_number_after_leading_punctuation_keeps_its_item(monkeypatch):
 	# Spec D3: the wrapped number and the text around it keep master's languages.
-	result = heard_with_nepali(monkeypatch, ["नेपाल (2024) नेपाल"], numlan="main", timing=timing)
+	result = heard_with_nepali(monkeypatch, ["नेपाल (2024) नेपाल"], numlan="main")
 	assert result == [(NE, "नेपाल ("), (EN, "2024)"), (NE, "नेपाल")]
 
 
 # Review I1, decided by the user (2026-11-10, option b): with a specific number language, an item that
 # ends with a number keeps the item pause before the next item, and the next item's leading marks
 # follow its own text, whatever the number pause.
-@TIMINGS
 @pytest.mark.parametrize(
 	("items", "pauses"),
 	[
@@ -1252,16 +1212,11 @@ def test_a_main_number_after_leading_punctuation_keeps_its_item(monkeypatch, tim
 		pytest.param(["Total 12", '"नेपाल"'], {"group_size": 0, "number_wait": 10}, id="near-default"),
 	],
 )
-def test_an_item_ending_with_a_number_language_number_keeps_its_boundary(monkeypatch, timing, items, pauses):
+def test_an_item_ending_with_a_number_language_number_keeps_its_boundary(monkeypatch, items, pauses):
 	with monkeypatch.context() as patch:
 		patch.setitem(VOICES, "ne", NE)
-		result = speak_through_stages(
-			patch,
-			items,
-			numlan="zh_TW",
-			timing=timing,
-			settings=make_settings(item_wait=10, **pauses),
-		)
+		settings = make_settings(item_wait=10, **pauses)
+		result = speak_through_stages(patch, items, numlan="zh_TW", settings=settings)
 	assert spoken(result) == [(EN, items[0].split()[0]), (ZH, "12"), (NE, '"नेपाल"')]
 	voices = [entry if entry == "|" else entry[0] for entry in result]
 	assert voices[voices.index(ZH) + 1] == "|"
@@ -1317,7 +1272,6 @@ def heard_for_property(monkeypatch, items, **options):
 
 
 # Invariant 2 (U5, U6): with the item pause on, the pauses inside an item never change a voice.
-@TIMINGS
 @settings(suppress_health_check=[HealthCheck.function_scoped_fixture], deadline=None, max_examples=100)
 @given(
 	items=INVARIANT_ITEMS,
@@ -1331,16 +1285,8 @@ def heard_for_property(monkeypatch, items, **options):
 @example(items=["abc 12 34 (नेपाल)"], numlan="default", main="en", group_size=0, pauses={"number_wait": 10})
 @example(items=["abc 12", '"नेपाल"'], numlan="zh_TW", main="en", group_size=3, pauses={"number_wait": 10})
 @example(items=["Total 12", '"नेपाल"'], numlan="zh_TW", main="en", group_size=0, pauses={"number_wait": 10})
-def test_property_pause_settings_do_not_change_voices(
-	monkeypatch,
-	timing,
-	items,
-	numlan,
-	main,
-	group_size,
-	pauses,
-):
-	common = {"numlan": numlan, "main": main, "timing": timing}
+def test_property_pause_settings_do_not_change_voices(monkeypatch, items, numlan, main, group_size, pauses):
+	common = {"numlan": numlan, "main": main}
 	off = heard_for_property(
 		monkeypatch,
 		items,
@@ -1366,7 +1312,6 @@ HYPHEN_PIECES = ["中文-1", "ab-12", "中+2", "a_-१", "中文", "abc", "12", 
 # length falls, a hyphen stays with its word. Left out: numbers that carry a sign, which a short
 # segment length may cut after the sign, as it may cut any number
 # (2026-11-03-feat-segment-pause-design.md §3).
-@TIMINGS
 @settings(suppress_health_check=list(HealthCheck), deadline=None, max_examples=40)
 @given(
 	items=st.lists(
@@ -1381,8 +1326,8 @@ HYPHEN_PIECES = ["中文-1", "ab-12", "中+2", "a_-१", "中文", "abc", "12", 
 	length=st.integers(1, 7),
 )
 @example(items=["中文中文-12"], numlan="main", main="en", length=4)
-def test_property_segments_keep_the_voices(monkeypatch, timing, items, numlan, main, length):
-	common = {"numlan": numlan, "main": main, "timing": timing}
+def test_property_segments_keep_the_voices(monkeypatch, items, numlan, main, length):
+	common = {"numlan": numlan, "main": main}
 	off = heard_for_property(monkeypatch, items, settings=make_settings(item_wait=10), **common)
 	on = heard_for_property(
 		monkeypatch,

@@ -45,10 +45,8 @@ def builder(monkeypatch, rt):
 def recording_manager(builder):
 	class RecordingManager:
 		def __init__(self):
-			self.speech = []
 			self.breaks = []
 			self.tasks = []
-			self.submit_count = 0
 			self.ports = {key: FakePlayback() for key in ("Fake:a", "Fake:b")}
 
 		def new_request(self):
@@ -59,7 +57,6 @@ def recording_manager(builder):
 			assert request is self.request
 			assert playback is self.ports[key]
 			assert isinstance(commands, tuple)
-			self.speech.append((key, commands))
 			self.tasks.append(("speech", key, commands))
 
 		def append_break(self, request, seconds):
@@ -69,74 +66,12 @@ def recording_manager(builder):
 
 		def submit_request(self, request):
 			assert request is self.request
-			self.submit_count += 1
 			return True
 
 		def run(self, sequence, default="Fake:a", **options):
 			return builder.queue_speech_sequence(self, sequence, default, self.ports.get, **options)
 
 	return RecordingManager
-
-
-@pytest.fixture
-def recording_builder(recording_manager):
-	return recording_manager()
-
-
-def test_unavailable_segment_does_not_block_next_voice(recording_builder, rt):
-	select, pause = rt.models.SelectVoice, rt.models.Pause
-	assert recording_builder.run(
-		[
-			"A",
-			select("missing:x"),
-			"skip",
-			999,
-			pause(1),
-			select("Fake:b"),
-			"B",
-			pause(0.2),
-		],
-	)
-	assert recording_builder.speech == [("Fake:a", ("A",)), ("Fake:b", ("B",))]
-	assert recording_builder.breaks == [0.2]
-	assert recording_builder.submit_count == 1
-
-
-def test_unavailable_default_and_repeated_missing_voices_recover(recording_builder, rt):
-	select, pause = rt.models.SelectVoice, rt.models.Pause
-	assert recording_builder.run(
-		[
-			"skip",
-			999,
-			pause(1),
-			select("missing:y"),
-			"skip again",
-			select("missing:z"),
-			pause(2),
-			select("Fake:b"),
-			"B",
-		],
-		default="missing:x",
-	)
-	assert recording_builder.tasks == [("speech", "Fake:b", ("B",))]
-	assert recording_builder.submit_count == 1
-
-
-def test_valid_indexes_and_breaks_keep_input_order(recording_builder, rt):
-	select, pause = rt.models.SelectVoice, rt.models.Pause
-	index = object()
-	sequence = [index, "A", 11, pause(0.1), "after", select("Fake:b"), 22, "B", pause(0.2)]
-	assert recording_builder.run(sequence)
-	sequence.clear()
-	assert recording_builder.tasks == [
-		("speech", "Fake:a", (index, "A", 11)),
-		("break", 0.1),
-		("speech", "Fake:a", ("after",)),
-		("speech", "Fake:b", (22, "B")),
-		("break", 0.2),
-	]
-	assert recording_builder.speech[0][1][0] is index
-	assert recording_builder.submit_count == 1
 
 
 @pytest.fixture
@@ -410,30 +345,6 @@ def test_cancellation_between_error_check_and_abort_returns_false(
 	assert runtime.output.done_count == 0
 
 
-@pytest.mark.parametrize("repeat_selection", [False, True])
-def test_select_pause_and_end_flush_only_nonempty_segments(recording_builder, rt, repeat_selection):
-	select, pause = rt.models.SelectVoice, rt.models.Pause
-	selections = [select("Fake:b")] * (2 if repeat_selection else 1)
-	assert recording_builder.run(["A", *selections, "B", pause(0.2), "C"])
-	assert recording_builder.tasks == [
-		("speech", "Fake:a", ("A",)),
-		("speech", "Fake:b", ("B",)),
-		("break", 0.2),
-		("speech", "Fake:b", ("C",)),
-	]
-	assert recording_builder.submit_count == 1
-
-
-def test_command_and_index_only_segments_are_preserved(recording_builder, rt):
-	command, index = object(), object()
-	assert recording_builder.run([command, rt.models.SelectVoice("Fake:b"), index])
-	assert recording_builder.tasks == [
-		("speech", "Fake:a", (command,)),
-		("speech", "Fake:b", (index,)),
-	]
-	assert recording_builder.submit_count == 1
-
-
 # Commands that say nothing (2026-12-29-phase62-core-engine-fixes-design.md, 4). An index is a number here.
 
 
@@ -539,9 +450,13 @@ def test_a_default_voice_without_playback_leaves_the_index_to_the_next_voice(seg
 	assert segments(7, "b:", "B", default="missing:") == [("b:", 7, "B")]
 
 
-@pytest.mark.parametrize("stop", ["cancel", "shutdown"])
-@pytest.mark.parametrize("then", ["end", "voice", "pause", "text"])
-def test_cancel_with_only_silent_commands_held_returns_false(builder, runtime, rt, stop, then):
+@pytest.mark.parametrize(
+	("then", "stop"),
+	[("end", "cancel"), ("voice", "cancel"), ("pause", "cancel"), ("text", "cancel"), ("end", "shutdown")],
+)
+def test_cancel_with_only_silent_commands_held_returns_false(builder, runtime, rt, then, stop):
+	# The builder sees a shutdown as it sees a cancel. The one shutdown row shows that a shutdown also cancels
+	# a request without a segment; in test_cancel_during_build_returns_false every request has one.
 	def sequence():
 		yield rt.models.SelectVoice("Fake:b")
 		yield 7

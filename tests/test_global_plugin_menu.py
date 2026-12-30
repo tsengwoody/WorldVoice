@@ -130,13 +130,13 @@ def test_a_profile_switch_resyncs_the_pipeline_scope(monkeypatch):
 	assert (env.calls, env.logged) == ([("resync",)], [])
 
 
-@pytest.mark.parametrize("factory_defaults", [False, True])
-def test_a_reset_resyncs_at_once_and_patches_say_all_later(monkeypatch, factory_defaults):
+def test_a_reset_resyncs_at_once_and_patches_say_all_later(monkeypatch):
 	# NVDA notifies in the middle of the reset and gives say-all its own functions after that, so the
 	# patch waits in the queue that runs once the reset is over (core.resetConfiguration).
 	env = plugin(monkeypatch)
 	env.calls.clear()
-	env.config.post_configReset.notify(factoryDefaults=factory_defaults)
+	# The handler takes no argument, so it cannot tell a reset to the factory defaults from another.
+	env.config.post_configReset.notify(factoryDefaults=True)
 	assert env.logged == []
 	resynced, (name, queue, queued) = env.calls
 	assert (resynced, name, queue) == (("resync",), "queue", "event queue")
@@ -219,7 +219,8 @@ def test_log_script_switches_the_pipeline_log(monkeypatch, enabled):
 	[("popupSpeechSettingsDialog", False), ("switchLogRecord", False), ("switchLogRecord", True)],
 )
 def test_secure_mode_blocks_the_scripts(monkeypatch, name, log_enabled):
-	# The menu is missing there, but a gesture the user assigned still reaches the script.
+	# The menu is missing there, but a gesture the user assigned still reaches the script. The log
+	# script has a branch to turn the log on and one to turn it off; neither may run.
 	env = plugin(monkeypatch, secure=True, log_enabled=log_enabled)
 	env.calls.clear()
 	getattr(env.plugin, f"script_{name}")(None)

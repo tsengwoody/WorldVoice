@@ -171,22 +171,23 @@ def test_global_wait_change_reaches_the_voice_manager(monkeypatch):
 	synth.globalWaitFactor = 30
 
 
-@pytest.mark.parametrize(("consistent", "name"), [(True, "volume")])
-def test_voice_parameters_commit_and_follow_the_consistency_policy(monkeypatch, name, consistent):
-	conf = worldvoice_conf(autoLanguageSwitching={"keepMainLocaleParameterConsistent": consistent})
+def test_voice_parameters_commit_and_follow_the_consistency_policy(monkeypatch):
+	# Every setter goes through one method. With the policy off nothing follows the commit:
+	# test_parameter_getters_read_the_main_voice.
+	conf = worldvoice_conf(autoLanguageSwitching={"keepMainLocaleParameterConsistent": True})
 	synth_class, _ = load_synth(monkeypatch, conf)
 	synth = object.__new__(synth_class)
 	calls = []
 	instance = types.SimpleNamespace(commit=lambda: calls.append("commit"))
 	synth._voiceManager = types.SimpleNamespace(
 		default_voice_instance=instance,
-		parameter_consistency=types.SimpleNamespace(enabled=consistent),
+		parameter_consistency=types.SimpleNamespace(enabled=True),
 		on_voice_parameter_consistent=lambda voice: calls.append(("consistent", voice)),
 	)
 	# The AST-loaded class has no NVDA auto-property metaclass; call the setter itself.
-	getattr(synth, f"_set_{name}")(42)
-	assert getattr(instance, name) == 42
-	assert calls == ["commit"] + ([("consistent", instance)] if consistent else [])
+	synth._set_volume(42)
+	assert instance.volume == 42
+	assert calls == ["commit", ("consistent", instance)]
 
 
 @pytest.mark.parametrize(

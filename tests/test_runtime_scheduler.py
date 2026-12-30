@@ -141,33 +141,16 @@ def test_trailing_break_delays_completion(manager, port, output, rt):
 	assert output.wait_done() == 1
 
 
-@pytest.mark.parametrize("failure_at", ["activate", "speak"])
-def test_failure_stops_playback_and_completes_once(manager, port, output, scheduler, failure_at):
-	other = FakePlayback()
-
-	def fail():
-		raise ValueError(failure_at)
-
-	setattr(port, "on_" + failure_at, fail)
-	request = manager.new_request()
-	first = manager.append_speech(request, port, "Fake:a", ("one",))
-	second = manager.append_speech(request, other, "Fake:b", ("two",))
-	assert manager.submit_request(request)
-	with pytest.raises(ValueError, match=failure_at):
-		first.result(WAIT_TIMEOUT)
-	assert output.wait_done() == 1
-	with pytest.raises(CancelledError):
-		second.result(WAIT_TIMEOUT)
-	manager._q.join()
-	assert request.state is scheduler.RequestState.FAILED
-	assert request.token.is_cancelled()
-	assert request.remaining == 0
-	assert port.cancel_count == 1
-	assert not other.entered.is_set()
-
-
 @pytest.mark.parametrize(("failure_at", "reported"), [("activate", []), ("speak", [1])])
-def test_a_failure_reports_no_further_index_and_done_once(manager, port, output, rt, failure_at, reported):
+def test_a_failure_stops_the_request_and_reports_done_once_and_no_further_index(
+	manager,
+	port,
+	output,
+	rt,
+	scheduler,
+	failure_at,
+	reported,
+):
 	# "When an engine fails" in docs/engine-interface.md. NVDA then waits until speech is cancelled.
 	other = FakePlayback()
 
@@ -177,13 +160,21 @@ def test_a_failure_reports_no_further_index_and_done_once(manager, port, output,
 
 	setattr(port, "on_" + failure_at, fail)
 	request = manager.new_request()
-	manager.append_speech(request, port, "Fake:a", ("one",))
+	first = manager.append_speech(request, port, "Fake:a", ("one",))
 	last = manager.append_speech(request, other, "Fake:b", ("two",))
 	assert manager.submit_request(request)
+	with pytest.raises(ValueError, match=failure_at):
+		first.result(WAIT_TIMEOUT)
 	assert output.wait_done() == 1
 	with pytest.raises(CancelledError):
 		last.result(WAIT_TIMEOUT)
 	manager._q.join()
+	# The failed engine is stopped once, and the voice behind it never starts.
+	assert request.state is scheduler.RequestState.FAILED
+	assert request.token.is_cancelled()
+	assert request.remaining == 0
+	assert port.cancel_count == 1
+	assert not other.entered.is_set()
 	event(manager, rt, port, "INDEX", 2)
 	event(manager, rt, port)
 	assert output.indexes == reported
@@ -380,8 +371,8 @@ def test_old_epoch_events_are_discarded(manager, port, output, rt):
 	assert old_future.cancelled()
 
 
-@pytest.mark.parametrize("stop_count", [2])
-def test_all_concurrent_stops_finish_before_new_speech(manager, port, rt, output, stop_count):
+def test_all_concurrent_stops_finish_before_new_speech(manager, port, rt, output):
+	stop_count = 2
 	speech(manager, port)
 	entered = [Event() for _ in range(stop_count)]
 	release = [Event() for _ in range(stop_count)]

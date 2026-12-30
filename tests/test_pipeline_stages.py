@@ -519,15 +519,6 @@ def test_is_internal_break(monkeypatch, name, expected):
 	assert module.is_internal_break(getattr(module, name)(10)) is expected
 
 
-def test_a_synth_without_roles_gets_a_plain_space_pause(monkeypatch):
-	settings = pause_settings("value", 0)
-	settings.scaled_unspaced_script_space_wait = lambda: 10
-	module, BreakCommand = load_pipeline_module(monkeypatch, settings)
-	monkeypatch.setattr(module.registry, "current_context", lambda: module.GENERIC_CONTEXT)
-	result = registered_pipeline(monkeypatch, module).apply(["中文 日本"])
-	assert [(type(item), item.time) for item in result if not isinstance(item, str)] == [(BreakCommand, 10)]
-
-
 # Review I1, decided by the user (2026-11-10, option b): a number wrapped for a specific number language
 # at its item's edge does not hide the item boundary. With the wrappers taken out, the stages give what
 # the same items give under "main", where the stages wrap nothing.

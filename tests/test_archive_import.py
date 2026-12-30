@@ -113,6 +113,8 @@ def test_only_the_list_is_flushed_and_it_appears_complete(imported, workspace, m
 		flushed = os.fstat(handle)
 		files = [path for path in (workspace / "_import").rglob("*") if path.is_file()]
 		done.extend(path.name for path in files if os.path.samestat(flushed, path.stat()))
+		# Windows is asked to write what the file holds now, not what Python still keeps for it.
+		assert json.loads((workspace / "_import/1/files.part").read_text(encoding="utf-8"))["files"]
 
 	monkeypatch.setattr(os, "fsync", record_flush)
 	monkeypatch.setattr(os, "replace", record_replace)
@@ -330,6 +332,8 @@ def test_a_number_is_not_used_again_while_anything_has_it(imported, workspace):
 		({"VE/VE/extra.py": "x", "VE/VE/driver/voice.syn": "x"}, PACKAGE, ["1", "2"]),
 		({"IBM/IBM/__init__.py": "x"}, PACKAGE, ["1", "2"]),
 		({"VE/VE/a.py": "x"}, {"VE/tools/__init__.py": "x"}, ["1", "2"]),
+		# A Python file beside the package is no part of it, so the update would not remove it.
+		({"VE/tools/a.py": "x"}, PACKAGE, ["1", "2"]),
 	],
 )
 def test_an_earlier_import_goes_when_the_new_one_covers_it(imported, workspace, first, second, left):
@@ -871,6 +875,20 @@ def test_an_import_with_a_damaged_list_waits_until_the_file_is_imported_again(
 		((level, message),) = log.lines
 		assert level == "warning"
 		assert message.startswith("VE has to be imported again: files.json is missing or damaged: ")
+
+	imported(PACKAGE)
+	assert start() == ([], set())
+	assert contents(workspace) == UPDATED
+
+
+def test_a_list_that_is_no_text_is_damaged_too(imported, start, workspace, log):
+	# Python has another error for bytes that are no UTF-8 than for text that is no JSON.
+	imported(PACKAGE)
+	(workspace / "_import/1/files.json").write_bytes(b"\xff\xfe")
+	assert start() == ([("VE", [])], set())
+	((level, message),) = log.lines
+	assert level == "warning"
+	assert message.startswith("VE has to be imported again: files.json is missing or damaged: ")
 
 	imported(PACKAGE)
 	assert start() == ([], set())
