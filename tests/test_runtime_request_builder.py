@@ -450,13 +450,17 @@ def test_a_default_voice_without_playback_leaves_the_index_to_the_next_voice(seg
 	assert segments(7, "b:", "B", default="missing:") == [("b:", 7, "B")]
 
 
-@pytest.mark.parametrize("then", ["end", "voice", "pause", "text"])
-def test_cancel_with_only_silent_commands_held_returns_false(builder, runtime, rt, then):
-	# The builder sees a shutdown as it sees a cancel; test_cancel_during_build_returns_false has both.
+@pytest.mark.parametrize(
+	("then", "stop"),
+	[("end", "cancel"), ("voice", "cancel"), ("pause", "cancel"), ("text", "cancel"), ("end", "shutdown")],
+)
+def test_cancel_with_only_silent_commands_held_returns_false(builder, runtime, rt, then, stop):
+	# The builder sees a shutdown as it sees a cancel. The one shutdown row shows that a shutdown also cancels
+	# a request without a segment; in test_cancel_during_build_returns_false every request has one.
 	def sequence():
 		yield rt.models.SelectVoice("Fake:b")
 		yield 7
-		runtime.manager.cancel()
+		getattr(runtime.manager, stop)()
 		if then == "voice":
 			yield rt.models.SelectVoice("Fake:a")
 		elif then == "pause":
