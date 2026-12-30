@@ -1,7 +1,9 @@
 # Phase 68 測試清理第 5 輪：C 組紀錄
 
-日期：2026-12-30。分支 `phase68c-test-clean5`，從 `0dcb00be` 開始，11 個 `test:` commit。
-範圍：設定、面板、語音與角色、引擎登錄與檔案匯入、守門測試、工具，共 48 個測試檔。48 個檔案都讀過，改了其中 7 個。只動 `tests/`。
+日期：2026-12-30。分支 `phase68c-test-clean5`，從 `0dcb00be` 開始，12 個 `test:` commit。
+範圍：設定、面板、語音與角色、引擎登錄與檔案匯入、守門測試、工具，共 48 個測試檔。48 個檔案都讀過，改了其中 8 個。只動 `tests/`。
+
+下功夫的程度不一樣：自動改壞做了 14 個模組（第 6 節），是上一輪之後測試增加最多的地方；其餘的測試檔只是讀過，沒有改壞，也沒有從中移除測試。
 
 ## 1. 數量
 
@@ -13,7 +15,7 @@
 | 新增 | 3 |
 | 清理後 | 1073 |
 
-另有 7 個測試內容不變，只是 id 變了，列在第 2 節各表下方。
+另有 8 個測試內容不變，只是 id 變了，列在第 2 節各表下方和 2.8。
 
 這一組能再拿掉的不多。上一輪之後新增的測試大多各有自己的規則；這次拿掉的幾乎都是表格裡走同一條路的列。兩個匯入的測試檔沒有移除任何測試。
 
@@ -89,6 +91,10 @@ id 變了：最後這個表的 id 是列的編號。拿掉兩列後，後面的�
   - `test_the_old_engine_comes_back_when_the_list_of_a_half_placed_import_is_damaged` 的 `"[]"` 那一列和空字串那一列在這個情境裡走同一條路。
   - `test_an_import_inside_an_archive_is_left_out[_import]` 被 `[_IMPORT]` 涵蓋。
 
+### 2.8 `tests/test_worldvoice_pipeline_settings.py`（18 → 18）
+
+沒有移除。`test_voice_parameters_commit_and_follow_the_consistency_policy` 的表格在上一輪只剩 `[True-volume]` 一列，測試裡卻還按參數選預期結果。改成沒有參數的測試，id 少了 `[True-volume]`。手寫改壞 3 處（不通知其他語音、不看設定一律通知、不儲存），改之前和改之後抓到的測試相同。
+
 ## 3. 原本想移除、因為改壞的結果而留下的測試
 
 - `test_settings_panels.py::test_the_title_shows_any_profile_name_as_it_is[a (b) & c]`：把標題裡的 `&` 變成兩個，只有這一列抓得到。
@@ -130,8 +136,8 @@ id 變了：最後這個表的 id 是列的編號。拿掉兩列後，後面的�
 ## 6. 執行過的檢查與結果
 
 - 清理前：48 個檔案收集到 1125 個，`1124 passed, 1 skipped in 48.95s`。
-- 清理後：48 個檔案 `1072 passed, 1 skipped in 72.21s`（同時記錄涵蓋範圍）。跳過的那一個需要 Windows。
-- id：每個 commit 之後都比對收集到的 id。最後和清理前相比消失 63 個、出現 11 個，都列在第 2 節和第 5 節（63 = 移除 54 + 合併的 2 + 改名的 7；11 = 新增 3 + 合併成的 1 + 改名的 7）。
+- 清理後：48 個檔案 `1072 passed, 1 skipped in 68.32s`（同時記錄涵蓋範圍）。跳過的那一個需要 Windows。
+- id：每個 commit 之後都比對收集到的 id。最後和清理前相比消失 64 個、出現 12 個，都列在第 2 節和第 5 節（64 = 移除 54 + 合併的 2 + 改名的 8；12 = 新增 3 + 合併成的 1 + 改名的 8）。
 - 涵蓋範圍：C 組的測試在基準的兩輪都執行 6758 條 arc，清理後執行同樣的 6758 條，`lost: 0`。
 - 完整的匯入搜尋：`ARCHIVE_IMPORT_SEARCH=full python3 -m pytest -q -p no:cacheprovider tests/test_archive_import_interruptions.py`，`104 passed in 70.82s`。
 - `prek run --all-files` 全部 Passed；`git diff --check 0dcb00be..HEAD` 沒有輸出；工作目錄乾淨。
@@ -155,6 +161,6 @@ id 變了：最後這個表的 id 是列的編號。拿掉兩列後，後面的�
   | `engineRegistry/archive_import.py` | 306 | 292 | 沒有移除 |
 
   沒抓到的多半是翻譯字串、版面常數和記錄文字；每一批只跑部分測試檔，所以沒抓到不等於整套測試抓不到。`archive_import.py` 是 `test_archive_import.py` 抓到 290 處，剩下 16 處再加上 `test_archive_import_interruptions.py` 重跑，多抓到 2 處。
-- 手寫改壞 54 種。清理前的測試抓到 51 種。清理後的測試抓到 53 種：多了第 5 節補上的 3 種；少的 1 種是 2.6 寫明的 SAPI5 那一種。
+- 手寫改壞 57 種。清理前的測試抓到 54 種。清理後的測試抓到 56 種：多了第 5 節第 2 到 4 項補上的 3 種；少的 1 種是 2.6 寫明的 SAPI5 那一種。第 5 節第 1 項的缺口是自動改壞找到的，新測試另外用一處改壞確認會失敗。
 - 12 月 30 日 11:40（UTC）我的改壞程序被別組的指令誤停，scratch 副本裡留下一個改壞的 `panels/role.py`。那段時間記下的 10 筆 `discovery.py` 結果已丟棄，`role.py` 和 `discovery.py` 兩批都重跑完成，本紀錄只用重跑後的結果。
 - 沒有做的：整套測試（只跑 C 組的 48 個檔案）、引擎套件的測試、Windows 上的檢查。
