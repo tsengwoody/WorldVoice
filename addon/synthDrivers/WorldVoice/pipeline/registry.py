@@ -167,13 +167,16 @@ def run_stages(
 	Each stage gets a copy, so one that changes its input and then fails changes nothing. Its result is
 	read into a list here, because a generator raises only while it is read. The first failure of a
 	stage's outage is logged; its next success ends the outage.
+
+	The stages tell the pauses apart by class, for every synth. A synth other than WorldVoice gets
+	plain breaks, made after the last stage and outside any stage, so also when a stage fails.
 	"""
 	sequence = list(speech_sequence)
 	for stage in stages:
 		try:
-			result = _run_logged(stage.log_key, stage.fn, list(sequence), settings, ctx, stage.switches)
-			# Only WorldVoice tells the pauses apart; another synth gets plain breaks.
-			sequence = list(result) if ctx.supports_roles else _plain_breaks(result)
+			sequence = list(
+				_run_logged(stage.log_key, stage.fn, list(sequence), settings, ctx, stage.switches),
+			)
 		except Exception:
 			if stage.outage.begins():
 				# The function's name: two stages share a log key.
@@ -184,7 +187,7 @@ def run_stages(
 				)
 		else:
 			stage.outage.ends()
-	return sequence
+	return sequence if ctx.supports_roles else _plain_breaks(sequence)
 
 
 _settings_outage = _Outage()

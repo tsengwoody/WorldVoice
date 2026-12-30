@@ -479,9 +479,24 @@ def test_a_failing_stage_leaves_another_synth_only_plain_breaks(monkeypatch, rol
 
 	stages = [module.Stage("speech_viewer", function) for function in (pausing, failing, looking)]
 	result = registered_pipeline(monkeypatch, module, stages).apply(["a"])
-	expected = module.NumberBreakCommand if roles else BreakCommand
-	# The stages after it, whose input the pipeline log shows, get the breaks the synth gets.
-	assert [type(item) for item in seen] == [type(item) for item in result] == [str, expected]
+	# The stages after it tell the pauses apart; only the synth gets plain ones.
+	assert [type(item) for item in seen] == [str, module.NumberBreakCommand]
+	assert [type(item) for item in result] == [str, module.NumberBreakCommand if roles else BreakCommand]
+
+
+def test_another_synth_gets_plain_breaks_when_every_stage_fails(monkeypatch):
+	# NVDA's speechXml drops the rest of the text at a command it does not know.
+	module, BreakCommand = load_pipeline_module(monkeypatch, punctuation_settings(0))
+	recorded_errors(monkeypatch, module)
+	monkeypatch.setattr(module.registry, "current_context", lambda: module.GENERIC_CONTEXT)
+
+	def failing(sequence, settings, ctx):
+		raise RuntimeError("a bug in the stage")
+
+	stages = [module.Stage(stage.log_key, failing) for stage in module.STAGES]
+	result = registered_pipeline(monkeypatch, module, stages).apply(["a", module.NumberBreakCommand(10)])
+	assert [type(item) for item in result] == [str, BreakCommand]
+	assert result[1].time == 10
 
 
 # Which breaks language detection reads through: the pauses a stage puts inside one NVDA item
@@ -747,10 +762,7 @@ def test_detection_keeps_the_commands_detection_adds(monkeypatch):
 	assert wrapped_shape(module, result) == ["1", ("lang", "zh_TW"), "中"]
 
 
-# Edge breaks for other synths (number-edge-pause spec D3).
-
-
-def test_plain_breaks_mark_only_edge_breaks(monkeypatch):
+def test_plain_breaks_keep_the_times(monkeypatch):
 	module, BreakCommand = load_pipeline_module(monkeypatch, punctuation_settings(0))
 	sequence = [
 		module.NumberEdgeBreakCommand(10),
@@ -760,19 +772,6 @@ def test_plain_breaks_mark_only_edge_breaks(monkeypatch):
 		"x",
 	]
 	result = module._plain_breaks(sequence)
-	assert all(type(item) is BreakCommand for item in result[:4])
+	assert [type(item) for item in result] == [BreakCommand] * 4 + [str]
 	assert [item.time for item in result[:4]] == [10, 10, 20, 5]
-	assert [getattr(item, "worldvoice_number_edge", False) for item in result[:4]] == [
-		True,
-		False,
-		False,
-		False,
-	]
-	# The output of every stage is made plain again: a marked break stays marked.
-	again = module._plain_breaks(result)
-	assert [getattr(item, "worldvoice_number_edge", False) for item in again[:4]] == [
-		True,
-		False,
-		False,
-		False,
-	]
+	assert result[4] == "x"

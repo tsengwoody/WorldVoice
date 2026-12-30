@@ -5,11 +5,12 @@ example: settings are fresh per example and no state carries over.
 """
 
 import sys
+from dataclasses import replace
 from itertools import pairwise
 from types import SimpleNamespace
 
 import pytest
-from hypothesis import HealthCheck, given, settings, strategies as st
+from hypothesis import HealthCheck, example, given, settings, strategies as st
 from pipeline_harness import (
 	load_pipeline_module,
 	punctuation_settings,
@@ -367,3 +368,58 @@ def test_property_merge_keeps_the_longest(env, data):
 			]
 		else:
 			assert len(after) == len(before) and all(a is b for a, b in zip(after, before))
+
+
+BREAK, UTTERANCE_END = "BREAK", "END"
+
+
+@settings(SHARED_ENV, max_examples=300)
+@given(
+	items=st.lists(
+		st.one_of(
+			st.text(alphabet="012.,:-aZ第章。 ", max_size=8),
+			st.sampled_from([BREAK, UTTERANCE_END]),
+		),
+		max_size=5,
+	),
+	mode=MODES,
+	size=st.integers(0, 4),
+	wait=st.sampled_from([0, 10]),
+	chars=st.sampled_from(["", ".,", "。.:-"]),
+	remove=st.booleans(),
+	item=st.sampled_from([0, 10, 60]),
+	unspaced=st.sampled_from([0, 10]),
+	segment=st.sampled_from([0, 3]),
+)
+@example(["18.0.0"], "none", 3, 10, ".,", True, 0, 0, 0)
+@example(["0..0"], "none", 3, 10, ".,", True, 0, 0, 0)
+def test_property_another_synth_pauses_where_worldvoice_does(
+	env,
+	items,
+	mode,
+	size,
+	wait,
+	chars,
+	remove,
+	item,
+	unspaced,
+	segment,
+):
+	# Scope "all": the same text and settings, and no number language, as another synth has none.
+	module = env.module
+	stage_input = make_settings(mode, size, wait, chars, remove, 50, item, unspaced)
+	stage_input.segment_length = segment
+	stage_input.scaled_segment_wait = lambda: 20
+	commands = {
+		BREAK: lambda: env.BreakCommand(30),
+		UTTERANCE_END: sys.modules["speech.commands"].EndUtteranceCommand,
+	}
+	sequence = [commands[entry]() if entry in commands else entry for entry in items]
+	other = module.GENERIC_CONTEXT
+	worldvoice = replace(other, supports_roles=True, number_language="default")
+	spoken = module.run_stages(sequence, stage_input, other, module.STAGES)
+	expected = module.run_stages(sequence, stage_input, worldvoice, module.STAGES)
+	assert shape(spoken) == [
+		("BreakCommand", entry.time) if isinstance(entry, env.BreakCommand) else shape([entry])[0]
+		for entry in expected
+	]

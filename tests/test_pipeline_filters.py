@@ -488,10 +488,9 @@ UNNAMED_SYMBOL_ROWS = [
 	(True, False, ["12", NB10, ".", NB10, "5"]),
 	# Removal drops the mark and the number break after it (final review M2): one pause, not two.
 	(True, True, ["12", NB10, "5"]),
-	# Another synthesizer (scope "all") gets plain breaks from every stage, so the punctuation
-	# stage cannot tell the number breaks from any other break: a known limit (spec 6.4.1).
+	# Another synthesizer (scope "all") pauses at the same places, with NVDA's plain breaks.
 	(False, False, ["12", B10, ".", B10, "5"]),
-	(False, True, ["12", B10, B10, "5"]),
+	(False, True, ["12", B10, "5"]),
 ]
 
 

@@ -1,5 +1,5 @@
-"""The pauses the stages add, how an edge break next to a number stays recognizable, and how
-pauses that meet around one are merged."""
+"""The pauses the stages add, how pauses that meet around an edge break next to a number are merged,
+and the plain pauses another synth gets."""
 
 from collections.abc import Iterable, Iterator
 
@@ -24,27 +24,12 @@ class NumberItemEdgeBreakCommand(NumberEdgeBreakCommand):
 	next."""
 
 
-# Set on the plain BreakCommand another synth gets for a NumberEdgeBreakCommand (_plain_breaks), so
-# the item and punctuation stages still tell an edge break apart: _ITEM_EDGE for one at an item's
-# start or end, True for any other.
-_EDGE_MARKER = "worldvoice_number_edge"
-_ITEM_EDGE = "item"
-
-
-def _edge_kind(command: SpeechCmd) -> bool | str:
-	if isinstance(command, NumberItemEdgeBreakCommand):
-		return _ITEM_EDGE
-	if isinstance(command, NumberEdgeBreakCommand):
-		return True
-	return getattr(command, _EDGE_MARKER, False)
-
-
 def _is_edge_break(command: SpeechCmd) -> bool:
-	return bool(_edge_kind(command))
+	return isinstance(command, NumberEdgeBreakCommand)
 
 
 def _is_item_edge_break(command: SpeechCmd) -> bool:
-	return _edge_kind(command) == _ITEM_EDGE
+	return isinstance(command, NumberItemEdgeBreakCommand)
 
 
 class PunctuationBreakCommand(BreakCommand):
@@ -103,20 +88,9 @@ def _merged_run(run: list[SpeechCmd]) -> list[SpeechCmd]:
 
 
 def _plain_breaks(speech_sequence: Iterable[SpeechCmd]) -> list[SpeechCmd]:
-	"""The sequence with each BreakCommand subclass replaced by a plain BreakCommand.
+	"""The sequence with a plain BreakCommand of the same time for each break.
 
 	NVDA's speechXml, which OneCore uses, finds a command's converter by its class name and
-	drops the rest of the utterance at a command it has none for. A break made from an edge break
-	(or from a plain one already marked) carries _EDGE_MARKER, so the item and punctuation stages
-	still tell it apart. NVDA's BreakCommand has no __slots__ and its __eq__ reads only type and
-	time, and the synths read only .time, so the attribute is invisible to them.
+	drops the rest of the utterance at a command it has none for.
 	"""
-	return [_plain_break(item) if isinstance(item, BreakCommand) else item for item in speech_sequence]
-
-
-def _plain_break(command: BreakCommand) -> BreakCommand:
-	plain = BreakCommand(command.time)
-	kind = _edge_kind(command)
-	if kind:
-		setattr(plain, _EDGE_MARKER, kind)
-	return plain
+	return [BreakCommand(item.time) if isinstance(item, BreakCommand) else item for item in speech_sequence]

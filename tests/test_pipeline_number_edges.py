@@ -75,7 +75,7 @@ def shape(sequence):
 		elif isinstance(item, module.PunctuationBreakCommand):
 			result.append(("PB", item.time))
 		elif isinstance(item, BreakCommand):
-			result.append(("B*" if getattr(item, "worldvoice_number_edge", False) else "B", item.time))
+			result.append(("B", item.time))
 		elif type(item).__name__ in UTTERANCE_ENDS:
 			result.append(UTTERANCE_ENDS[type(item).__name__])
 		elif hasattr(item, "lang"):
@@ -481,22 +481,22 @@ def run_filter(monkeypatch, sequence, options, ctx_of):
 	[(["第3章"], "default"), (lambda module: [module.WVLangChangeCommand("en"), "第3章"], "en")],
 	ids=["29", "30"],
 )
-def test_other_synths_get_marked_edge_breaks(monkeypatch, sequence, numlan):
-	# Spec D3: another synth gets plain breaks, and the WorldVoice language command is dropped.
+def test_other_synths_get_plain_edge_breaks(monkeypatch, sequence, numlan):
+	# Another synth gets plain breaks, and the WorldVoice language command is dropped.
 	result = run_filter(monkeypatch, sequence, {}, lambda module: context(module, numlan, roles=False))
-	assert result == ["第", ("B*", 10), "3", ("B*", 10), "章"]
+	assert result == ["第", B10, "3", B10, "章"]
 
 
 @pytest.mark.parametrize(
 	("sequence", "item", "expected"),
 	[
-		(["第3", "章"], 0, ["第", ("B*", 10), "3", ("B*", 10), "章"]),
-		(["第3", "章"], 10, ["第", ("B*", 10), "3", ("B", 10), "章"]),
+		(["第3", "章"], 0, ["第", B10, "3", B10, "章"]),
+		(["第3", "章"], 10, ["第", B10, "3", B10, "章"]),
 	],
 	ids=["end-item0", "end-item10"],
 )
-def test_other_synths_get_edge_breaks_across_items(monkeypatch, sequence, item, expected):
-	# The item stage tells an edge break at an item's start or end apart on a plain break too.
+def test_other_synths_get_plain_edge_breaks_across_items(monkeypatch, sequence, item, expected):
+	# The item break takes the place of the edge break at the item's end, as for WorldVoice.
 	result = run_filter(monkeypatch, sequence, {"item": item}, lambda module: context(module, roles=False))
 	assert result == expected
 
