@@ -1,50 +1,51 @@
+import importlib.util
 import os
-from zipfile import ZipFile, BadZipFile
-
-from logHandler import log
+from zipfile import BadZipFile
 
 import config
-import globalVars
+from logHandler import log
 
 
-def _extract_core_archive(archive_path, workspace_path):
-	log.info(f"Found '{os.path.basename(archive_path)}', preparing to extract to '{workspace_path}'")
+def _loadByPath(name, *parts):
+	path = os.path.join(os.path.dirname(__file__), *parts)
+	spec = importlib.util.spec_from_file_location(name, path)
+	module = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(module)
+	return module
+
+
+def _loadCoreArchive():
+	# Load by path: during installation an older `generics` may already be imported.
+	return _loadByPath("_worldvoice_install_core_archive", "generics", "coreArchive.py")
+
+
+def _workspacePath():
+	# Load by path too: the add-on being installed is not importable yet.
+	module = _loadByPath("_worldvoice_install_workspace", "synthDrivers", "WorldVoice", "workspace.py")
+	return module.workspace_path()
+
+
+def _extractCoreArchive(archivePath, workspacePath):
+	log.info(f"Found '{os.path.basename(archivePath)}', preparing to extract to '{workspacePath}'")
 
 	try:
-		with ZipFile(archive_path, 'r') as core_file:
-			try:
-				core_file.testzip()
-			except (BadZipFile, RuntimeError) as e:
-				log.error(f"Cannot extract corrupted archive '{os.path.basename(archive_path)}': {e}")
-				return
-
-			skipped_files = []
-			for member in core_file.infolist():
-				try:
-					core_file.extract(member, path=workspace_path)
-				except Exception as e:
-					# Catching a broad Exception is intentional. Locked files (e.g., in-use DLLs)
-					# can raise different errors on different OSes. This safely skips them.
-					log.warning(f"Could not extract '{member.filename}' (likely in use): {e}")
-					skipped_files.append(member.filename)
-
-			if skipped_files:
-				log.warning(f"Update complete. Skipped {len(skipped_files)} in-use file(s): {skipped_files}")
-			else:
-				log.info("All components extracted successfully.")
-
+		_loadCoreArchive().extractCoreArchive(archivePath, workspacePath)
+	except BadZipFile as e:
+		log.error(f"Cannot extract corrupted archive '{os.path.basename(archivePath)}': {e}")
 	except Exception:
 		# Catch any other unexpected errors during I/O or ZipFile init.
-		log.exception(f"An unexpected error occurred while processing '{os.path.basename(archive_path)}'")
+		log.exception(f"An unexpected error occurred while processing '{os.path.basename(archivePath)}'")
 
 	finally:
 		# The source archive must be removed regardless of success or failure
 		# to prevent re-installation on every startup.
 		try:
-			os.remove(archive_path)
-			log.info(f"Source archive '{os.path.basename(archive_path)}' removed.")
+			os.remove(archivePath)
+			log.info(f"Source archive '{os.path.basename(archivePath)}' removed.")
 		except OSError as e:
-			log.warning(f"Could not remove source archive '{os.path.basename(archive_path)}' (it may be locked): {e}")
+			log.warning(
+				f"Could not remove source archive '{os.path.basename(archivePath)}' (it may be locked): {e}",
+			)
 
 
 def onInstall():
@@ -59,29 +60,30 @@ def onInstall():
 	"""
 	log.info("Checking for WorldVoice core components to install/update...")
 
-	# For a first-time install, set a default configuration value.
 	if "WorldVoice" not in config.conf:
 		log.info("First-time installation: setting default configuration.")
+		# WorldVoice detects languages itself and inserts WVLangChangeCommand. With NVDA's
+		# automatic language switching on, NVDA would add its own LangChangeCommand set from
+		# document markup on top. Turn it off once; users may turn it back on, and WorldVoice
+		# honours both command types.
 		config.conf["speech"]["autoLanguageSwitching"] = False
 
-	core_dir = os.path.join(os.path.dirname(__file__), "core")
-	workspace_path = os.path.join(globalVars.appArgs.configPath, "WorldVoice-workspace")
-	if not os.path.isdir(core_dir):
+	coreDir = os.path.join(os.path.dirname(__file__), "core")
+	if not os.path.isdir(coreDir):
 		return
 
-	core_zip_paths = sorted(
-		os.path.join(core_dir, name)
-		for name in os.listdir(core_dir)
-		if name.lower().endswith(".zip")
+	coreZipPaths = sorted(
+		os.path.join(coreDir, name) for name in os.listdir(coreDir) if name.lower().endswith(".zip")
 	)
-	if not core_zip_paths:
+	if not coreZipPaths:
 		return
 
+	workspacePath = _workspacePath()
 	try:
-		os.makedirs(workspace_path, exist_ok=True)
+		os.makedirs(workspacePath, exist_ok=True)
 	except Exception:
-		log.exception(f"An unexpected error occurred while preparing '{workspace_path}'")
+		log.exception(f"An unexpected error occurred while preparing '{workspacePath}'")
 		return
 
-	for archive_path in core_zip_paths:
-		_extract_core_archive(archive_path, workspace_path)
+	for archivePath in coreZipPaths:
+		_extractCoreArchive(archivePath, workspacePath)

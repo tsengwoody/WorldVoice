@@ -1,111 +1,91 @@
-from collections import OrderedDict
-import importlib
 import os
-import re
 import sys
-import time
+from collections import OrderedDict
 from typing import Any
 
 import addonHandler
-from autoSettingsUtils.driverSetting import BooleanDriverSetting, DriverSetting, NumericDriverSetting
-from autoSettingsUtils.utils import StringParameterInfo
 import config
 import extensionPoints
 import gui
 import languageHandler
-from logHandler import log as nvdaLog
 import speech
-from speech.commands import IndexCommand, CharacterModeCommand, LangChangeCommand, BreakCommand, PitchCommand, RateCommand, VolumeCommand, SpeechCommand
+import versionInfo
+from autoSettingsUtils.driverSetting import BooleanDriverSetting, DriverSetting, NumericDriverSetting
+from autoSettingsUtils.utils import StringParameterInfo
+from logHandler import log as nvdaLog
+from speech.commands import (
+	BreakCommand,
+	CharacterModeCommand,
+	IndexCommand,
+	LangChangeCommand,
+	PitchCommand,
+	RateCommand,
+	VolumeCommand,
+)
 from speech.extensions import filter_speechSequence
-from synthDriverHandler import SynthDriver, synthIndexReached, synthDoneSpeaking
+from synthDriverHandler import (
+	SynthDriver as BaseSynthDriver,
+	changeVoice,
+	getSynth,
+	synthDoneSpeaking,
+	synthIndexReached,
+)
 
-from . import languageDetection
-from .engine import READY_ENGINE_CLASS
-from .pipeline import (
-	ignore_comma_between_number,
-	item_wait_factor,
-	inject_langchange_reorder,
+from .bridge.commands import normalizeNvdaCommands
+from .bridge.completionPolicies import CompletionPolicy
+from .bridge.indexLedger import IndexLedger
+from .bridge.nvdaEvents import NvdaEventBridge
+from .bringup import Teardown, patch_attribute, timed
+from .confspec import installConfspec
+from .engineRegistry import ready_engine_classes
+from .languageDetection.detector import LanguageDetector
+from .languageDetection.emojiNaming import add_emoji_names
+from .languageDetection.settings import detection_settings
+from .numberLanguage import FOLLOW
+from .pipeline.context import GENERIC_CONTEXT, SpeechContext
+from .pipeline.languageCommands import (
 	deduplicate_language_command,
+	inject_langchange_reorder,
 	lang_cmd_to_voice,
-	order_move_to_start_register,
-	listable,
 )
+from .pipeline.numberStages import detect_with_number_language
+from .pipeline.registry import listable, order_move_to_start_register
+from .pipeline.scope import pipeline_scope
 from .pipeline.settings import (
-	apply_worldvoice_pipeline,
-	clear_pipeline,
-	get_effective_pipeline_settings,
-	save_pipeline_settings,
+	NUMBER_LANGUAGE_CHOICES,
+	NUMBER_MODE_CHOICES,
+	PIPELINE_SETTINGS,
+	PUNCTUATION_SCOPE_CHOICES,
+	pipeline_settings,
 )
-from ._speechcommand import SplitCommand
-from .taskManager import TaskManager
-from .driver import Voice
-from .voiceManager import VoiceManager
-from .VoiceSettingsDialogs import WorldVoiceVoiceSettingsPanel
-
+from .runtime.requestBuilder import queue_speech_sequence
+from .runtime.scheduler import TaskManager
+from .runtime.voiceSettings import VoiceSettingsStore
+from .ui.voicePanel import WorldVoiceVoiceSettingsPanel
+from .voices.manager import VoiceManager
+from .voices.numberLanguageChoice import NumberLanguageChoice
+from .voices.settingsRepository import ConfigVoiceSettingsRepository
 
 _: Any
 
-base_dir = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-sys.path.insert(0, base_dir)
-from generics.speechSymbols.models import SpeechSymbols
+# The add-on root stays on sys.path although this package imports nothing from it: the
+# global plugin imports generics.coreArchive after importing this package.
+baseDir = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+if baseDir not in sys.path:
+	sys.path.insert(0, baseDir)
 
 addonHandler.initTranslation()
 
-config.conf.spec["WorldVoice"] = {
-	"autoLanguageSwitching": {
-		"ignoreNumbersInLanguageDetection": "boolean(default=false)",
-		"latinCharactersLanguage": "string(default=en)",
-		"CJKCharactersLanguage": "string(default=ja)",
-		"arabicCharactersLanguage": "string(default=ar)",
-		"DetectLanguageTiming": "string(default=after)",
-		"KeepMainLocaleVoiceConsistent": "boolean(default=true)",
-		"KeepMainLocaleParameterConsistent": "boolean(default=false)",
-		"KeepMainLocaleEngineConsistent": "boolean(default=true)",
-	},
-	"pipeline": {
-		"scope": "string(default=WorldVoice)",
-		"ignore_comma_between_number": "boolean(default=false)",
-		"number_mode": "string(default=value)",
-		"global_wait_factor": "integer(default=10,min=0,max=100)",
-		"number_wait_factor": "integer(default=10,min=0,max=100)",
-		"item_wait_factor": "integer(default=10,min=0,max=100)",
-		"sayall_wait_factor": "integer(default=10,min=0,max=100)",
-		"chinesespace_wait_factor": "integer(default=10,min=0,max=100)",
-	},
-	"role": {},
-	"engine": {
-		"__many__": "boolean(default=false)"
-	},
-	"log": {
-		"enable": "boolean(default=false)",
-		"ignore_comma_between_number": "boolean(default=false)",
-		"number_mode": "boolean(default=false)",
-		"number_language": "boolean(default=false)",
-		"number_wait_factor": "boolean(default=false)",
-		"item_wait_factor": "boolean(default=false)",
-		"chinesespace_wait_factor": "boolean(default=false)",
-		"speech_viewer": "boolean(default=false)",
-		"apply_speech_dictionaries": "boolean(default=false)",
-	},
-	"voices": {
-		"__many__": {
-			"variant": "string(default=None)",
-			"rate": "integer(default=50,min=0,max=100)",
-			"pitch": "integer(default=50,min=0,max=100)",
-			"volume": "integer(default=50,min=0,max=100)",
-			"waitfactor": "integer(default=0,min=0,max=10)",
-		}
-	}
-}
+installConfspec(config.conf)
 
 WVStart = extensionPoints.Action()
 WVEnd = extensionPoints.Action()
 
 
-class SynthDriver(SynthDriver):
+class SynthDriver(BaseSynthDriver):
 	name = "WorldVoice"
 	description = "WorldVoice"
-	supportedCommands = {
+	supportedCommands = {  # noqa: RUF012
 		IndexCommand,
 		CharacterModeCommand,
 		LangChangeCommand,
@@ -114,111 +94,63 @@ class SynthDriver(SynthDriver):
 		RateCommand,
 		VolumeCommand,
 	}
-	supportedNotifications = {synthIndexReached, synthDoneSpeaking}
+	supportedNotifications = {synthIndexReached, synthDoneSpeaking}  # noqa: RUF012
 
 	@classmethod
 	def check(cls):
 		return True
 
-	@property
-	def supportedSettings(self):
-		settings = [
-			SynthDriver.VoiceSetting(),
-		]
-		settings.append(SynthDriver.VariantSetting())
-		settings.append(SynthDriver.RateSetting())
-		if "rateBoost" in self._voiceManager.defaultVoiceInstance.__class__.supportedSettings():
-			settings.append(SynthDriver.RateBoostSetting())
-		settings.extend([
-			SynthDriver.PitchSetting(),
-		])
-		if 'inflection' in self._voiceManager.defaultVoiceInstance.__class__.supportedSettings():
-			settings.append(SynthDriver.InflectionSetting())
-		settings.extend([
-			SynthDriver.VolumeSetting(),
-			BooleanDriverSetting(
-				"uwv",
-				_("Detect language based on Unicode characters"),
-				availableInSettingsRing=True,
-				defaultVal=True,
-				displayName=_("Detect language based on Unicode characters"),
-			),
-			BooleanDriverSetting(
-				"cni",
-				_("Ignore comma between number"),
-				defaultVal=False,
-			),
-			DriverSetting(
-				"numlan",
-				# Translators: Label for a setting in voice settings dialog.
-				_("Number &Language"),
-				availableInSettingsRing=True,
-				defaultVal="default",
-				# Translators: Label for a setting in synth settings ring.
-				displayName=_("Number Language"),
-			),
-			DriverSetting(
-				"nummod",
-				# Translators: Label for a setting in voice settings dialog.
-				_("Number &Mode"),
-				availableInSettingsRing=True,
-				defaultVal="value",
-				# Translators: Label for a setting in synth settings ring.
-				displayName=_("Number Mode"),
-			),
-			NumericDriverSetting(
-				"globalwaitfactor",
-				# Translators: Label for a setting in voice settings dialog.
-				_("Global wait factor"),
-				availableInSettingsRing=True,
-				defaultVal=50,
-				minStep=10,
-			),
-			NumericDriverSetting(
-				"numberwaitfactor",
-				# Translators: Label for a setting in voice settings dialog.
-				_("Number wait factor"),
-				availableInSettingsRing=True,
-				defaultVal=0,
-				minStep=1,
-			),
-			NumericDriverSetting(
-				"itemwaitfactor",
-				# Translators: Label for a setting in voice settings dialog.
-				_("item wait factor"),
-				availableInSettingsRing=True,
-				defaultVal=0,
-				minStep=1,
-			),
-			NumericDriverSetting(
-				"sayallwaitfactor",
-				# Translators: Label for a setting in voice settings dialog.
-				_("Say all wait factor"),
-				availableInSettingsRing=True,
-				defaultVal=0,
-				minStep=1,
-			),
-			NumericDriverSetting(
-				"chinesespacewaitfactor",
-				# Translators: Label for a setting in voice settings dialog.
-				_("Chinese space wait factor"),
-				availableInSettingsRing=True,
-				defaultVal=0,
-				minStep=1,
-			),
-		])
-		return settings
+	@staticmethod
+	def _pipelineDriverSetting(spec):
+		# An ordering-only entry (number language) is stored by NVDA; the others in the pipeline section.
+		options = {
+			"availableInSettingsRing": spec.ring,
+			"defaultVal": spec.default,
+			"useConfig": not spec.pipeline_config,
+		}
+		if spec.display_name is not None:
+			options["displayName"] = spec.display_name
+		if spec.kind is bool:
+			return BooleanDriverSetting(spec.driver_id, spec.label, **options)
+		if spec.kind is int:
+			return NumericDriverSetting(
+				spec.driver_id,
+				spec.label,
+				minVal=spec.min_value,
+				maxVal=spec.max_value,
+				minStep=spec.min_step,
+				**options,
+			)
+		return DriverSetting(spec.driver_id, spec.label, **options)
 
-	@property
-	def allSupportedSettings(self):
+	@staticmethod
+	def _engineSetting():
+		"""The speech engine whose voices availableVoices lists; it follows the voice, so nothing stores it."""
+		return DriverSetting(
+			"engine",
+			# Translators: Label for a setting in voice settings dialog, right above Voice: the speech engine
+			# whose voices the Voice list and the settings ring offer. Choosing one switches to a voice of
+			# that engine. Kept short like NVDA's own Voice and Variant labels.
+			_("&Engine"),
+			availableInSettingsRing=False,
+			useConfig=False,
+		)
+
+	def _driverSettings(self, capabilities):
+		"""The synth settings; ``capabilities`` None lists every optional voice setting."""
 		settings = [
+			SynthDriver._engineSetting(),
 			SynthDriver.VoiceSetting(),
 			SynthDriver.VariantSetting(),
 			SynthDriver.RateSetting(),
-			SynthDriver.RateBoostSetting(),
-			SynthDriver.PitchSetting(),
-			SynthDriver.InflectionSetting(),
-			SynthDriver.VolumeSetting(),
+		]
+		if capabilities is None or "rateBoost" in capabilities:
+			settings.append(SynthDriver.RateBoostSetting())
+		settings.append(SynthDriver.PitchSetting())
+		if capabilities is None or "inflection" in capabilities:
+			settings.append(SynthDriver.InflectionSetting())
+		settings.append(SynthDriver.VolumeSetting())
+		settings.append(
 			BooleanDriverSetting(
 				"uwv",
 				_("Detect language based on Unicode characters"),
@@ -226,416 +158,435 @@ class SynthDriver(SynthDriver):
 				defaultVal=True,
 				displayName=_("Detect language based on Unicode characters"),
 			),
-			BooleanDriverSetting(
-				"cni",
-				_("Ignore comma between number"),
-				defaultVal=False,
-			),
-			DriverSetting(
-				"numlan",
-				# Translators: Label for a setting in voice settings dialog.
-				_("Number &Language"),
-				availableInSettingsRing=True,
-				defaultVal="default",
-				# Translators: Label for a setting in synth settings ring.
-				displayName=_("Number Language"),
-			),
-			DriverSetting(
-				"nummod",
-				# Translators: Label for a setting in voice settings dialog.
-				_("Number &Mode"),
-				availableInSettingsRing=True,
-				defaultVal="value",
-				# Translators: Label for a setting in synth settings ring.
-				displayName=_("Number Mode"),
-			),
-			NumericDriverSetting(
-				"globalwaitfactor",
-				# Translators: Label for a setting in voice settings dialog.
-				_("Global wait factor"),
-				availableInSettingsRing=True,
-				defaultVal=50,
-				minStep=10,
-			),
-			NumericDriverSetting(
-				"numberwaitfactor",
-				# Translators: Label for a setting in voice settings dialog.
-				_("Number wait factor"),
-				availableInSettingsRing=True,
-				defaultVal=0,
-				minStep=1,
-			),
-			NumericDriverSetting(
-				"itemwaitfactor",
-				# Translators: Label for a setting in voice settings dialog.
-				_("item wait factor"),
-				availableInSettingsRing=True,
-				defaultVal=0,
-				minStep=1,
-			),
-			NumericDriverSetting(
-				"sayallwaitfactor",
-				# Translators: Label for a setting in voice settings dialog.
-				_("Say all wait factor"),
-				availableInSettingsRing=True,
-				defaultVal=0,
-				minStep=1,
-			),
-			NumericDriverSetting(
-				"chinesespacewaitfactor",
-				# Translators: Label for a setting in voice settings dialog.
-				_("Chinese space wait factor"),
-				availableInSettingsRing=True,
-				defaultVal=0,
-				minStep=1,
-			),
-		]
+		)
+		for spec in PIPELINE_SETTINGS:
+			if spec.driver_id is None:
+				continue
+			settings.append(self._pipelineDriverSetting(spec))
 		return settings
 
+	@property
+	def supportedSettings(self):
+		capabilities = self._voiceManager.get_voice_capabilities(self._voiceManager.default_voice_name)
+		return self._driverSettings(capabilities.settings)
+
+	@property
+	def allSupportedSettings(self):
+		return self._driverSettings(None)
+
+	def _get_initialSettingsRingSetting(self):
+		# NVDA's answer is rate's index in supportedSettings (synthDriverHandler.py:417-429), but the
+		# ring indexes its own list, which skips the engine setting; count in the ring's list.
+		ring = [setting for setting in self.supportedSettings if setting.availableInSettingsRing]
+		for index, setting in enumerate(ring):
+			if setting.id == "rate":
+				return index
+		return 0 if ring else None
+
+	_TEARDOWN_ORDER = (
+		"task manager shutdown",
+		"detection settings unsubscribe",
+		"emoji naming unregister",
+		"language detection unregister",
+		"pipeline cleanup",
+		"voice settings panel restore",
+		"spelling function restore",
+		"event bridge close",
+		"pipeline settings unsubscribe",
+		"voice manager terminate",
+		"index ledger close",
+		"end notification",
+	)
+
 	def __init__(self):
-		init_start = time.perf_counter()
-		step_start = init_start
-		WVStart.notify()
-		nvdaLog.debug("WorldVoice init timing: WVStart.notify %.3fs", time.perf_counter() - step_start)
-
-		self.order = 0
-
-		step_start = time.perf_counter()
-		apply_worldvoice_pipeline()
-		nvdaLog.debug("WorldVoice init timing: pipeline register %.3fs", time.perf_counter() - step_start)
-
-		step_start = time.perf_counter()
-		self.OriginVoiceSettingsPanel = gui.settingsDialogs.VoiceSettingsPanel
-		gui.settingsDialogs.VoiceSettingsPanel = WorldVoiceVoiceSettingsPanel
-		nvdaLog.debug("WorldVoice init timing: voice settings panel patch %.3fs", time.perf_counter() - step_start)
-
-		step_start = time.perf_counter()
-		self.taskManager = TaskManager()
-		nvdaLog.debug("WorldVoice init timing: TaskManager %.3fs", time.perf_counter() - step_start)
-
-		step_start = time.perf_counter()
-		self._voiceManager = VoiceManager(taskManager=self.taskManager)
-		nvdaLog.debug("WorldVoice init timing: VoiceManager %.3fs", time.perf_counter() - step_start)
-
-		step_start = time.perf_counter()
-		self._realSpellingFunc = speech.speech.speakSpelling
-		speech.speech.speakSpelling = self.patchedSpeakSpelling
-		nvdaLog.debug("WorldVoice init timing: speakSpelling patch %.3fs", time.perf_counter() - step_start)
-
-		step_start = time.perf_counter()
-		self.speechSymbols = SpeechSymbols()
-		nvdaLog.debug("WorldVoice init timing: SpeechSymbols construct %.3fs", time.perf_counter() - step_start)
-
-		step_start = time.perf_counter()
-		self.speechSymbols.load('unicode.dic')
-		nvdaLog.debug("WorldVoice init timing: SpeechSymbols.load unicode.dic %.3fs", time.perf_counter() - step_start)
-
-		step_start = time.perf_counter()
-		self._languageDetector = languageDetection.LanguageDetector(list(self._voiceManager.allLanguages), self.speechSymbols)
-		self.add_detected_language_commands = listable(self._languageDetector.add_detected_language_commands)
-		nvdaLog.debug("WorldVoice init timing: LanguageDetector %.3fs", time.perf_counter() - step_start)
-
-		self._voice = None
-		nvdaLog.debug("WorldVoice init timing: total %.3fs", time.perf_counter() - init_start)
-
-	def terminate(self):
-		def _run_cleanup(name, cleanup):
-			try:
-				cleanup()
-			except BaseException:
-				nvdaLog.error("WorldVoice terminate: %s", name, exc_info=True)
-
-		_run_cleanup("pipeline cleanup", clear_pipeline)
-		_run_cleanup(
-			"voice settings panel restore",
-			lambda: setattr(gui.settingsDialogs, "VoiceSettingsPanel", self.OriginVoiceSettingsPanel),
-		)
-		_run_cleanup(
-			"spelling function restore",
-			lambda: setattr(speech.speech, "speakSpelling", self._realSpellingFunc),
-		)
-		_run_cleanup("cancel", self.cancel)
-
-		taskManager = self.taskManager
-		_run_cleanup("task manager shutdown", taskManager.shutdown)
-		self.taskManager = None
-
-		voiceManager = self._voiceManager
-		_run_cleanup("voice manager terminate", voiceManager.terminate)
+		self._terminated = False
+		self._terminateCommit = True
+		self._numberLanguageChoice = None
+		self._realSpellingFunc = None
+		self._taskManager = None
 		self._voiceManager = None
+		self._eventBridge = None
+		self._settingsStore = None
+		self._indexLedger = None
+		self._uwv = False
+		self._teardown = Teardown(self._TEARDOWN_ORDER, nvdaLog)
+		try:
+			self._initialize()
+		except BaseException:
+			# Release acquired resources even on KeyboardInterrupt, then re-raise.
+			self.terminate(commit=False)
+			raise
 
-		_run_cleanup("end notification", WVEnd.notify)
+	def _initialize(self):
+		with timed(nvdaLog, "total"):
+			with timed(nvdaLog, "WVStart.notify"):
+				self._teardown.add("end notification", WVEnd.notify)
+				WVStart.notify()
+
+			with timed(nvdaLog, "voice settings panel patch"):
+				self._teardown.add(
+					"voice settings panel restore",
+					patch_attribute(gui.settingsDialogs, "VoiceSettingsPanel", WorldVoiceVoiceSettingsPanel),
+				)
+
+			with timed(nvdaLog, "TaskManager"):
+				self._settingsStore = VoiceSettingsStore(
+					ConfigVoiceSettingsRepository(lambda: config.conf, logger=nvdaLog),
+				)
+				# One ledger spans every binding of a live core in this runtime. A core
+				# handed to a new runtime must first close, or retain its original ledger.
+				self._indexLedger = IndexLedger()
+				self._teardown.add("index ledger close", self._indexLedger.close)
+				self._eventBridge = NvdaEventBridge(
+					self,
+					doneEvent=synthDoneSpeaking,
+					indexEvent=synthIndexReached,
+					getSynth=getSynth,
+					indexLedger=self._indexLedger,
+				)
+				self._teardown.add("event bridge close", self._eventBridge.close)
+				tasks = self._taskManager = TaskManager(output=self._eventBridge, logger=nvdaLog)
+
+				def shutdownTasks():
+					# The voice manager comes later, so it may not exist yet.
+					manager = self._voiceManager
+					tasks.shutdown(manager.playback_ports if manager is not None else ())
+
+				self._teardown.add("task manager shutdown", shutdownTasks)
+				self._eventBridge.start(tasks.on_event, batchHandler=tasks.on_events)
+
+			with timed(nvdaLog, "VoiceManager"):
+				self._completionPolicy = CompletionPolicy(nvdaVersion=versionInfo.version, logger=nvdaLog)
+				self._voiceManager = VoiceManager(
+					task_manager=self._taskManager,
+					settings=self._settingsStore,
+					bridge=self._eventBridge,
+					index_ledger=self._indexLedger,
+					completion_for=self._completionPolicy.select,
+					engine_classes=ready_engine_classes(config.conf["WorldVoice"]["engine"]),
+					conf_provider=lambda: config.conf,
+					get_language=languageHandler.getLanguage,
+				)
+				manager = self._voiceManager
+				self._teardown.add(
+					"voice manager terminate",
+					lambda: manager.terminate(commit=self._terminateCommit),
+				)
+				self._numberLanguageChoice = NumberLanguageChoice(manager)
+
+			self._applyPipelineSettings(pipeline_settings.get())
+			pipeline_settings.subscribe(self._applyPipelineSettings)
+			self._teardown.add(
+				"pipeline settings unsubscribe",
+				lambda: pipeline_settings.unsubscribe(self._applyPipelineSettings),
+			)
+
+			with timed(nvdaLog, "speakSpelling patch"):
+				self._realSpellingFunc = speech.speech.speakSpelling
+				self._teardown.add(
+					"spelling function restore",
+					patch_attribute(speech.speech, "speakSpelling", self.patchedSpeakSpelling),
+				)
+
+			with timed(nvdaLog, "LanguageDetector"):
+				self._languageDetector = LanguageDetector(
+					list(self._voiceManager.all_languages),
+					settings=detection_settings,
+					language=lambda: self.language,
+					number_language=self._numberLanguage,
+				)
+				self.addDetectedLanguageCommands = listable(self._detectLanguages)
+				self._teardown.add(
+					"language detection unregister",
+					lambda: filter_speechSequence.unregister(self.addDetectedLanguageCommands),
+				)
+				# Emoji names must be chosen before NVDA names symbols, whatever the detection timing.
+				self.addEmojiNames = listable(self._addEmojiNames)
+				filter_speechSequence.register(self.addEmojiNames)
+				self._teardown.add(
+					"emoji naming unregister",
+					lambda: filter_speechSequence.unregister(self.addEmojiNames),
+				)
+				detection_settings.subscribe(self._onDetectionSettings)
+				self._teardown.add(
+					"detection settings unsubscribe",
+					lambda: detection_settings.unsubscribe(self._onDetectionSettings),
+				)
+
+			self._voice = None
+
+			# Stages see a fully built synth: voices and the number language exist.
+			with timed(nvdaLog, "pipeline register"):
+				self._teardown.add("pipeline cleanup", pipeline_scope.worldvoice_ended)
+				pipeline_scope.worldvoice_started()
+
+	def terminate(self, *, commit=True):
+		if self._terminated:
+			return
+		self._terminated = True
+		self._terminateCommit = commit
+		try:
+			self._teardown.run()
+		finally:
+			self._taskManager = self._eventBridge = self._voiceManager = self._indexLedger = None
+			self._numberLanguageChoice = None
 
 	def loadSettings(self, *args, **kwargs):
 		super().loadSettings(*args, **kwargs)
+		# Pipeline settings are not NVDA driver config; re-read them for this profile.
+		self._applyPipelineSettings(pipeline_settings.get())
 		self._voiceManager.reload()
-		save_pipeline_settings(get_effective_pipeline_settings(synth=self))
 
-	def saveSettings(self, *args, **kwargs):
-		super().saveSettings(*args, **kwargs)
-		save_pipeline_settings(get_effective_pipeline_settings(synth=self))
+	def _applyPipelineSettings(self, settings):
+		manager = self._voiceManager
+		if manager is not None:
+			manager.waitfactor = min(settings.global_wait_factor // 10, 9)
 
 	def speak(self, speechSequence):
-		self.order = 0
-		if self.uwv and config.conf["WorldVoice"]['autoLanguageSwitching']['DetectLanguageTiming'] == 'after':
-			speechSequence = self.add_detected_language_commands(speechSequence)
+		if self._terminated:
+			return
+		if self.uwv and self._detectLanguageTiming() == "after":
+			speechSequence = self.addDetectedLanguageCommands(speechSequence)
 
+		ctx = self.speechContext()
 		speechSequence = inject_langchange_reorder(speechSequence)
-		speechSequence = deduplicate_language_command(speechSequence)
+		speechSequence = deduplicate_language_command(speechSequence, ctx)
+		speechSequence = lang_cmd_to_voice(speechSequence, ctx)
 
-		speechSequence = lang_cmd_to_voice(
-			speechSequence=speechSequence,
-			voice_manager=self._voiceManager,
-			default_instance=self._voiceManager.defaultVoiceInstance,
+		queue_speech_sequence(
+			self._taskManager,
+			normalizeNvdaCommands(speechSequence),
+			self._voiceManager.default_voice_name,
+			self._voiceManager.resolve_playback,
 		)
 
-		chunks = []
-		hasText = False
-		charMode = False
-
-		voiceInstance = self._voiceManager.defaultVoiceInstance
-
-		for command in speechSequence:
-			if voiceInstance.engine in READY_ENGINE_CLASS.keys():
-				if isinstance(command, Voice):
-					newInstance = command
-					if chunks:
-						voiceInstance.speak(chunks)
-					chunks = []
-					voiceInstance = newInstance
-				elif isinstance(command, BreakCommand):
-					if chunks:
-						voiceInstance.speak(chunks)
-					chunks = []
-					voiceInstance.breaks(command.time / 1000)
-				else:
-					chunks.append(command)
-
-		if voiceInstance.engine in READY_ENGINE_CLASS.keys():
-			if chunks:
-				voiceInstance.speak(chunks)
+	def _detectLanguages(self, speechSequence):
+		# The number language decides the digits: the pipeline wraps each number for detection,
+		# wherever detection runs (before NVDA's processing as a filter, or after it in speak).
+		return detect_with_number_language(
+			speechSequence,
+			self._languageDetector.add_detected_language_commands,
+			self.speechContext(),
+		)
 
 	def patchedSpeakSpelling(self, text, locale=None, useCharacterDescriptions=False, priority=None):
-		if self.uwv \
-		and config.conf["speech"]["trustVoiceLanguage"]:
-			for text, loc in self._languageDetector.process_for_spelling(text, locale):
-				self._realSpellingFunc(text, loc, useCharacterDescriptions, priority=priority)
+		if self.uwv and config.conf["speech"]["trustVoiceLanguage"]:
+			for part, loc in self._languageDetector.process_for_spelling(text, locale):
+				self._realSpellingFunc(part, loc, useCharacterDescriptions, priority=priority)
 		else:
 			self._realSpellingFunc(text, locale, useCharacterDescriptions, priority=priority)
 
 	def cancel(self):
+		if self._terminated:
+			return
 		self._voiceManager.cancel()
 
 	def pause(self, switch):
-		if switch:
-			if self.taskManager._current_voice:
-				self.taskManager._current_voice.pause()
-		else:
-			if self.taskManager._current_voice:
-				self.taskManager._current_voice.resume()
+		if self._terminated:
+			return
+		self._taskManager.pause_current(switch)
+
+	@property
+	def voiceManager(self):
+		"""The voice manager the settings panels read; None after terminate."""
+		return self._voiceManager
+
+	def speechContext(self) -> SpeechContext:
+		manager = self._voiceManager
+		if manager is None:
+			return GENERIC_CONTEXT
+		voice = manager.default_voice_instance
+		return SpeechContext(
+			supports_roles=True,
+			language=self.language,
+			number_language=self._numberLanguage(),
+			default_voice_name=voice.name,
+			default_voice_language=voice.language,
+			voice_name_for_language=manager.get_voice_name_for_language,
+			voice_locale_for_language=manager.get_voice_locale_for_language,
+		)
+
+	def _setVoiceParameter(self, name, value):
+		instance = self._voiceManager.default_voice_instance
+		setattr(instance, name, value)
+		instance.commit()
+		if self._voiceManager.parameter_consistency.enabled:
+			self._voiceManager.on_voice_parameter_consistent(instance)
 
 	def _get_volume(self):
-		return self._voiceManager.defaultVoiceInstance.volume
+		return self._voiceManager.default_voice_instance.volume
 
 	def _set_volume(self, value):
-		self._voiceManager.defaultVoiceInstance.volume = value
-		self._voiceManager.defaultVoiceInstance.commit()
-		if config.conf["WorldVoice"]["autoLanguageSwitching"]["KeepMainLocaleParameterConsistent"]:
-			self._voiceManager.onVoiceParameterConsistent(self._voiceManager.defaultVoiceInstance)
+		self._setVoiceParameter("volume", value)
 
 	def _get_rate(self):
-		return self._voiceManager.defaultVoiceInstance.rate
+		return self._voiceManager.default_voice_instance.rate
 
 	def _set_rate(self, value):
-		self._voiceManager.defaultVoiceInstance.rate = value
-		self._voiceManager.defaultVoiceInstance.commit()
-		if config.conf["WorldVoice"]["autoLanguageSwitching"]["KeepMainLocaleParameterConsistent"]:
-			self._voiceManager.onVoiceParameterConsistent(self._voiceManager.defaultVoiceInstance)
+		self._setVoiceParameter("rate", value)
 
 	def _get_pitch(self):
-		return self._voiceManager.defaultVoiceInstance.pitch
+		return self._voiceManager.default_voice_instance.pitch
 
 	def _set_pitch(self, value):
-		self._voiceManager.defaultVoiceInstance.pitch = value
-		self._voiceManager.defaultVoiceInstance.commit()
-		if config.conf["WorldVoice"]["autoLanguageSwitching"]["KeepMainLocaleParameterConsistent"]:
-			self._voiceManager.onVoiceParameterConsistent(self._voiceManager.defaultVoiceInstance)
+		self._setVoiceParameter("pitch", value)
 
 	def _get_inflection(self):
-		return self._voiceManager.defaultVoiceInstance.inflection
+		return self._voiceManager.default_voice_instance.inflection
 
 	def _set_inflection(self, value):
-		self._voiceManager.defaultVoiceInstance.inflection = value
-		self._voiceManager.defaultVoiceInstance.commit()
-		if config.conf["WorldVoice"]["autoLanguageSwitching"]["KeepMainLocaleParameterConsistent"]:
-			self._voiceManager.onVoiceParameterConsistent(self._voiceManager.defaultVoiceInstance)
+		self._setVoiceParameter("inflection", value)
 
 	def _getAvailableVoices(self):
-		return self._voiceManager.voiceInfos
+		return self._voiceManager.voice_infos_for_engine(self.engine)
+
+	def _get_availableVoices(self):
+		# NVDA's property keeps the first list for good (synthDriverHandler.py:274-277); this one
+		# follows the current engine, so the Voice list and the settings ring offer only its voices.
+		return self._getAvailableVoices()
+
+	def _get_availableLanguages(self):
+		# Every engine's languages: NVDA's languageIsSupported reads this, and other engines' voices
+		# still speak their languages through the speech roles.
+		return {info.language for info in self._voiceManager.voice_infos.values()}
+
+	def _get_availableEngines(self):
+		return OrderedDict(
+			(engine, StringParameterInfo(engine, engine)) for engine in self._voiceManager.engines
+		)
+
+	def _get_engine(self):
+		return self._voiceManager.engine_of(self.voice)
+
+	def _set_engine(self, value):
+		if value == self.engine:
+			return
+		if value not in self.availableEngines:
+			raise LookupError(value)
+		# No stop, as in _set_voice: NVDA's panel cancels speech first. changeVoice also rebuilds the
+		# settings ring for the new voice list and loads the new voice's dictionary.
+		changeVoice(self, self._voiceManager.voice_name_for_engine(value, languageHandler.getLanguage()))
 
 	def _get_voice(self):
 		if self._voice is None:
-			voice = self._voiceManager.getVoiceNameForLanguage(languageHandler.getLanguage())
-			if voice is None:
-				voice = list(self.availableVoices.keys())[0]
-			return voice
-		return self._voiceManager.defaultVoiceName
+			return self._voiceManager.initial_voice_name(languageHandler.getLanguage())
+		return self._voiceManager.default_voice_name
 
 	def _set_voice(self, voiceName):
+		if voiceName != self._voiceManager.default_voice_name:
+			# No stop: like NVDA's own drivers, speech already queued keeps its voice, and NVDA
+			# cancels speech itself before an interactive voice change. A direct engine stop
+			# would leave the scheduler waiting for a segment drain that never comes.
+			# Raises LookupError for an unavailable voice, before the choice is recorded.
+			self._voiceManager.default_voice_name = voiceName
 		self._voice = voiceName
-		if voiceName == self._voiceManager.defaultVoiceName:
-			return
-		# Stop speech before setting a new voice to avoid voice instances
-		# continuing speaking when changing voices for, e.g., say-all
-		# See NVDA ticket #3540
-		self._voiceManager.defaultVoiceInstance.stop()
-		self._voiceManager.defaultVoiceName = voiceName
 
 	def _get_availableVariants(self):
 		values = OrderedDict([("default", StringParameterInfo("default", _("default")))])
-		for item in self._voiceManager.defaultVoiceInstance.variants:
+		for item in self._voiceManager.get_voice_variants(self._voiceManager.default_voice_name):
 			values[item["id"]] = StringParameterInfo(item["id"], item["name"])
 		return values
 
 	def _get_variant(self):
-		return self._voiceManager.defaultVoiceInstance.variant
+		return self._voiceManager.default_voice_instance.variant
 
 	def _set_variant(self, value):
-		self._voiceManager.defaultVoiceInstance.variant = value
-		self._voiceManager.defaultVoiceInstance.commit()
-		if config.conf["WorldVoice"]["autoLanguageSwitching"]["KeepMainLocaleParameterConsistent"]:
-			self._voiceManager.onVoiceParameterConsistent(self._voiceManager.defaultVoiceInstance)
+		self._setVoiceParameter("variant", value)
 
 	def _get_rateBoost(self):
-		return self._voiceManager.defaultVoiceInstance.rateBoost
+		return self._voiceManager.default_voice_instance.rateBoost
 
 	def _set_rateBoost(self, enable):
-		self._voiceManager.defaultVoiceInstance.rateBoost = enable
-		self._voiceManager.defaultVoiceInstance.commit()
-		if config.conf["WorldVoice"]["autoLanguageSwitching"]["KeepMainLocaleParameterConsistent"]:
-			self._voiceManager.onVoiceParameterConsistent(self._voiceManager.defaultVoiceInstance)
+		self._setVoiceParameter("rateBoost", enable)
 
 	def _get_uwv(self):
 		return self._uwv
 
 	def _set_uwv(self, value):
 		self._uwv = value
-		self.detect_language_timing()
+		self.refreshLanguageDetection()
 
-	def detect_language_timing(self):
-		if self.uwv and config.conf["WorldVoice"]['autoLanguageSwitching']['DetectLanguageTiming'] == 'before':
-			filter_speechSequence.register(self.add_detected_language_commands)
-			order_move_to_start_register()
-		else:
-			filter_speechSequence.unregister(self.add_detected_language_commands)
+	def _detectLanguageTiming(self):
+		return detection_settings.get().timing
 
-	def _get_cni(self):
-		return self._cni
+	def _onDetectionSettings(self, settings, changed):
+		# Only the timing decides the filter registration; refreshing also reorders NVDA's filters.
+		if "timing" in changed:
+			self.refreshLanguageDetection()
 
-	def _set_cni(self, value):
-		self._cni = value
-		if value:
-			filter_speechSequence.register(ignore_comma_between_number)
-			order_move_to_start_register()
-		else:
-			filter_speechSequence.unregister(ignore_comma_between_number)
-		config.conf["WorldVoice"]["pipeline"]["ignore_comma_between_number"] = self.cni
-
-	def _get_availableNumlans(self):
-		return dict(
-			{
-				"default": StringParameterInfo("default", _("default")),
-			},
-			**{
-				locale: StringParameterInfo(locale, name) for locale, name in zip(self._voiceManager.languages, list(map(self._getLocaleReadableName, self._voiceManager.languages)))
-			}
+	def _addEmojiNames(self, speech_sequence):
+		"""Name emoji in their configured language before NVDA's own symbol processing."""
+		if not self.uwv:
+			yield from speech_sequence
+			return
+		emoji_language = detection_settings.get().script_language.get("Emoji", "default")
+		yield from add_emoji_names(
+			speech_sequence,
+			default_language=self.language,
+			emoji_language=emoji_language,
+			voice_locale_for_language=self._voiceManager.get_voice_locale_for_language,
 		)
 
-	def _get_numlan(self):
-		return self._numlan
+	def refreshLanguageDetection(self):
+		"""Register language detection as an NVDA filter only when it runs before NVDA's processing.
 
-	def _set_numlan(self, value):
-		self._numlan = value
-
-	def _get_availableNummods(self):
-		return dict({
-			"value": StringParameterInfo("value", _("value")),
-			"number": StringParameterInfo("number", _("number")),
-		})
-
-	def _get_nummod(self):
-		return self._nummod
-
-	def _set_nummod(self, value):
-		self._nummod = value
-		config.conf["WorldVoice"]["pipeline"]["number_mode"] = self.nummod
-
-	def _get_globalwaitfactor(self):
-		return self._globalwaitfactor * 10
-
-	def _set_globalwaitfactor(self, value):
-		self._globalwaitfactor = value // 10
-		self._voiceManager.waitfactor = min(value // 10, 9)
-		config.conf["WorldVoice"]["pipeline"]["global_wait_factor"] = self.globalwaitfactor
-
-	def _get_numberwaitfactor(self):
-		return self._numberwaitfactor
-
-	def _set_numberwaitfactor(self, value):
-		self._numberwaitfactor = value
-		config.conf["WorldVoice"]["pipeline"]["number_wait_factor"] = self.numberwaitfactor
-
-	def _get_itemwaitfactor(self):
-		return self._itemwaitfactor
-
-	def _set_itemwaitfactor(self, value):
-		self._itemwaitfactor = value
-		if value > 0:
-			filter_speechSequence.register(item_wait_factor)
+		The emoji filter stays first in the NVDA filter chain, ahead of every pipeline stage, so a
+		name in another language survives NVDA's symbol processing. Called when uwv or the detection
+		timing changes.
+		"""
+		if self.uwv and self._detectLanguageTiming() == "before":
+			filter_speechSequence.register(self.addDetectedLanguageCommands)
 			order_move_to_start_register()
 		else:
-			filter_speechSequence.unregister(item_wait_factor)
-		config.conf["WorldVoice"]["pipeline"]["item_wait_factor"] = self.itemwaitfactor
+			filter_speechSequence.unregister(self.addDetectedLanguageCommands)
+		if hasattr(self, "addEmojiNames"):
+			filter_speechSequence.moveToEnd(self.addEmojiNames, False)
 
-	def _get_sayallwaitfactor(self):
-		return self._sayallwaitfactor
+	def _get_availableNumlans(self):
+		values = {value: StringParameterInfo(value, label) for value, label in NUMBER_LANGUAGE_CHOICES}
+		for locale in self._numberLanguageChoice.listed_locales():
+			values[locale] = StringParameterInfo(locale, self._numlanDisplayName(locale))
+		return values
 
-	def _set_sayallwaitfactor(self, value):
-		self._sayallwaitfactor = value
-		config.conf["WorldVoice"]["pipeline"]["sayall_wait_factor"] = self.sayallwaitfactor
+	def _get_numlan(self):
+		return self._numberLanguageChoice.stored
 
-	def _get_chinesespacewaitfactor(self):
-		return self._chinesespacewaitfactor
+	def _numberLanguage(self):
+		"""The number language speech uses."""
+		return self._numberLanguageChoice.spoken
 
-	def _set_chinesespacewaitfactor(self, value):
-		self._chinesespacewaitfactor = value
-		config.conf["WorldVoice"]["pipeline"]["chinesespace_wait_factor"] = self.chinesespacewaitfactor
+	def _set_numlan(self, value):
+		if not self._numberLanguageChoice.store(value):
+			nvdaLog.debugWarning("WorldVoice: unknown number language %r, using %r", value, FOLLOW)
 
-	def patchedLengthSpeechSequence(self, speechSequence):
-		result = []
-		for command in speechSequence:
-			if isinstance(command, str):
-				result.extend(self.lengthsplit(command, 100))
-			else:
-				result.append(command)
-		return result
+	def _get_availableNummods(self):
+		return {value: StringParameterInfo(value, label) for value, label in NUMBER_MODE_CHOICES}
 
-	def lengthsplit(self, string, length):
-		result = []
-		pattern = re.compile(r"[\s]")
-		spaces = pattern.findall(string)
-		others = pattern.split(string)
-		fragment = ""
-		for other, space in zip(others, spaces):
-			fragment += other + space
-			if len(fragment) > length:
-				result.append(fragment)
-				result.append(SplitCommand())
-				fragment = ""
-		fragment += others[-1]
-		result.append(fragment)
-		return result
+	def _get_availablePunctuationscopes(self):
+		return {value: StringParameterInfo(value, label) for value, label in PUNCTUATION_SCOPE_CHOICES}
 
-	def _getLocaleReadableName(self, locale):
+	def _numlanDisplayName(self, locale):
+		# Settings-ring entries show the language description only.
 		description = languageHandler.getLanguageDescription(locale)
-		return "%s" % (description) if description else locale
+		return f"{description}" if description else locale
+
+
+class _PipelineSetting:
+	"""A synth attribute stored only in the pipeline config, never in NVDA's speech config."""
+
+	def __init__(self, key):
+		self._key = key
+
+	def __get__(self, synth, owner=None):
+		if synth is None:
+			return self
+		return getattr(pipeline_settings.get(), self._key)
+
+	def __set__(self, synth, value):
+		pipeline_settings.update(**{self._key: value})
+
+
+for _spec in PIPELINE_SETTINGS:
+	# An ordering-only entry keeps the driver's own property (numlan).
+	if _spec.driver_id is not None and _spec.pipeline_config:
+		setattr(SynthDriver, _spec.driver_id, _PipelineSetting(_spec.key))

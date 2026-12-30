@@ -1,96 +1,40 @@
-import config
+"""Base class every engine wrapper (built-in or WorldVoice-workspace plugin) subclasses.
+
+Voice gives a wrapper its engine metadata and lifecycle, backed by the runtime voice facade.
+Plugins import this module as synthDrivers.WorldVoice.driver (Voice, getVoiceKey), so that
+import path is public API: the rest of the add-on may move, this module may not.
+"""
+
 import languageHandler
-from synthDriverHandler import getSynth
 
-
-def boolean(value):
-	if isinstance(value, str):
-		if value in ["False", "false"]:
-			return False
-		else:
-			return True
-	else:
-		return bool(value)
+from ..bridge.voiceFacade import VoiceFacade
 
 
 def getVoiceKey(engine, voiceId):
-	return "%s:%s" % (engine, voiceId)
+	return f"{engine}:{voiceId}"
 
 
-VOICE_PARAMETERS = [
-	("rate", int, 50),
-	("pitch", int, 50),
-	("volume", int, 50),
-	("variant", str, "default"),
-	("inflection", int, 50),
-	("rateBoost", boolean, False),
-]
+class Voice(VoiceFacade):
+	"""One engine's metadata and core factory; instances are bound voices.
 
+	The engine adapter owns the core: createCore either returns a working core
+	or raises without leaving one behind, and destroyCore releases it.
+	"""
 
-def percent_property(attr):
-	"""Return a property that keeps self._<attr> in sync with self.core.<attr>."""
-	private_name = f"_{attr}"
-
-	def getter(self):
-		return getattr(self, private_name)
-
-	def setter(self, percent):
-		setattr(self, private_name, percent)
-
-		if (
-			self.core
-			and getattr(self.core, "voice", None) == self.id
-			and attr in [i.id for i in self.core.supportedSettings]
-		):
-			setattr(self.core, attr, percent)
-
-	return property(getter, setter)
-
-
-class Voice(object):
-	core = None
 	engine = ""
-	synth_driver_class = None
+	synthDriverClass = None
+	# Optional engine traits the bridge looks for: "waitfactor" and "variant" (settings the
+	# engine supports). The bridge calls a core's plain speak(commands) without the request's
+	# token: every core is stopped through cancel().
+	extraCapabilities = frozenset()
+	drainProfile = None
 
-	def __init__(self, id, name, taskManager, language=None):
-		self.id = id
-		self.name = name
-		self.language = language or "unknown"
-		self.taskManager = taskManager
-
-		for p, t, d in VOICE_PARAMETERS:
-			setattr(self, p, t(d))
-			setattr(self, "commit_" + p, t(d))
-
-		self.loadParameter()
-		self.setCoreParameter()
-
-	rate   = percent_property("rate")
-	pitch  = percent_property("pitch")
-	volume = percent_property("volume")
-	inflection = percent_property("inflection")
-	rateBoost = percent_property("rateBoost")
-
-	@property
-	def name(self):
-		return self._name
-
-	@name.setter
-	def name(self, name):
-		self._name = name
+	def applyEngineSettings(self, core, snapshot):
+		return None
 
 	@property
 	def variants(self):
-		self._variants = []
-		return self._variants
-
-	@property
-	def variant(self):
-		return self._variant
-
-	@variant.setter
-	def variant(self, value):
-		self._variant = value
+		return []
 
 	@classmethod
 	def voiceInfoToMetadata(cls, voice):
@@ -107,19 +51,20 @@ class Voice(object):
 			"locale": localeName,
 			"language": localeName,
 			"langDescription": langDescription,
-			"description": "%s - %s [%s]" % (voice.displayName, langDescription, cls.engine),
+			"description": f"{voice.displayName} - {langDescription} [{cls.engine}]",
 			"engine": cls.engine,
 		}
 
 	@classmethod
-	def voices(cls):
+	def voices(cls, core):
+		# Engine discovery loads only classes whose ready() is true.
 		result = []
-		if not cls.ready() or not cls.core:
+		if not core:
 			return result
 
 		try:
-			voices = cls.core.availableVoices.values()
-		except Exception:
+			voices = core.availableVoices.values()
+		except Exception:  # noqa: BLE001 - an engine without voice metadata contributes no voices
 			return result
 
 		for voice in voices:
@@ -129,113 +74,22 @@ class Voice(object):
 
 	@classmethod
 	def supportedSettings(cls):
-		if cls.synth_driver_class:
+		if cls.synthDriverClass:
 			try:
-				return [i.id for i in cls.synth_driver_class.supportedSettings]
+				return [i.id for i in cls.synthDriverClass.supportedSettings]
 			except TypeError:
 				return []
 		else:
 			return []
-
-	def index(self, index):
-		raise NotImplementedError
-
-	def active(self):
-		if self.core and self.core.voice != self.id:
-			self.setCoreParameter()
-
-	def speak(self, text):
-		def _speak():
-			self.active()
-			self.core.speak(text)
-		# self.taskManager.add_dispatch_task((self, _speak),)
-		self.taskManager.add_speak_task(self, _speak)
-
-	def breaks(self, sec):
-		self.taskManager.add_break_task(self, sec)
-
-	def stop(self):
-		self.core.cancel()
-
-	def pause(self):
-		self.core.pause(True)
-
-	def resume(self):
-		self.core.pause(False)
-
-	def close(self):
-		pass
 
 	@classmethod
 	def ready(cls):
 		return True
 
 	@classmethod
-	def engineOn(cls):
-		if not cls.core:
-			cls.core = cls.synth_driver_class()
-			cls.core.wv = cls.engine
+	def createCore(cls):
+		return cls.synthDriverClass()
 
 	@classmethod
-	def engineOff(cls):
-		if cls.core:
-			cls.core.terminate()
-			cls.core = None
-
-	def setCoreParameter(self):
-		if self.core:
-			self.core.voice = self.id
-			vp = [i[0] for i in VOICE_PARAMETERS]
-			ss = [i.id for i in self.core.supportedSettings]
-			for attr in list(set(ss) & set(vp) - set(["variant"])):
-				private_name = f"_{attr}"
-				percent = getattr(self, private_name)
-				setattr(self.core, attr, percent)
-
-	def loadParameter(self):
-		voiceName = self.name
-		if voiceName in config.conf["WorldVoice"]["voices"]:
-			for p, t, _ in VOICE_PARAMETERS:
-				if config.conf["WorldVoice"]["autoLanguageSwitching"]["KeepMainLocaleParameterConsistent"]:
-					try:
-						value = config.conf["speech"][getSynth().name].get(p, None)
-					except BaseException:
-						value = config.conf["WorldVoice"]['voices'][voiceName].get(p, None)
-				else:
-					value = config.conf["WorldVoice"]['voices'][voiceName].get(p, None)
-				if value is None:
-					continue
-				setattr(self, p, t(value))
-		else:
-			config.conf["WorldVoice"]["voices"][voiceName] = {}
-			for p, t, d in VOICE_PARAMETERS:
-				config.conf["WorldVoice"]['voices'][voiceName][p] = t(d)
-				setattr(self, p, t(d))
-
-		for p, t, _ in VOICE_PARAMETERS:
-			value = t(getattr(self, p))
-			setattr(self, "commit_" + p, value)
-
-	def commit(self):
-		for p, t, _ in VOICE_PARAMETERS:
-			value = t(getattr(self, p))
-			setattr(self, "commit_" + p, value)
-
-		voiceName = self.name
-		if voiceName not in config.conf["WorldVoice"]["voices"]:
-			config.conf["WorldVoice"]["voices"][voiceName] = {}
-		for p, t, _ in VOICE_PARAMETERS:
-			value = t(getattr(self, p))
-			config.conf["WorldVoice"]["voices"][voiceName][p] = value
-
-	def rollback(self):
-		for p, t, _ in VOICE_PARAMETERS:
-			value = t(getattr(self, "commit_" + p))
-			setattr(self, p, value)
-
-		voiceName = self.name
-		if voiceName not in config.conf["WorldVoice"]["voices"]:
-			config.conf["WorldVoice"]["voices"][voiceName] = {}
-		for p, t, _ in VOICE_PARAMETERS:
-			value = t(getattr(self, p))
-			config.conf["WorldVoice"]["voices"][voiceName][p] = value
+	def destroyCore(cls, core):
+		core.terminate()

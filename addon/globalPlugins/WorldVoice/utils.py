@@ -1,10 +1,29 @@
-import wx
 from functools import wraps
-from logHandler import log
+
+import addonHandler
 import gui
+import wx
+from logHandler import log
+
+addonHandler.initTranslation()
 
 
-def guard_errors(callback=None):
+def reportError(error):
+	"""Show the settings error dialog for error; the caller has written the stack trace to the log."""
+	gui.messageBox(
+		# Translators: The message of the dialog shown when a WorldVoice settings action fails.
+		_(
+			"An unexpected error occurred while processing your action.\n\n"
+			"Details: {err}\n\n"
+			"A full stack trace has been written to the NVDA log.",
+		).format(err=str(error)),
+		# Translators: The title of the dialog shown when a WorldVoice settings action fails.
+		_("WorldVoice Setting Dialog - Error"),
+		wx.OK | wx.ICON_ERROR,
+	)
+
+
+def guardErrors(callback=None):
 	"""
 	Decorator that traps any unhandled exception inside an event handler.
 
@@ -14,6 +33,7 @@ def guard_errors(callback=None):
 		A callback to invoke *after* the user presses OK in the dialog
 		(or immediately if no dialog is shown).  `self` is passed in.
 	"""
+
 	def decorator(func):
 		@wraps(func)
 		def wrapper(self, *args, **kwargs):
@@ -23,17 +43,7 @@ def guard_errors(callback=None):
 				log.error(f"Unhandled exception in {func.__qualname__}", exc_info=True)
 
 				# show a modal error dialog
-				gui.messageBox(
-					# Body text
-					_("An unexpected error occurred while processing your action.\n\n"
-					  "Details: {err}\n\n"
-					  "A full stack trace has been written to the NVDA log.")
-					.format(err=str(e)),
-					# Caption
-					_("WorldVoice Setting Dialog - Error"),
-					# Style flags
-					wx.OK | wx.ICON_ERROR
-				)
+				reportError(e)
 
 				# If the user acknowledged the dialog, invoke the callback
 				if callable(callback):
@@ -44,5 +54,7 @@ def guard_errors(callback=None):
 						log.error("Error in guard_errors callback", exc_info=True)
 
 				return None
+
 		return wrapper
+
 	return decorator
