@@ -79,8 +79,8 @@ def test_first_install_turns_nvdas_automatic_language_switching_off(install):
 
 @pytest.mark.parametrize(
 	"profiles",
-	[[{"speech": {"autoLanguageSwitching": "True"}}], [{"speech": {}}, {}]],
-	ids=["own value", "two profiles"],
+	[[{}], [{"speech": {"autoLanguageSwitching": "True"}}], [{"speech": {}}, {}]],
+	ids=["no speech section", "own value", "two profiles"],
 )
 @pytest.mark.parametrize("base", [{}, {"speech": {"synth": "espeak"}}], ids=["empty base", "base"])
 def test_a_first_install_with_a_profile_active_changes_only_the_base(install, base, profiles):
