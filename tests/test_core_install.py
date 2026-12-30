@@ -92,6 +92,17 @@ def test_a_first_install_with_a_profile_active_changes_only_the_base(install, ba
 	assert profiles == before[1]
 
 
+def test_a_first_install_without_a_profile_survives_nvdas_next_write(install):
+	# NVDA has looked for the speech section and remembers that the normal configuration lacks it. Put
+	# there behind its back, the section would be replaced at NVDA's next write into it.
+	base = {}
+	conf = install.module.config.conf = active_profiles(base)
+	conf["speech"]["synth"]
+	install.module.onInstall()
+	conf["speech"]["synth"] = "espeak"
+	assert base == {"speech": {"autoLanguageSwitching": False, "synth": "espeak"}}
+
+
 def test_an_update_keeps_the_users_language_switching(install):
 	install.module.onInstall()
 	assert install.conf["speech"]["autoLanguageSwitching"] is True
