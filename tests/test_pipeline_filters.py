@@ -680,7 +680,14 @@ def test_run_logged_records_only_when_switched_on(env, monkeypatch, level, enabl
 		calls.append(list(sequence))
 		return iter(["out"])
 
-	result = env.module._run_logged("number_mode", stage, ["in"], env.settings, env.module.GENERIC_CONTEXT)
+	result = env.module._run_logged(
+		"number_mode",
+		stage,
+		["in"],
+		env.settings,
+		env.module.GENERIC_CONTEXT,
+		("numberMode",),
+	)
 	assert list(result) == ["out"]
 	assert calls == [["in"]]
 	assert written == writes
@@ -701,7 +708,14 @@ def test_run_logged_follows_the_switches_of_the_normal_configuration(env, monkey
 		SimpleNamespace(write=lambda _id, label, timing, seq: written.append(timing)),
 	)
 	stage = lambda sequence, settings, ctx: iter(sequence)
-	env.module._run_logged("number_mode", stage, ["in"], env.settings, env.module.GENERIC_CONTEXT)
+	env.module._run_logged(
+		"number_mode",
+		stage,
+		["in"],
+		env.settings,
+		env.module.GENERIC_CONTEXT,
+		("numberMode",),
+	)
 	assert written == (["before", "after"] if on else [])
 
 
@@ -719,6 +733,7 @@ def test_an_invalid_log_switch_reads_off(env, monkeypatch):
 		["in"],
 		None,
 		None,
+		("numberMode",),
 	)
 	assert list(result) == ["out"]
 	assert debugged == []

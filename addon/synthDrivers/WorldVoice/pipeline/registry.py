@@ -88,12 +88,12 @@ class _LogWriter:
 _log_writer = _LogWriter()
 
 
-def _run_logged(label, fn, speech_sequence, settings, ctx, switches=None):
+def _run_logged(label, fn, speech_sequence, settings, ctx, switches):
 	"""Run one stage, logged under *label* when debugging or recording and any of *switches* (stored
-	keys of the log section; by default the switch of *label*) is on."""
+	keys of the log section) is on."""
 	debug = config.conf["general"]["loggingLevel"] == "DEBUG"
 	recording = log_switches.is_on("enable")
-	switched_on = any(log_switches.is_on(key) for key in switches or (stored_key_for(label),))
+	switched_on = any(log_switches.is_on(key) for key in switches)
 	if not ((debug or recording) and switched_on):
 		return fn(speech_sequence, settings, ctx)
 	_id = uuid.uuid4().hex
