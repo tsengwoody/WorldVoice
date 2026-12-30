@@ -59,38 +59,16 @@ def waitingNotice(imports: Iterable, installed: str) -> str:
 	)
 
 
-def guardErrors(callback=None):
-	"""
-	Decorator that traps any unhandled exception inside an event handler.
+def guardErrors(func):
+	"""Decorate an event handler: an exception is logged and shown to the user, and does not reach wx."""
 
-	Parameters
-	----------
-	callback : Callable[[Any], None] or None
-		A callback to invoke *after* the user presses OK in the dialog
-		(or immediately if no dialog is shown).  `self` is passed in.
-	"""
+	@wraps(func)
+	def wrapper(self, *args, **kwargs):
+		try:
+			return func(self, *args, **kwargs)
+		except Exception as e:
+			log.error(f"Unhandled exception in {func.__qualname__}", exc_info=True)
+			reportError(e)
+			return None
 
-	def decorator(func):
-		@wraps(func)
-		def wrapper(self, *args, **kwargs):
-			try:
-				return func(self, *args, **kwargs)
-			except Exception as e:
-				log.error(f"Unhandled exception in {func.__qualname__}", exc_info=True)
-
-				# show a modal error dialog
-				reportError(e)
-
-				# If the user acknowledged the dialog, invoke the callback
-				if callable(callback):
-					try:
-						callback(self)
-					except Exception:
-						# Ensure callback failures don't raise further exceptions
-						log.error("Error in guard_errors callback", exc_info=True)
-
-				return None
-
-		return wrapper
-
-	return decorator
+	return wrapper

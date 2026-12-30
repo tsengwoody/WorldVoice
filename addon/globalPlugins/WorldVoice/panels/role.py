@@ -401,7 +401,7 @@ class SpeechRoleSettingsPanel(SettingsPanel):
 	def onRateBoostChange(self, event):
 		self._setParameter("rateBoost", self._rateBoostCheckBox.GetValue())
 
-	@guardErrors(callback=lambda self: None)
+	@guardErrors
 	def onDiscard(self):
 		if self.disable or self._presenter is None:
 			return

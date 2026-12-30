@@ -9,37 +9,24 @@ def env(monkeypatch):
 	return load_utils(monkeypatch)
 
 
-def guarded(env, body, callback=None):
+def guarded(env, body):
 	class Panel:
-		@env.module.guardErrors(callback=callback)
+		@env.module.guardErrors
 		def onChange(self, *args, **kwargs):
 			return body(*args, **kwargs)
 
 	return Panel()
 
 
-def test_a_failing_callback_is_logged_not_raised(env):
-	def fail():
-		raise RuntimeError("handler")
-
-	def broken_callback(panel):
-		raise RuntimeError("callback")
-
-	guarded(env, fail, callback=broken_callback).onChange()
-
-	assert [entry[1] for entry in env.logged] == [
-		"Unhandled exception in guarded.<locals>.Panel.onChange",
-		"Error in guard_errors callback",
-	]
-	assert len(env.shown) == 1
-
-
-def test_without_a_callback_only_the_message_is_shown(env):
+def test_a_failing_handler_is_logged_and_shown_once(env):
 	def fail():
 		raise RuntimeError("handler")
 
 	guarded(env, fail).onChange()
-	assert len(env.shown) == 1
+
+	assert [entry[1] for entry in env.logged] == ["Unhandled exception in guarded.<locals>.Panel.onChange"]
+	((message, *_),) = env.shown
+	assert "Details: handler" in message
 
 
 def test_an_extra_text_follows_the_error_in_the_same_message(env):
