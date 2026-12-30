@@ -254,11 +254,12 @@ def test_speak_detects_nothing_unless_detection_runs_after_nvda(monkeypatch, tim
 def test_language_changes_lead_the_commands_they_follow_and_revert_to_the_default_voice(monkeypatch):
 	# With detection before NVDA, the sequence already carries the language changes.
 	synth, modules = _synth(monkeypatch, timing="before")
-	first, second = IndexCommand(1), IndexCommand(2)
-	synth.speak([first, LangChangeCommand("zh"), "你好", modules.WV(None), second, "ok"])
+	first, second, third = IndexCommand(1), IndexCommand(2), IndexCommand(3)
+	# The second index stands before the change back, but belongs to the text after it.
+	synth.speak([first, LangChangeCommand("zh"), "你好", second, modules.WV(None), third, "ok"])
 	assert synth._taskManager.calls == [
 		("speech", "B:zh", (first, "你好")),
-		("speech", "A:en", (second, "ok")),
+		("speech", "A:en", (second, third, "ok")),
 		"submit",
 	]
 
@@ -497,6 +498,13 @@ MAIN_ROWS = [
 		id="next",
 	),
 	pytest.param(["中", IndexCommand(1), "12"], {}, [(ZH, "中"), (EN, "[1]12")], id="index"),
+	# The one row for both timings: speak must move the change also when detection ran before it.
+	pytest.param(
+		["中", IndexCommand(1), "12"],
+		{"timing": "before"},
+		[(ZH, "中"), (EN, "[1]12")],
+		id="index-before",
+	),
 	pytest.param(["", "12", ""], {}, [(EN, "12")], id="empty"),
 ]
 
