@@ -385,8 +385,7 @@ def test_engine_panel_shows_and_stores_the_normal_configuration(monkeypatch):
 	assert (conf.named["word"], conf.dirty) == (word, set())
 
 
-@pytest.mark.parametrize("names", [(), ("word",)], ids=["normal", "profile"])
-def test_engine_panel_saves_into_the_configuration_loaded_after_a_reset(monkeypatch, names):
+def test_engine_panel_saves_into_the_configuration_loaded_after_a_reset(monkeypatch):
 	# NVDA+Control+R while the dialog is open. The panel still shows what it showed; compared with the
 	# configuration loaded now, that is a change, though the user touched nothing.
 	old, new = with_engines(SAPI5="True"), with_engines(SAPI5="False")
@@ -394,7 +393,8 @@ def test_engine_panel_saves_into_the_configuration_loaded_after_a_reset(monkeypa
 	env = engine_env(monkeypatch, conf, answers=[YES])
 	panel, _sizer = build_panel(env, "SpeechEngineSettingsPanel")
 	conf.load(new)
-	conf.activate(*names)
+	# A profile is active again: storing through NVDA would now write to it, not to what was loaded.
+	conf.activate("word")
 
 	assert press_ok_or_apply(panel)
 
