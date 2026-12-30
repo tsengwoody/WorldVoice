@@ -249,6 +249,14 @@ class VoiceManager:
 	def on_keep_main_locale_voice_consistent(self):
 		self.voice_consistency.follow(self.default_voice_instance)
 
+	def begin_voice_browsing(self):
+		"""The Voice panel is about to try main voices the user has not confirmed yet."""
+		self.voice_consistency.begin_browsing(self.default_voice_instance)
+
+	def end_voice_browsing(self):
+		"""The main voice is settled: the user confirmed it, or Cancel loaded the stored one."""
+		self.voice_consistency.end_browsing(self.default_voice_instance)
+
 	def reload(self):
 		"""Read every loaded voice again from the active configuration, before NVDA applies its settings.
 

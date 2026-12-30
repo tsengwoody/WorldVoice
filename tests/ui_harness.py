@@ -702,6 +702,10 @@ class VoiceSettingsPanel(SettingsPanel):
 
 	def onSave(self):
 		self.base_calls.append("onSave")
+		# NVDA's (settingsDialogs.py:1630-1631).
+		saveSettings = getattr(self.getSettings(), "saveSettings", None)
+		if saveSettings is not None:
+			saveSettings()
 
 	def onDiscard(self):
 		self.base_calls.append("onDiscard")
@@ -1129,7 +1133,12 @@ def load_voice_panel(monkeypatch, *, conf=None):
 	changers = load_definitions(
 		REF / "nvda/source/gui/settingsDialogs.py",
 		["DriverSettingChanger", "StringDriverSettingChanger"],
-		{"weakref": weakref, "speech": speech, "changeVoice": None},
+		{
+			"weakref": weakref,
+			"speech": speech,
+			# NVDA's also updates the settings ring and loads the voice dictionary.
+			"changeVoice": lambda synth, voice: setattr(synth, "voice", voice),
+		},
 	)
 	env.gui.settingsDialogs.DriverSettingChanger = changers["DriverSettingChanger"]
 	env.gui.settingsDialogs.StringDriverSettingChanger = changers["StringDriverSettingChanger"]

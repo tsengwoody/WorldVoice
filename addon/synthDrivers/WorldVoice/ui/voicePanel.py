@@ -35,6 +35,14 @@ def _moveSizer(settingsSizer, sizer, index):
 	settingsSizer.Insert(index, sizer, proportion, flag, border)
 
 
+class _VoiceSettingChanger(StringDriverSettingChanger):
+	"""The voice combo box's handler: NVDA's own, for a voice the user has not confirmed yet."""
+
+	def __call__(self, evt):
+		self.driver.voiceManager.begin_voice_browsing()
+		super().__call__(evt)
+
+
 class _EngineSettingChanger(StringDriverSettingChanger):
 	"""The engine combo box's handler: NVDA's voice-change treatment, for a speech engine.
 
@@ -46,6 +54,7 @@ class _EngineSettingChanger(StringDriverSettingChanger):
 		evt.Skip()
 		# Cancel first, so the new voice speaks at once instead of after the queued speech.
 		speech.cancelSpeech()
+		self.driver.voiceManager.begin_voice_browsing()
 		self.driver.engine = self.container._engines[evt.GetSelection()].id
 		# Rebuilds the Voice and Variant lists and the voice's controls; leaves the engine list alone.
 		self.container.updateDriverSettings(changedSetting="engine")
@@ -165,6 +174,9 @@ class WorldVoiceVoiceSettingsPanel(VoiceSettingsPanel):
 			# so this one replaces NVDA's instead of joining it.
 			self.engineList.Unbind(wx.EVT_CHOICE)
 			self.engineList.Bind(wx.EVT_CHOICE, _EngineSettingChanger(settingsStorage, setting, self))
+		elif setting.id == "voice" and self._isWorldVoice():
+			self.voiceList.Unbind(wx.EVT_CHOICE)
+			self.voiceList.Bind(wx.EVT_CHOICE, _VoiceSettingChanger(settingsStorage, setting, self))
 		return sizer
 
 	def _makePipelineControls(self, specs, values, previousRow, placements):
@@ -230,12 +242,16 @@ class WorldVoiceVoiceSettingsPanel(VoiceSettingsPanel):
 		if self._isWorldVoice():
 			# After Apply, a later Cancel keeps what was applied, like NVDA's own settings.
 			self._pipelineSnapshot = pipeline_settings.get()
+			self.driver.voiceManager.end_voice_browsing()
 
 	def _isWorldVoice(self):
 		return getattr(self.driver, "name", None) == "WorldVoice"
 
 	def onDiscard(self):
 		super().onDiscard()
+		if self._isWorldVoice():
+			# After NVDA loaded the stored voice, so the voices tried here change no role.
+			self.driver.voiceManager.end_voice_browsing()
 		# Pipeline settings are not NVDA driver config, so loadSettings cannot
 		# restore values changed while this panel was open.
 		snapshot = getattr(self, "_pipelineSnapshot", None)

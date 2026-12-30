@@ -60,7 +60,11 @@ class EngineConsistency(_Consistency):
 
 
 class VoiceConsistency(_Consistency):
-	"""keepMainLocaleVoiceConsistent: the main locale's role follows the main voice."""
+	"""keepMainLocaleVoiceConsistent: the main locale's role follows the main voice.
+
+	While the user browses voices in the Voice panel the role follows as a preview only, so each voice
+	reads its own name but the roles stored stay as they are until the browsing ends.
+	"""
 
 	_KEY = "keepMainLocaleVoiceConsistent"
 
@@ -68,13 +72,33 @@ class VoiceConsistency(_Consistency):
 		super().__init__(conf_provider)
 		self._roles = roles
 		self._language = language
+		# The name of the main voice the browsing started from; None while nobody browses.
+		self._browsed_from: str | None = None
 
 	def main_locale(self, voice) -> str:
 		return primary_language(voice.language or self._language())
 
 	def follow(self, voice) -> None:
-		if self.enabled:
+		if self._browsed_from is not None:
+			follows = self.enabled and voice.name != self._browsed_from
+			self._roles.preview = {self.main_locale(voice): voice.name} if follows else {}
+		elif self.enabled:
 			self._roles.assign(self.main_locale(voice), voice.name)
+
+	def begin_browsing(self, voice) -> None:
+		"""Store no role for the main voices to come; voice is the one before them."""
+		if self._browsed_from is None:
+			self._browsed_from = voice.name
+
+	def end_browsing(self, voice) -> None:
+		"""Drop the preview, and let the role follow voice if the browsing left another main voice.
+
+		Cancel does so too: the settings ring may have stored another voice in the meantime.
+		"""
+		browsed_from, self._browsed_from = self._browsed_from, None
+		self._roles.preview = {}
+		if browsed_from is not None and voice.name != browsed_from:
+			self.follow(voice)
 
 
 class ParameterConsistency(_Consistency):

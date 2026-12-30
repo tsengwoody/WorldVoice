@@ -40,6 +40,12 @@ class Driver:
 
 	def __init__(self, supported, name="WorldVoice", settings=SETTINGS, **values):
 		self.name = name
+		if name == "WorldVoice":
+			# What browsing does to the roles is tested in test_browsed_voice_roles.py.
+			self.voiceManager = SimpleNamespace(
+				begin_voice_browsing=lambda: None,
+				end_voice_browsing=lambda: None,
+			)
 		self.allSupportedSettings = list(settings)
 		self.supported = set(supported)
 		self.availableVoices = {"eva": SimpleNamespace(id="eva", displayName="Eva")}
