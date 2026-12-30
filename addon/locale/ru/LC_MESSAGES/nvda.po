@@ -594,12 +594,14 @@ msgstr "Длина сегмента"
 #. Translators: Long description to be shown for this add-on on add-on information from add-on store
 #: buildVars.py:24
 msgid ""
-"Multilingual synthesizer add-on: auto-switches voices across eSpeak, "
-"OneCore, SAPI5 & RHVoice based on text language."
+"Multilingual synthesizer add-on: auto-switches voices across eSpeak, OneCore "
+"and SAPI5 based on text language. More speech engines can be added as "
+"separate packages."
 msgstr ""
 "Это дополнение - драйвер для многоязычных синтезаторов речи: позволяет "
 "настроить автоматическое переключение голосов между синтезаторами речи "
-"eSpeak, OneCore, SAPI5 и RHVoice в зависимости от языка текста."
+"eSpeak, OneCore и SAPI5 в зависимости от языка текста. Другие речевые движки "
+"можно добавить отдельными пакетами."
 
 #. Brief changelog for this version
 #. Translators: what's new content for the add-on version to be shown in the add-on store
