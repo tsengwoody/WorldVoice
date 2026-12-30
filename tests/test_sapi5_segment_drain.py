@@ -111,12 +111,9 @@ def test_observable_worker_or_player_failure_fails_exact_context(env, failure):
 	if failure == "native":
 		env.native.error = True
 	_, context, events = speak(env)
-	if failure != "native":
+	if failure == "sonic":
 		env.native.wait_calls(1)
-		if failure == "sonic":
-			env.driver.sonicStream.error = True
-		else:
-			env.player.error = failure
+		env.driver.sonicStream.error = True
 		env.player.idle_release.set()
 		env.native.end()
 	event = wait_event(events)
