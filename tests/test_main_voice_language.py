@@ -240,8 +240,54 @@ def test_text_the_main_voice_reads_is_spelled_as_one(spelling_of, voices, text, 
 	assert spelled == driver._spelled
 
 
+CHINESE_MAIN = ({"a": "zh_TW", "b": "en_US", "c": "ja_JP"}, {"en": "b"})
+ENGLISH_MAIN = ({"a": "en_US", "b": "zh_TW", "c": "ru_RU"}, {"zh": "b"})
+
+
+@pytest.mark.parametrize(
+	("setup", "text", "spelled", "locales"),
+	[
+		(CHINESE_MAIN, "中文 A", "中 文 空格 A", ["zh_TW", "zh_TW", "en"]),
+		(CHINESE_MAIN, "アプ A", "ア プ 空格 A", ["zh_TW", "zh_TW", "en"]),
+		(ENGLISH_MAIN, "a 我", "a space 我", ["en_US", "en_US", "zh_TW"]),
+		(ENGLISH_MAIN, "Пр 我", "П р space 我", ["en_US", "en_US", "zh_TW"]),
+		(ENGLISH_MAIN, "a\n我", "a line feed 我", ["en_US", "en_US", "zh_TW"]),
+		(ENGLISH_MAIN, "a \t我", "a space tab 我", ["en_US", "en_US", "zh_TW"]),
+		(ENGLISH_MAIN, "  我 a", "space space 我 space a", ["en_US", "zh_TW", "en_US"]),
+		(ENGLISH_MAIN, "我 我", "我 space 我", ["zh_TW", "en_US", "zh_TW"]),
+		(ENGLISH_MAIN, "a 我 \n", "a space 我", ["en_US", "en_US", "zh_TW"]),
+		(ENGLISH_MAIN, " ", "space", ["en_US"]),
+	],
+	ids=[
+		"zh-en",
+		"kana-en",
+		"en-zh",
+		"cyrillic-zh",
+		"line-feed",
+		"several",
+		"start",
+		"between-roles",
+		"end",
+		"only",
+	],
+)
 @pytest.mark.filterwarnings("ignore:codecs.open:DeprecationWarning")
-def test_a_character_without_a_voice_of_its_own_goes_to_the_voice_of_the_text(spelling_of):
+def test_a_blank_before_another_language_is_spelled(spelling_of, setup, text, spelled, locales):
+	driver = spelling_of(*setup)
+	assert " ".join(item for item in driver.spell(text) if isinstance(item, str)) == spelled
+	assert driver.locales == locales
+
+
+@pytest.mark.filterwarnings("ignore:codecs.open:DeprecationWarning")
+def test_a_blank_after_a_character_leaves_its_description(spelling_of):
+	driver = spelling_of(*CHINESE_MAIN)
+	alone = driver.spell("我", described=True)
+	assert driver.spell("我 a", described=True) == [*alone, "空格", "Alfa"]
+	assert driver.synth._characterLocale("我 a", None) is None
+
+
+@pytest.mark.filterwarnings("ignore:codecs.open:DeprecationWarning")
+def test_a_character_without_a_voice_of_its_own_is_spelled_in_the_locale_of_the_text(spelling_of):
 	# As when no voice of its language is installed.
 	for voices in ({"a": "en_US", "b": "pt_BR", "c": "ru_RU"}, {"a": "en_US", "b": "pt_BR"}):
 		driver = spelling_of(voices, {"pt": "b"})

@@ -54,8 +54,13 @@ def spelling_parts(
 	"""The (text, language) parts detection gives, as (text, locale) parts for NVDA to spell.
 
 	Neighbours in one locale become one part: NVDA ends an utterance after each part, and gives a part
-	of a single character its longer description.
+	of a single character its longer description. It also drops the blanks at the end of a part, so
+	those are a part of their own, which it names. The caller drops those at the end of the whole text.
 	"""
 	located = ((text, spelling_locale(language, given, ctx)) for text, language in detected)
 	for locale, parts in groupby(located, key=itemgetter(1)):
-		yield "".join(text for text, _locale in parts), locale
+		part = "".join(text for text, _locale in parts)
+		body = part.rstrip() or part
+		yield body, locale
+		if body != part:
+			yield part[len(body) :], locale
