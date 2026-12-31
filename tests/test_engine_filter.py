@@ -113,15 +113,15 @@ def _chinese(modules, *voices):
 	]
 
 
-@pytest.mark.parametrize("code", ["cmn", "yue", "cmn-latn-pinyin"])
-def test_mandarin_and_cantonese_are_chinese_in_the_primary_language_step(modules, code):
-	voices = _chinese(modules, ("first", "af"), ("chinese", code))
+def test_cantonese_is_chinese_in_the_primary_language_step(modules):
+	# The IBM engine reports its Cantonese voice as yue.
+	voices = _chinese(modules, ("first", "af"), ("chinese", "yue"))
 	assert modules[0].pick_voice(voices, "zh_TW").name == "chinese"
 
 
-def test_a_voice_of_the_exact_chinese_code_comes_before_mandarin(modules):
-	voices = _chinese(modules, ("mandarin", "cmn"), ("exact", "zh_CN"))
-	assert modules[0].pick_voice(voices, "zh_CN").name == "exact"
+def test_a_voice_of_the_exact_chinese_code_comes_before_cantonese(modules):
+	voices = _chinese(modules, ("cantonese", "yue"), ("exact", "zh_HK"))
+	assert modules[0].pick_voice(voices, "zh_HK").name == "exact"
 
 
 def test_an_engine_without_voices_raises(pick, specs):

@@ -221,6 +221,20 @@ class SynthDriver(BaseSynthDriver, SegmentHostSpeaker):
 			return super().terminate()
 
 
+# eSpeak's codes that documents, NVDA and WorldVoice do not use, and the locale of their voices instead, so
+# that each counts as a voice of its primary language. Hakka, Western Armenian (hyw) and Latgalian (ltg) have no
+# locale in NVDA and get a region of their own: a bare zh would sort before zh_CN, and a zh_TW interface, for
+# which eSpeak has no exact voice, would get Hakka as the first Chinese voice.
+_LOCALES = {
+	"cmn": "zh_CN",
+	"cmn-latn-pinyin": "zh_CN",
+	"yue": "zh_HK",
+	"hak": "zh_HAK",
+	"hyw": "hy_HYW",
+	"ltg": "lv_LTG",
+}
+
+
 class Voice(BaseVoice):
 	engine = "Espeak"
 	drainProfile = DrainProfile()
@@ -243,6 +257,18 @@ class Voice(BaseVoice):
 			variant = "max"
 		if core.variant != variant:
 			core.variant = variant
+
+	@classmethod
+	def voiceInfoToMetadata(cls, voice):
+		"""The base metadata, with a locale NVDA uses.
+
+		The description keeps eSpeak's own code: NVDA names a voice's dictionary file after it.
+		"""
+		metadata = super().voiceInfoToMetadata(voice)
+		locale = _LOCALES.get(voice.language)
+		if locale is not None:
+			metadata["locale"] = metadata["language"] = locale
+		return metadata
 
 	@property
 	def variants(self):

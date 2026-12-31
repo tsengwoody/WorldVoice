@@ -59,6 +59,10 @@ older ignore `minimumWorldVoiceVersion`.
 | `extraCapabilities` | `{"waitfactor"}` for an engine that takes the wait factor |
 | `drainProfile` | a `DrainProfile` for a core that can say when a segment has been played; see below |
 
+`language` should be a locale that NVDA uses, such as `en` or `zh_CN`. The part before `_` or `-` decides
+which speech roles and which detected text the voice is for: with `cmn`, a Mandarin voice counts for neither
+Chinese role nor Chinese text. When the core uses codes of its own, map them in `voiceInfoToMetadata`.
+
 WorldVoice makes one `Voice` for each voice. In its methods and properties, `self.core` is the core and
 `self.id` the voice's id within the engine.
 

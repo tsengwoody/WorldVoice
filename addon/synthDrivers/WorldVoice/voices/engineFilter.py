@@ -8,9 +8,6 @@ from collections.abc import Iterable, Sequence
 from ..locales import primary_language
 from ..runtime.models import VoiceSpec
 
-# eSpeak names its Chinese voices after the spoken language: Mandarin (cmn) and Cantonese (yue).
-_CHINESE = frozenset({"cmn", "yue"})
-
 
 def _folded(locale: str) -> str:
 	"""A locale with "-" read as "_" and case ignored: zh-TW, ZH_tw and zh_TW are one locale."""
@@ -18,9 +15,9 @@ def _folded(locale: str) -> str:
 
 
 def _primary(locale: str) -> str:
-	"""The primary language of a locale, with Mandarin and Cantonese read as Chinese."""
+	"""The primary language of a locale, with Cantonese (yue, as the IBM engine reports it) read as Chinese."""
 	primary = primary_language(locale)
-	return "zh" if primary in _CHINESE else primary
+	return "zh" if primary == "yue" else primary
 
 
 def pick_voice(specs: Sequence[VoiceSpec], language: str) -> VoiceSpec:
@@ -28,8 +25,8 @@ def pick_voice(specs: Sequence[VoiceSpec], language: str) -> VoiceSpec:
 
 	The first voice whose language is language, ignoring case and "-" or "_"; else the first whose
 	primary language is language's; else the first voice. A voice without a language is matched only
-	as that last fallback. Mandarin and Cantonese count as Chinese only for the primary language, so
-	a zh_CN voice comes before eSpeak's Mandarin for zh_CN, wherever it is in specs.
+	as that last fallback. Cantonese (yue) counts as Chinese only for the primary language, so a zh_HK
+	voice comes before it for zh_HK, wherever it is in specs.
 	"""
 	spoken = [spec for spec in specs if spec.language]
 	for key in (_folded, _primary):

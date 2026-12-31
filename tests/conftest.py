@@ -185,13 +185,14 @@ def composition(monkeypatch):
 		def cancel(self):
 			self.cancels += 1
 
-	def engine(name, *, fail=False, empty=False, locales=None, voices=None):
+	def engine(name, *, fail=False, empty=False, locales=None, voices=None, base=driver.Voice):
+		# base is the wrapper class whose metadata the voices get.
 		# voices maps the ids of the engine's voices to their languages, instead of a (en) and b (zh).
 		# locales maps a voice id to the locale the engine reports for it; by default the
 		# locale is the voice's language, as driver.Voice.voiceInfoToMetadata reports it.
 		locales = dict(locales or {})
 
-		class Voice(driver.Voice):
+		class Voice(base):
 			synthDriverClass = Core
 			opened = None  # Test bookkeeping: the core this engine has open.
 
