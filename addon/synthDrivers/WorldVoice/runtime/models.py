@@ -18,7 +18,7 @@ class VoiceSpec:
 	language: str
 	engine: str
 	locale: str
-	# The engine says that the voice speaks a dialect, which locale does not tell.
+	# The engine says that the voice speaks a dialect: it is picked only when no other voice speaks the language.
 	dialect: bool = False
 
 
