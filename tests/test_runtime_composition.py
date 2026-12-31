@@ -686,6 +686,7 @@ def test_entry_point_imports_real_ledger_and_completion_policy(monkeypatch, nvda
 		pipeline_settings=SimpleNamespace(),
 	)
 	stub(package + ".pipeline.context", GENERIC_CONTEXT=object(), SpeechContext=object)
+	stub(package + ".pipeline.originalSpeech")
 	stub(package + ".pipeline.breaks", is_internal_break=lambda command: False)
 	stub(package + ".pipeline.spelling", spelling_parts=lambda detected, given, ctx: detected)
 	stub(package + ".pipeline.scope", pipeline_scope=SimpleNamespace())

@@ -83,11 +83,12 @@ def test_number_language_values_import_only_the_standard_library(monkeypatch):
 	assert (module.FOLLOW, module.MAIN) == ("default", "main")
 
 
-# Symbol lookup and file probing, and the only modules of the pipeline that may reach for them. The
-# others need only speech's commands and its filter extension point.
+# Symbol lookup, file probing and NVDA's speech module, and the only modules of the pipeline that may reach
+# for them. The others need only speech's commands and its filter extension point.
 LOOKUPS = {"os", "unicodedata", "characterProcessing", "globalVars", "languageHandler", "speech"}
 LOOKUP_MODULES = {
 	"numbers": {"unicodedata"},
+	"originalSpeech": {"speech"},
 	"sayAll": {"speech"},
 	"speechDictionary": {"globalVars", "speech"},
 	"symbols": {"characterProcessing", "globalVars", "languageHandler", "os", "speech"},

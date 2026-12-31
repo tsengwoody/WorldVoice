@@ -42,6 +42,7 @@ from .languageDetection.detector import LanguageDetector
 from .languageDetection.settings import detection_settings
 from .locales import USUAL_LANGUAGES, primary_language
 from .numberLanguage import FOLLOW
+from .pipeline import originalSpeech
 from .pipeline.breaks import is_internal_break
 from .pipeline.context import GENERIC_CONTEXT, SpeechContext
 from .pipeline.languageCommands import (
@@ -592,7 +593,9 @@ class SynthDriver(BaseSynthDriver):
 		# Before the first load uwv has to be missing, not False: NVDA gives only a missing setting its
 		# default.
 		if getattr(self, "uwv", False) and self._detectLanguageTiming() == "before":
-			return self._detectLanguages(speechSequence)
+			detected = self._detectLanguages(speechSequence)
+			originalSpeech.follow(speechSequence, detected)
+			return detected
 		return speechSequence
 
 	def _get_availableNumlans(self):

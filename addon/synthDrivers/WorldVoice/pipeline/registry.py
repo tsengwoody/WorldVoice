@@ -17,7 +17,7 @@ from logHandler import log
 from speech.extensions import filter_speechSequence
 
 from ..globalSwitches import log_switches
-from . import speechDictionary
+from . import originalSpeech, speechDictionary
 from .breaks import _plain_breaks
 from .context import SpeechContext, current_context
 from .items import item_wait_factor
@@ -196,11 +196,17 @@ _settings_outage = _Outage()
 def pipeline_filter(speech_sequence: Iterable[SpeechCmd]) -> list[SpeechCmd]:
 	"""WorldVoice's handler in NVDA's speech filter: every stage, with one reading of the settings.
 
-	Without the settings or the context, the text is spoken as it came. NVDA keeps only a weak
-	reference to a handler and binds the sequence to its signature, so this is a module function with
-	one parameter.
+	NVDA keeps only a weak reference to a handler and binds the sequence to its signature, so this is a
+	module function with one parameter.
 	"""
-	speech_sequence = list(speech_sequence)
+	given = list(speech_sequence)
+	changed = _run_all_stages(given)
+	originalSpeech.keep(given, changed)
+	return changed
+
+
+def _run_all_stages(speech_sequence: list[SpeechCmd]) -> list[SpeechCmd]:
+	"""Without the settings or the context, the text is spoken as it came."""
 	try:
 		ctx = current_context()
 		settings = pipeline_settings.effective(ctx.supports_roles)
@@ -218,6 +224,7 @@ def pipeline_filter(speech_sequence: Iterable[SpeechCmd]) -> list[SpeechCmd]:
 def register_stages():
 	log.debug("register pipeline stages")
 	speechDictionary.install()
+	originalSpeech.install()
 	filter_speechSequence.register(pipeline_filter)
 	# To the front, before the handlers of other add-ons and language detection.
 	filter_speechSequence.moveToEnd(pipeline_filter, False)
@@ -226,4 +233,5 @@ def register_stages():
 def unregister_stages():
 	log.debug("unregister pipeline stages")
 	filter_speechSequence.unregister(pipeline_filter)
+	originalSpeech.uninstall()
 	speechDictionary.uninstall()

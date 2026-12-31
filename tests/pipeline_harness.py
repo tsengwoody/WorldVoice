@@ -78,6 +78,7 @@ PIPELINE_MODULES = (
 	"symbols",
 	"spelling",
 	"speechDictionary",
+	"originalSpeech",
 	"segments",
 )
 
@@ -138,6 +139,7 @@ def load_pipeline_module(monkeypatch, settings):
 		"synthDrivers.WorldVoice.pipeline.languageCommands",
 		"synthDrivers.WorldVoice.pipeline.recorder",
 		"synthDrivers.WorldVoice.pipeline.speechDictionary",
+		"synthDrivers.WorldVoice.pipeline.originalSpeech",
 		"synthDrivers.WorldVoice.pipeline.settings",
 		"synthDrivers.WorldVoice.pipeline.context",
 		"synthDrivers.WorldVoice.pipeline.scope",
@@ -195,7 +197,7 @@ def load_pipeline_module(monkeypatch, settings):
 	commands.ConfigProfileTriggerCommand = ConfigProfileTriggerCommand
 
 	speech = stubs.module("speech")
-	speech.speech = SimpleNamespace(processText=lambda *args, **kwargs: args[1])
+	speech.speech = SimpleNamespace(processText=lambda *args, **kwargs: args[1], pre_speech=SimpleNamespace())
 	speech.getCurrentLanguage = lambda: "en"
 
 	characterProcessing = stubs.module("characterProcessing")
@@ -419,6 +421,7 @@ def load_synth(monkeypatch, conf):
 		"FOLLOW": settings_module.FOLLOW,
 		"MAIN": settings_module.MAIN,
 		"pipeline_settings": settings_module.pipeline_settings,
+		"originalSpeech": types.SimpleNamespace(follow=lambda given, changed: None),
 		"BooleanDriverSetting": setting_factory("bool"),
 		"NumericDriverSetting": setting_factory("int"),
 		"DriverSetting": setting_factory("str"),

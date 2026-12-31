@@ -72,6 +72,7 @@ def nvda_filter(synth, monkeypatch):
 	stages = list(speech_filter.handlers)
 	module.unregister_stages()
 	synth.synth.uwv = True
+	monkeypatch.setitem(type(synth.synth).speak.__globals__, "originalSpeech", module.originalSpeech)
 	return types.SimpleNamespace(filter=speech_filter, registry=module.registry, stages=stages)
 
 
@@ -95,3 +96,18 @@ def test_detection_runs_after_the_stages_registered_later(synth, nvda_filter):
 	nvda_filter.filter.register(detect)
 	nvda_filter.registry.register_stages()
 	assert list(nvda_filter.filter.handlers) == [*nvda_filter.stages, detect]
+
+
+@pytest.mark.parametrize("timing", ["before", "after"])
+def test_handlers_of_pre_speech_get_the_text_before_detection(synth, nvda_filter, timing):
+	heard = []
+	speech = nvda_filter.registry.originalSpeech.speech.speech
+	speech.pre_speech = types.SimpleNamespace(notify=lambda speechSequence: heard.append(speechSequence))
+	synth.detection.timing = timing
+	detect = synth.synth._detectBeforeNvda
+	nvda_filter.filter.register(detect)
+	nvda_filter.registry.register_stages()
+	passed = nvda_filter.filter.apply(["text"])
+	assert passed == (["detected", "text"] if timing == "before" else ["text"])
+	speech.pre_speech.notify(speechSequence=passed)
+	assert heard == [["text"]]
