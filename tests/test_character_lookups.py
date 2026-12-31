@@ -250,6 +250,16 @@ def test_a_character_keeps_the_description_of_the_main_language(
 	assert lookups.warnings == []
 
 
+def test_a_character_without_a_description_of_its_own_keeps_that_of_the_text(lookups_of):
+	# The English voice reads the letter, and English has no description of it.
+	lookups = lookups_of("en_US", "zh_TW")
+	lookups.driver.speech["autoLanguageSwitching"] = True
+	plain = lookups.driver.move_to("ａ", "zh_TW")
+	lookups.patch()
+	assert lookups.driver.move_to("ａ", "zh_TW") == plain
+	assert "".join(text for _voice, text in plain[0][1:]) == "(全形字母 a)"
+
+
 @pytest.mark.parametrize(
 	("voices", "character", "name", "description"),
 	[

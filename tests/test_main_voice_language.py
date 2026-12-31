@@ -170,6 +170,12 @@ def test_nvda_gets_another_locale_only_for_the_same_voice_and_data_it_lacks(
 	assert driver.voices_for(asked) == driver.voices_for(detected)
 
 
+def test_a_language_without_a_known_voice_stays_with_the_text(monkeypatch):
+	module, _ = load_pipeline_module(monkeypatch, punctuation_settings(0))
+	parts = module.spelling_parts([("a", "en"), ("ж", "ru")], "en", module.GENERIC_CONTEXT)
+	assert list(parts) == [("aж", "en")]
+
+
 JA = {"a": "ja_JP", "b": "en_US", "c": "el", "d": "ru_RU"}
 ZH = {"a": "zh_TW", "b": "en_US", "c": "el", "d": "ru_RU"}
 
