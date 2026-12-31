@@ -139,24 +139,6 @@ def test_the_first_main_voice_is_not_looked_up_by_another_code(marked):
 	assert marked.manager.initial_voice_name("no") == "ok:en"
 
 
-@pytest.mark.parametrize(
-	("language", "role", "expected"),
-	[
-		("cmn", None, "zh"),
-		# Another voice speaks it, or could: it keeps its code.
-		("cmn", "ok:en", "cmn"),
-		("yue-HK", None, "yue-HK"),
-		# No voice speaks Latvian, so NVDA keeps the code it reports as not supported.
-		("ltg", None, "ltg"),
-		("zh_TW", None, "zh_TW"),
-	],
-)
-def test_text_language_is_the_usual_code_unless_the_marked_one_has_a_voice(marked, language, role, expected):
-	if role is not None:
-		marked.roles[language] = {"voice": role}
-	assert marked.manager.text_language(language) == expected
-
-
 def test_voice_locale_is_none_for_a_voice_without_a_spec(composition, monkeypatch):
 	composition.engine("ok")
 	manager = composition.create()

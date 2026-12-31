@@ -52,33 +52,7 @@ def test_detection_before_nvda_reads_uwv_and_the_timing_at_each_call(synth):
 		if uwv and timing == "before":
 			assert result == ["detected", "text"]
 		else:
-			assert result == sequence
-
-
-def test_the_filter_gives_nvda_the_usual_code_of_a_marked_language(synth, monkeypatch):
-	# NVDA has symbol names for zh, not for yue.
-	class command:
-		def __init__(self, lang):
-			self.lang = lang
-
-	monkeypatch.setitem(type(synth.synth).speak.__globals__, "LangChangeCommand", command)
-	synth.synth.uwv = False
-	synth.synth._voiceManager = types.SimpleNamespace(
-		text_language={"yue": "zh", "fr": "fr"}.__getitem__,
-	)
-	french, reset = command("fr"), command(None)
-	marked = command("yue")
-	result = synth.synth._detectBeforeNvda([marked, "a", french, "b", reset, "c"])
-	assert result[0].lang == "zh"
-	assert result[1:] == ["a", french, "b", reset, "c"]
-	# The caller's sequence keeps its own commands.
-	assert marked.lang == "yue"
-	synth.synth.uwv = True
-	assert [getattr(item, "lang", item) for item in synth.synth._detectBeforeNvda([marked, "a"])] == [
-		"detected",
-		"zh",
-		"a",
-	]
+			assert result is sequence
 
 
 def test_without_uwv_the_detection_filter_changes_nothing(synth, monkeypatch):
@@ -86,7 +60,7 @@ def test_without_uwv_the_detection_filter_changes_nothing(synth, monkeypatch):
 	# for a missing setting.
 	auto_properties(monkeypatch, type(synth.synth), "uwv")
 	sequence = ["text"]
-	assert synth.synth._detectBeforeNvda(sequence) == sequence
+	assert synth.synth._detectBeforeNvda(sequence) is sequence
 	assert "_uwv" not in vars(synth.synth)
 
 

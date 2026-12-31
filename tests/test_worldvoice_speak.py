@@ -110,9 +110,6 @@ class VoiceManager:
 		name = self.get_voice_name_for_language(language)
 		return name.split(":")[1] if name else None
 
-	def text_language(self, language):
-		return language
-
 	def resolve_playback(self, voice_key):
 		return self.ports.get(voice_key)
 

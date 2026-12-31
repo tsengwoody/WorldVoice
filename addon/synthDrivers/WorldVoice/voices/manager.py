@@ -372,19 +372,6 @@ class VoiceManager:
 		spec = self.catalog.by_name.get(self.get_voice_name_for_language(language))
 		return spec.locale if spec is not None else None
 
-	def text_language(self, language: str) -> str:
-		"""The language to give NVDA for text marked language: the usual code, which NVDA has symbol names
-		and character descriptions for, when no voice has the marked one and the voice stays the same."""
-		usual = usual_language(language)
-		installed = self.catalog.all_languages
-		if (
-			usual in installed
-			and primary_language(language) not in installed
-			and self.get_voice_name_for_language(usual) == self.get_voice_name_for_language(language)
-		):
-			return usual
-		return language
-
 	def _get_configured_voice_name_for_language(self, language):
 		"""The role voice for text marked language: the code's own role, else its usual language's.
 

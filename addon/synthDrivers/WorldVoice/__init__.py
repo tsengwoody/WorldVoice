@@ -395,20 +395,7 @@ class SynthDriver(BaseSynthDriver):
 			self.speechContext(),
 		)
 
-	def _textLanguage(self, language):
-		"""language, or the usual code of its language when NVDA should get that one for text marked with it."""
-		manager = self._voiceManager
-		return manager.text_language(language) if manager is not None and language else language
-
-	def _textCommand(self, command):
-		"""command, or a new one when it is a language command with a language NVDA should get another code for."""
-		if not isinstance(command, LangChangeCommand):
-			return command
-		language = self._textLanguage(command.lang)
-		return command if language == command.lang else LangChangeCommand(language)
-
 	def patchedSpeakSpelling(self, text, locale=None, useCharacterDescriptions=False, priority=None):
-		locale = self._textLanguage(locale)
 		# NVDA says "blank" for a text that is empty or None; detection has no part to give for it.
 		if text and self.uwv and config.conf["speech"]["trustVoiceLanguage"]:
 			# NVDA's own rule for blanks at the end (getSpellingSpeech). It sees only the parts, and would
@@ -568,14 +555,11 @@ class SynthDriver(BaseSynthDriver):
 		return detection_settings.get().timing
 
 	def _detectBeforeNvda(self, speechSequence):
-		"""The handler in NVDA's speech filter: before NVDA processes the text, it gives marked text the
-		usual code of its language and detects languages.
+		"""The handler in NVDA's speech filter that detects languages before NVDA processes the text.
 
-		The code decides NVDA's symbol names, with or without detection. speak detects the languages for the
-		other timing. Both read uwv and the timing when they run, so one of them detects after any change of
-		the settings, such as a profile switch.
+		speak detects them for the other timing. Both read uwv and the timing when they run, so one of
+		them acts after any change of the settings, such as a profile switch.
 		"""
-		speechSequence = [self._textCommand(command) for command in speechSequence]
 		# Before the first load uwv has to be missing, not False: NVDA gives only a missing setting its
 		# default.
 		if getattr(self, "uwv", False) and self._detectLanguageTiming() == "before":
