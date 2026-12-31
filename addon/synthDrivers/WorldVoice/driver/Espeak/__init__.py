@@ -223,7 +223,6 @@ class SynthDriver(BaseSynthDriver, SegmentHostSpeaker):
 
 class Voice(BaseVoice):
 	engine = "Espeak"
-	extraCapabilities = frozenset({"variant"})
 	drainProfile = DrainProfile()
 	synthDriverClass = SynthDriver
 	# Unavailable variants already logged for this voice; replaced, never mutated, so the class
@@ -231,32 +230,23 @@ class Voice(BaseVoice):
 	_warnedVariants = frozenset()
 
 	def applyEngineSettings(self, core, snapshot):
-		available = getattr(core, "availableVariants", None)
-		if not available:
-			return
-		# NVDA's eSpeak starts on "max" (synthDrivers/espeak.py __init__ and _set_variant).
-		default = "max" if "max" in available else next(iter(available))
 		variant = snapshot.variant
-		if variant != "default" and variant not in available:
-			# A stale stored variant must not drop speech; fall back to the default variant.
-			if variant not in self._warnedVariants:
+		if variant not in core.availableVariants:
+			if variant != "default" and variant not in self._warnedVariants:
 				self._warnedVariants = self._warnedVariants | {variant}
 				log.warning(
 					"WorldVoice eSpeak variant %r is unavailable for voice %s; using the default variant",
 					variant,
 					snapshot.voice_id,
 				)
-			variant = "default"
-		selected = default if variant == "default" else variant
-		if getattr(core, "variant", None) != selected:
-			core.variant = selected
+			# NVDA's eSpeak starts on it, and takes it for a variant it does not know.
+			variant = "max"
+		if core.variant != variant:
+			core.variant = variant
 
 	@property
 	def variants(self):
-		available = getattr(self.core, "availableVariants", None)
-		if not available:
-			return []
-		return [{"id": item.id, "name": item.displayName} for item in available.values()]
+		return [{"id": item.id, "name": item.displayName} for item in self.core.availableVariants.values()]
 
 	@classmethod
 	def ready(cls):
