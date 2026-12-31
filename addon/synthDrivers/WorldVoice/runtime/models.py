@@ -18,6 +18,8 @@ class VoiceSpec:
 	language: str
 	engine: str
 	locale: str
+	# The engine says that the voice speaks a dialect, which locale does not tell.
+	dialect: bool = False
 
 
 @dataclass(frozen=True)

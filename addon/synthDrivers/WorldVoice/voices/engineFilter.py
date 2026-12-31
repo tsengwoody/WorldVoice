@@ -20,14 +20,19 @@ def pick_voice(specs: Sequence[VoiceSpec], language: str) -> VoiceSpec:
 	The first voice whose language is language, ignoring case and "-" or "_"; else the first whose
 	primary language is language's; else the first voice. A voice without a language is matched only
 	as that last fallback.
+
+	A voice its engine marks as a dialect gives way to the ordinary ones: the first two steps take it
+	only when no ordinary voice speaks the language, and the last one only when there is no ordinary
+	voice at all. The locale does not tell them apart, as Sichuanese has that of Mandarin.
 	"""
-	spoken = [spec for spec in specs if spec.language]
-	for key in (_folded, primary_language):
-		wanted = key(language)
-		for spec in spoken:
-			if key(spec.language) == wanted:
-				return spec
-	return specs[0]
+	ordinary = [spec for spec in specs if not spec.dialect]
+	for voices in (ordinary, specs):
+		for key in (_folded, primary_language):
+			wanted = key(language)
+			for spec in voices:
+				if spec.language and key(spec.language) == wanted:
+					return spec
+	return (ordinary or specs)[0]
 
 
 def pick_engine_voice(

@@ -148,6 +148,7 @@ class VoiceClassAdapter(EngineAdapter):
 						language=language,
 						engine=engine,
 						locale=voice.get("locale", language),
+						dialect=bool(voice.get("dialect", False)),
 					),
 				)
 			except KeyError as error:

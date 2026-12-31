@@ -53,6 +53,20 @@ def test_voice_metadata_defaults_and_canonical_key(bridge_modules, rt, extra):
 	assert adapter.listVoices() == (rt.models.VoiceSpec("a", "Fake:a", "", "en_US", "Fake", "en_US"),)
 
 
+@pytest.mark.parametrize(
+	("extra", "dialect"),
+	# An engine that does not know the key has ordinary voices.
+	[({}, False), ({"dialect": False}, False), ({"dialect": True}, True)],
+)
+def test_an_engine_may_mark_a_dialect_voice(bridge_modules, rt, extra, dialect):
+	cls = legacy_class(Core())
+	voice = {"engine": "Fake", "id": "a", "language": "zh_CN", **extra}
+	cls.voices = classmethod(lambda cls, core: [voice])
+	adapter = bridge_modules.adapter.VoiceClassAdapter(cls, lambda key: cls())
+	(spec,) = adapter.listVoices()
+	assert spec == rt.models.VoiceSpec("a", "Fake:a", "", "zh_CN", "Fake", "zh_CN", dialect=dialect)
+
+
 def test_malformed_voice_metadata_does_not_hide_valid_voices(bridge_modules, rt):
 	cls = legacy_class(Core())
 	valid = {

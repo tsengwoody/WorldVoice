@@ -188,6 +188,85 @@ def test_every_interface_language_espeak_speaks_gets_a_voice_of_that_language(pi
 	assert unrelated == WITHOUT_ESPEAK_VOICE
 
 
+@pytest.fixture
+def dialect_picks(composition):
+	"""The voices picked for an interface language, as picks gives them.
+
+	An engine is given as {voice id: locale}; the ids in dialects are those of its marked voices.
+	"""
+
+	def pick(language, dialects=(), **engines):
+		class Marking(composition.driver.Voice):
+			@classmethod
+			def voiceInfoToMetadata(cls, voice):
+				metadata = super().voiceInfoToMetadata(voice)
+				return {**metadata, "dialect": True} if voice.id in dialects else metadata
+
+		for name, voices in engines.items():
+			composition.engine(name, voices=voices, base=Marking)
+		manager = composition.create(get_language=lambda: language, get_windows_language=lambda: language)
+		# The lists show every voice where its locale and its name put it.
+		assert [spec.id for spec in manager.table] == [
+			voice_id
+			for name in sorted(engines)
+			for voice_id, _locale in sorted(engines[name].items(), key=lambda voice: voice[::-1])
+		]
+		switches = {name: manager.voice_name_for_engine(name, language) for name in engines}
+		return manager.default_voice_name, switches
+
+	return pick
+
+
+CHINESE = ("zh_CN", "zh_TW", "zh_HK")
+
+
+@pytest.mark.parametrize("language", CHINESE)
+def test_a_switch_to_cerence_picks_mandarin_before_sichuanese(dialect_picks, language):
+	voices = {"Fangfang": "zh_CN", "Tingting": "zh_CN"}
+	expected = "Cerence:Tingting"
+	assert dialect_picks(language, {"Fangfang"}, Cerence=voices) == (expected, {"Cerence": expected})
+
+
+@pytest.mark.parametrize("language", CHINESE)
+def test_a_package_that_marks_nothing_is_picked_by_locale_and_name(dialect_picks, language):
+	voices = {"Fangfang": "zh_CN", "Tingting": "zh_CN"}
+	expected = "Cerence:Fangfang"
+	assert dialect_picks(language, Cerence=voices) == (expected, {"Cerence": expected})
+
+
+@pytest.mark.parametrize(
+	("language", "expected"),
+	[("zh_CN", "Fangfang"), ("zh_TW", "Fangfang"), ("ar", "Laila"), ("fr", "Laila")],
+)
+def test_an_engine_with_only_dialect_voices_gives_the_one_of_the_language(dialect_picks, language, expected):
+	voices = {"Laila": "ar_AFB", "Fangfang": "zh_CN"}
+	expected = f"Cerence:{expected}"
+	assert dialect_picks(language, set(voices), Cerence=voices) == (expected, {"Cerence": expected})
+
+
+@pytest.mark.parametrize(
+	("language", "start"),
+	[
+		("zh_CN", "OneCore:huihui"),
+		# Any Mandarin voice comes before the Sichuanese one of the first engine.
+		("zh_TW", "OneCore:huihui"),
+		("zh_HK", "OneCore:huihui"),
+		# No voice speaks it, so the first ordinary one of the list is picked.
+		("fr", "Cerence:Anna"),
+	],
+)
+def test_the_first_voice_of_all_engines_is_an_ordinary_one(dialect_picks, language, start):
+	cerence = {"Laila": "ar_AFB", "Fangfang": "zh_CN", "Anna": "de_DE"}
+	picked, switches = dialect_picks(
+		language,
+		{"Laila", "Fangfang"},
+		Cerence=cerence,
+		OneCore={"huihui": "zh_CN", "hedda": "de_DE"},
+	)
+	assert picked == start
+	assert switches["Cerence"] == ("Cerence:Anna" if language == "fr" else "Cerence:Fangfang")
+
+
 def test_a_switch_looks_up_the_role_by_the_interface_language_alone(composition):
 	# A role stored under en_US by an old version stays hidden from an en interface, as in the
 	# speech role panel; the region Windows adds only helps to compare voice languages.

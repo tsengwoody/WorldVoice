@@ -68,6 +68,12 @@ inherited method sets both keys, so a method that calls it has to change both.
 Since WorldVoice 7.2, the inherited method gives both in NVDA's form: `pt-br` becomes `pt_BR`. A method that builds
 the dictionary itself has to do so too, or NVDA finds no symbol names of the language and spells with English ones.
 
+Since WorldVoice 7.2, the dictionary may also have `dialect`: true for a voice of a dialect that has the `locale` of
+the language because NVDA knows none for the dialect, such as a Sichuanese voice with `zh_CN`. When WorldVoice picks
+a voice for NVDA's interface language, at the first start or when the user switches to the engine, it takes such a
+voice only when no other voice speaks the language. If none speaks it at all, the first voice without the mark is
+taken. Without the key, a voice is an ordinary one. The mark changes nothing else, and older versions ignore it.
+
 WorldVoice makes one `Voice` for each voice. In its methods and properties, `self.core` is the core and
 `self.id` the voice's id within the engine.
 

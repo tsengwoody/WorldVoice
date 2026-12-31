@@ -105,6 +105,49 @@ def test_a_voice_without_language_never_matches_an_empty_request(pick, modules):
 	assert pick(specs, "C", "", None) == "C:a"
 
 
+# In the order of pick_voice's steps, which is the reverse of the table's.
+STEPS = (
+	("exact", "zh_TW", False),
+	("primary", "zh_HK", False),
+	("exact dialect", "zh_TW", True),
+	("primary dialect", "zh_CN", True),
+	("first ordinary", "de_DE", False),
+	("first", "ar_AFB", True),
+)
+
+
+@pytest.mark.parametrize("step", range(len(STEPS)), ids=[voice_id for voice_id, *_ in STEPS])
+@pytest.mark.parametrize("language", ["zh_TW", "ZH-tw"])
+def test_a_dialect_voice_comes_after_every_ordinary_one_of_the_language(modules, step, language):
+	filter_module, models = modules
+	left = [
+		models.VoiceSpec(voice_id, f"C:{voice_id}", "", locale, "C", locale, dialect=dialect)
+		for voice_id, locale, dialect in reversed(STEPS[step:])
+	]
+	assert filter_module.pick_voice(left, language).id == STEPS[step][0]
+	assert filter_module.pick_engine_voice(left, "C", language, None) == f"C:{STEPS[step][0]}"
+
+
+@pytest.mark.parametrize("dialect", [False, True])
+@pytest.mark.parametrize("language", ["zh_CN", "zh"])
+def test_equal_voices_are_picked_in_the_order_of_the_table(modules, language, dialect):
+	filter_module, models = modules
+	voices = [
+		models.VoiceSpec(voice_id, f"C:{voice_id}", "", "zh_CN", "C", "zh_CN", dialect=dialect)
+		for voice_id in ("b", "a")
+	]
+	assert filter_module.pick_voice(voices, language).id == "b"
+
+
+def test_a_dialect_voice_of_the_role_is_kept(modules):
+	filter_module, models = modules
+	voices = [
+		models.VoiceSpec("Fangfang", "C:Fangfang", "", "zh_CN", "C", "zh_CN", dialect=True),
+		models.VoiceSpec("Tingting", "C:Tingting", "", "zh_CN", "C", "zh_CN"),
+	]
+	assert filter_module.pick_engine_voice(voices, "C", "zh_CN", "C:Fangfang") == "C:Fangfang"
+
+
 def test_an_engine_without_voices_raises(pick, specs):
 	with pytest.raises(LookupError):
 		pick(specs, "C", "en", None)
