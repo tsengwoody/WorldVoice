@@ -18,7 +18,7 @@ from nvda_releases import (
 	load_release_driver,
 	wrapper_releases,
 )
-from nvda_stubs import StubModules
+from nvda_stubs import StubModules, normalize_language
 from runtime_harness import load_runtime, load_scheduler
 from waiting import HOLD_TIMEOUT, WAIT_TIMEOUT
 
@@ -325,7 +325,12 @@ def load_sapi5(
 	module("config", conf={"audio": {"outputDevice": "default"}})
 	module("nvwave", WavePlayer=create_player, WAVE_FORMAT_PCM=1)
 	module("NVDAState", _allowDeprecatedAPI=lambda: False)
-	module("languageHandler", LCID_NONE=0, localeNameToWindowsLCID=lambda lang: 0x409)
+	module(
+		"languageHandler",
+		LCID_NONE=0,
+		localeNameToWindowsLCID=lambda lang: 0x409,
+		normalizeLanguage=normalize_language,
+	)
 	module("synthDrivers._sonic", SonicStream=Sonic, initialize=lambda: None)
 	module(
 		"logHandler",

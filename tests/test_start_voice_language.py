@@ -13,6 +13,7 @@ import pytest
 from addon_loader import REF, load_definitions
 from detector_harness import load_language_detection
 from espeak_drain_harness import finish, load_espeak
+from nvda_stubs import normalize_language
 
 ESPEAK_LANG = REF / "nvda/include/espeak/espeak-ng-data/lang"
 NVDA_LANGUAGE_HANDLER = REF / "nvda/source/languageHandler.py"
@@ -21,7 +22,7 @@ NVDA_LOCALE = REF / "nvda/source/locale"
 # Common Windows voices, by voice id. OneCore reports a language with "_".
 ONECORE = {"david": "en_US", "hanhan": "zh_TW", "huihui": "zh_CN", "hedda": "de_DE"}
 
-# The locales of the eSpeak voices that do not keep eSpeak's code, by voice id.
+# The locales of the eSpeak voices that have another one than eSpeak's code in NVDA's form, by voice id.
 ESPEAK_LOCALES = {
 	"cmn": "zh_CN",
 	"cmn-latn-pinyin": "zh_CN",
@@ -87,7 +88,7 @@ def test_only_the_locale_of_a_voice_differs_from_what_espeak_reports(composition
 	assert set(ESPEAK_LOCALES) <= set(espeak)
 	for voice_id, language in espeak.items():
 		voice = SimpleNamespace(id=voice_id, language=language, displayName=f"Name of {voice_id}")
-		locale = ESPEAK_LOCALES.get(voice_id, language)
+		locale = ESPEAK_LOCALES.get(voice_id, normalize_language(language))
 		expected = {**plain.voiceInfoToMetadata(voice), "locale": locale, "language": locale}
 		assert espeak_wrapper.voiceInfoToMetadata(voice) == expected
 		# NVDA's own driver reads its current language from the same object.

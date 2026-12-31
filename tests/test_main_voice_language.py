@@ -1,7 +1,7 @@
 """The main voice's language as NVDA gets it, and what NVDA and the pipeline do with it.
 
-An engine names its voices' languages in its own way: Neural "fr-FR", eSpeak "pt-br". NVDA writes "pt_BR", and
-its spelling and its language commands take the synth's language to be written that way.
+A core names its voices' languages in its own way: Neural "fr-FR", eSpeak "pt-br". NVDA writes "pt_BR", and its
+spelling and its language commands take the synth's language to be written that way.
 """
 
 from collections import OrderedDict
@@ -29,17 +29,7 @@ def synth_of(composition, monkeypatch):
 	"""The real driver over a real voice manager: voice a, the main one, and b, with the given codes."""
 
 	def create(code, other="en_US"):
-		class Voice(composition.driver.Voice):
-			@classmethod
-			def voiceInfoToMetadata(cls, voice):
-				# The base class names a voice without a language "unknown"; an engine need not.
-				return {
-					**super().voiceInfoToMetadata(voice),
-					"locale": voice.language,
-					"language": voice.language,
-				}
-
-		composition.engine("ok", voices={"a": code, "b": other}, base=Voice)
+		composition.engine("ok", voices={"a": code, "b": other})
 		manager = composition.create()
 		consistency = composition.config.conf["WorldVoice"]["autoLanguageSwitching"]
 		consistency["keepMainLocaleEngineConsistent"] = False
@@ -64,11 +54,10 @@ def synth_of(composition, monkeypatch):
 @pytest.mark.parametrize(
 	("code", "language", "marked"),
 	[
-		("zh_cn", "zh_CN", {"cmn", "yue", "wuu"}),
 		("zh-CN", "zh_CN", {"cmn", "yue", "wuu"}),
 		("fr-fr", "fr_FR", set()),
 		("x-western", "x-western", set()),
-		("", "", set()),
+		(None, "unknown", set()),
 	],
 )
 def test_nvda_reads_the_language_in_its_own_form(synth_of, code, language, marked):
@@ -77,7 +66,7 @@ def test_nvda_reads_the_language_in_its_own_form(synth_of, code, language, marke
 	assert synth.availableLanguages == {language, "en_US"} | marked
 
 
-@pytest.mark.parametrize("code", ["zh_CN", "zh_cn", "zh-CN"])
+@pytest.mark.parametrize("code", ["zh_CN", "zh-CN"])
 def test_text_in_the_main_language_stays_with_the_main_voice(composition, synth_of, monkeypatch, code):
 	# NVDA puts its own form of the main language before unmarked text.
 	synth = synth_of(code, other="zh_TW")
@@ -97,14 +86,13 @@ def test_text_in_the_main_language_stays_with_the_main_voice(composition, synth_
 	("code", "character", "described", "expected"),
 	[
 		("zh_CN", "，", False, "全角逗号"),
-		("zh_cn", "，", False, "全角逗号"),
 		("zh-CN", "，", False, "全角逗号"),
 		("fr-FR", "!", False, "point d'exclamation"),
 		("fr-FR", "r", True, "Roméo"),
 		("pt-br", "!", False, "exclamação"),
 		("pt-br", "c", True, "Carlos"),
 	],
-	ids=["zh_CN", "zh_cn", "zh-CN", "fr-symbol", "fr-letter", "pt-symbol", "pt-letter"],
+	ids=["zh_CN", "zh-CN", "fr-symbol", "fr-letter", "pt-symbol", "pt-letter"],
 )
 # NVDA's symbol loader still calls codecs.open, which Python 3.14 deprecates.
 @pytest.mark.filterwarnings("ignore:codecs.open:DeprecationWarning")

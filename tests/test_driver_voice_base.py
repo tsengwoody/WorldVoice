@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from addon_loader import WORLDVOICE, alias_package
+from nvda_stubs import normalize_language
 
 PACKAGE = "driver_base_test_worldvoice"
 
@@ -15,8 +16,12 @@ def driver(stub_modules, monkeypatch):
 	for name in tuple(sys.modules):
 		if name.startswith(PACKAGE + "."):
 			monkeypatch.delitem(sys.modules, name)
-	descriptions = {"en": "English"}
-	stub_modules.module("languageHandler", getLanguageDescription=descriptions.get)
+	descriptions = {"en": "English", "pt-br": "Brazilian", "pt_BR": "Another"}
+	stub_modules.module(
+		"languageHandler",
+		getLanguageDescription=descriptions.get,
+		normalizeLanguage=normalize_language,
+	)
 	stub_modules.module("logHandler", log=None)
 	alias_package(monkeypatch, PACKAGE, WORLDVOICE)
 	module = importlib.import_module(PACKAGE + ".driver")
@@ -50,6 +55,28 @@ def test_voice_metadata_finds_a_language_description(driver, language, display_n
 		"description": f"{display_name} - {description} [Test]",
 		"engine": "Test",
 	}
+
+
+@pytest.mark.parametrize(
+	("code", "locale", "description"),
+	[
+		# The description comes from the core's code: NVDA names a voice's dictionary file after it.
+		("pt-br", "pt_BR", "Brazilian"),
+		("EN", "en", "EN"),
+		("en-gb-x-rp", "en_GB_x_rp", "en-gb-x-rp"),
+		("zh-CN-sichuan", "zh_CN_sichuan", "zh-CN-sichuan"),
+		# NVDA has no form of it.
+		("x-western", "x-western", "x-western"),
+	],
+)
+def test_the_locale_is_in_nvdas_form(driver, code, locale, description):
+	voice = SimpleNamespace(id="anna", language=code, displayName="Anna")
+	metadata = driver.voiceInfoToMetadata(voice)
+	assert (metadata["locale"], metadata["language"]) == (locale, locale)
+	assert metadata["langDescription"] == description
+	assert metadata["description"] == f"Anna - {description} [Test]"
+	# The core looks its own voices up by the same object.
+	assert voice.language == code
 
 
 def test_settings_come_from_the_synth_driver_class(driver):

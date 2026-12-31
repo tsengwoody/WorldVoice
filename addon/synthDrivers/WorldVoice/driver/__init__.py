@@ -39,6 +39,12 @@ class Voice(VoiceFacade):
 
 	@classmethod
 	def voiceInfoToMetadata(cls, voice):
+		"""The voice as WorldVoice lists it, with its locale in NVDA's form (pt-br: pt_BR).
+
+		NVDA compares the synth's language with locales of its own, and looks symbols and character
+		descriptions up by it. A code it has no form for (x-western) stays. The description comes from the
+		core's code: NVDA names a voice's dictionary file after it.
+		"""
 		localeName = voice.language or "unknown"
 		langDescription = languageHandler.getLanguageDescription(localeName)
 		if not langDescription:
@@ -46,11 +52,12 @@ class Voice(VoiceFacade):
 				langDescription = voice.displayName.split(" - ", 1)[1]
 			else:
 				langDescription = localeName
+		locale = languageHandler.normalizeLanguage(localeName) or localeName
 		return {
 			"id": voice.id,
 			"name": getVoiceKey(cls.engine, voice.id),
-			"locale": localeName,
-			"language": localeName,
+			"locale": locale,
+			"language": locale,
 			"langDescription": langDescription,
 			"description": f"{voice.displayName} - {langDescription} [{cls.engine}]",
 			"engine": cls.engine,

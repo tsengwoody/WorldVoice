@@ -256,6 +256,7 @@ def assemble(monkeypatch, engines, *, supported=True, index_range=(1, 9999)):
 	alias_package(monkeypatch, PACKAGE, ROOT / "addon/synthDrivers/WorldVoice")
 	language = ModuleType("languageHandler")
 	language.getLanguageDescription = lambda value: value
+	language.normalizeLanguage = normalize_language
 	monkeypatch.setitem(sys.modules, "languageHandler", language)
 	# For the base class; each engine's loader brings a log of its own.
 	monkeypatch.setitem(sys.modules, "logHandler", SimpleNamespace(log=SimpleNamespace()))
@@ -307,10 +308,7 @@ def assemble(monkeypatch, engines, *, supported=True, index_range=(1, 9999)):
 		"VoiceInfo",
 		lambda id, description, language: SimpleNamespace(id=id, description=description, language=language),
 	)
-	# The engine's loader has put its own languageHandler there.
-	language = sys.modules["languageHandler"]
-	monkeypatch.setattr(language, "getLanguage", lambda: "en", raising=False)
-	monkeypatch.setattr(language, "normalizeLanguage", normalize_language, raising=False)
+	monkeypatch.setattr(sys.modules["languageHandler"], "getLanguage", lambda: "en", raising=False)
 	config = sys.modules["config"]
 	config.conf["WorldVoice"] = {
 		"autoLanguageSwitching": {

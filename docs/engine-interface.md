@@ -65,10 +65,8 @@ part of `locale` before `_` or `-`, and NVDA gets `language`: with `cmn`, a Mand
 the Chinese role nor for Chinese text. When the core uses codes of its own, map them in `voiceInfoToMetadata`. The
 inherited method sets both keys, so a method that calls it has to change both.
 
-Since WorldVoice 7.2, NVDA gets `language` in NVDA's form: `pt-br` becomes `pt_BR`. An engine's voices are listed by
-`language` as the engine wrote it, capital letters before small ones, and then by name. When WorldVoice chooses a
-voice for a language itself, it ignores the case and takes the first of the voices that fit equally well. So a voice
-with `zh_cn` comes after every voice with `zh_CN`, and is `zh_CN` for NVDA.
+Since WorldVoice 7.2, the inherited method gives both in NVDA's form: `pt-br` becomes `pt_BR`. A method that builds
+the dictionary itself has to do so too, or NVDA finds no symbol names of the language and spells with English ones.
 
 WorldVoice makes one `Voice` for each voice. In its methods and properties, `self.core` is the core and
 `self.id` the voice's id within the engine.

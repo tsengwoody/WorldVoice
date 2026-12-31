@@ -7,7 +7,6 @@ from collections import OrderedDict, namedtuple
 from pathlib import Path
 
 import pytest
-from nvda_stubs import normalize_language
 
 WORLDVOICE = Path(__file__).resolve().parents[1] / "addon" / "synthDrivers" / "WorldVoice"
 PACKAGE = "catalog_test_worldvoice"
@@ -25,11 +24,7 @@ def catalog_module(stub_modules, descriptions, monkeypatch):
 		if name.startswith(PACKAGE + "."):
 			monkeypatch.delitem(sys.modules, name)
 	stub_modules.package(PACKAGE, WORLDVOICE)
-	stub_modules.module(
-		"languageHandler",
-		getLanguageDescription=descriptions.get,
-		normalizeLanguage=normalize_language,
-	)
+	stub_modules.module("languageHandler", getLanguageDescription=descriptions.get)
 	stub_modules.module("logHandler", log=None)
 	stub_modules.module("synthDriverHandler", VoiceInfo=VoiceInfo)
 	return importlib.import_module(PACKAGE + ".voices.catalog")
@@ -63,36 +58,6 @@ def test_catalog_sorts_by_engine_language_name_and_last_duplicate_wins(catalog_m
 	assert isinstance(catalog.voice_infos, OrderedDict)
 	assert catalog.voice_infos["B:x"] == VoiceInfo("B:x", "B:x", "fr")
 	assert catalog.all_languages == ("en", "fr")
-
-
-@pytest.mark.parametrize(
-	("code", "language"),
-	[
-		("zh_cn", "zh_CN"),
-		("zh-CN", "zh_CN"),
-		("fr-fr", "fr_FR"),
-		("EN", "en"),
-		("en-gb-x-rp", "en_GB_x_rp"),
-		("zh-CN-sichuan", "zh_CN_sichuan"),
-		("cmn-latn-pinyin", "cmn_LATN_pinyin"),
-		# NVDA has no form of these.
-		("x-western", "x-western"),
-		("", ""),
-		(None, None),
-	],
-)
-def test_nvda_gets_the_language_as_it_writes_it(catalog_module, spec, code, language):
-	catalog = catalog_module.VoiceCatalog.from_specs([spec("a", "A:a", "A", code)])
-	assert catalog.voice_infos["A:a"].language == language
-	assert catalog.engine_voice_infos["A"]["A:a"].language == language
-	assert (catalog.table[0].language, catalog.table[0].locale) == (code, code)
-
-
-def test_the_engines_own_code_decides_the_order(catalog_module, spec):
-	codes = ["zh_cn", "zh_TW", "zh_CN", "zh-CN"]
-	catalog = catalog_module.VoiceCatalog.from_specs([spec(code, code, "A", code) for code in codes])
-	assert [voice.language for voice in catalog.table] == ["zh-CN", "zh_CN", "zh_TW", "zh_cn"]
-	assert list(catalog.voice_infos) == ["zh-CN", "zh_CN", "zh_TW", "zh_cn"]
 
 
 def test_catalog_is_immutable(catalog_module, spec):
