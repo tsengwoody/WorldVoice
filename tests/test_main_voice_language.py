@@ -118,8 +118,10 @@ def test_nvda_spells_another_language_in_the_locale_of_its_voice(
 		(["en_US", "zh_CN", "zh_CN"], {"zh": "b", "zh_CN": "c"}, "我", None, "zh"),
 		(["zh_CN", "zh_CN"], {"zh": "b"}, "我", "zh", "zh"),
 		(["zh_CN", "zh_CN"], {"zh": "a"}, "我", "zh", "zh_CN"),
-		# No voice of the language speaks: the main voice reads it.
-		(["en_US", "zh_CN"], {}, "我", None, "zh"),
+		# No voice of the language speaks, and the main voice reads it: the main language, or that of the text.
+		(["en_US", "zh_CN"], {}, "我", None, "en_US"),
+		(["en_US", "zh_CN"], {}, "我", "zh", "zh"),
+		(["en_US", "ru_RU"], {}, "ж", "fr", "fr"),
 		# NVDA has no data for the voice's locale.
 		(["en_US", "zh_SG"], {"zh": "b"}, "我", None, "zh"),
 		# NVDA has data for the language, or the locale has its country already.
@@ -136,6 +138,8 @@ def test_nvda_spells_another_language_in_the_locale_of_its_voice(
 		"main-of-the-locale",
 		"main-is-the-role",
 		"no-role",
+		"no-role-text",
+		"no-role-other-text",
 		"zh_SG",
 		"en",
 		"de",
@@ -164,3 +168,85 @@ def test_nvda_gets_another_locale_only_for_the_same_voice_and_data_it_lacks(
 	assert driver.locales == [asked]
 	((_part, detected),) = driver.synth._languageDetector.process_for_spelling(text, locale)
 	assert driver.voices_for(asked) == driver.voices_for(detected)
+
+
+JA = {"a": "ja_JP", "b": "en_US", "c": "el", "d": "ru_RU"}
+ZH = {"a": "zh_TW", "b": "en_US", "c": "el", "d": "ru_RU"}
+
+
+@pytest.fixture
+def spelling_of(composition, stub_modules, monkeypatch, tmp_path):
+	def create(voices, roles):
+		return DetectingDriver(composition, stub_modules, monkeypatch, tmp_path, voices, roles)
+
+	return create
+
+
+@pytest.mark.parametrize(
+	("voices", "character", "described", "main_reads", "own_reads", "language"),
+	[
+		(JA, "A", True, "ハンカク エー アルファー", "Alfa", "en"),
+		(JA, "ａ", True, "エー アルファー", "ａ", "en"),
+		(JA, "α", True, "ギリシア アルファ", "Αστήρ", "el"),
+		(JA, "α", False, "アルファ", "α", "el"),
+		(JA, "ж", True, "ロシア ジェー", "Женя", "ru"),
+		(ZH, "α", True, "(希臘字母 Alpha)", "Αστήρ", "el"),
+		(ZH, "α", False, "Alpha", "α", "el"),
+		# Chinese has no description of it, as in NVDA with any synth.
+		(ZH, "ж", True, "ж", "Женя", "ru"),
+	],
+	ids=["ja-A", "ja-wide-a", "ja-alpha", "ja-alpha-plain", "ja-zhe", "zh-alpha", "zh-alpha-plain", "zh-zhe"],
+)
+@pytest.mark.filterwarnings("ignore:codecs.open:DeprecationWarning")
+def test_a_character_is_spelled_in_the_language_of_the_voice_that_reads_it(
+	spelling_of,
+	voices,
+	character,
+	described,
+	main_reads,
+	own_reads,
+	language,
+):
+	# Detection finds the language with a voice installed; only a role has that voice read it.
+	driver = spelling_of(voices, {})
+	assert driver.spell(character, described=described) == [main_reads]
+	assert driver.voices_for(driver.locales[0]) == ["ok:a", "ok:a"]
+	role = next(name for name, code in voices.items() if code[:2] == language)
+	driver = spelling_of(voices, {language: role})
+	assert driver.spell(character, described=described) == [own_reads]
+	assert driver.voices_for(driver.locales[0]) == [f"ok:{role}"] * 2
+
+
+@pytest.mark.parametrize("described", [False, True])
+@pytest.mark.parametrize(
+	("voices", "text"),
+	[(JA, "aα ж b"), (ZH, "我ж我 α"), ({"a": "hi_IN", "b": "ru_RU"}, "क्षжक्ष")],
+	ids=["ja", "zh", "hi"],
+)
+@pytest.mark.filterwarnings("ignore:codecs.open:DeprecationWarning")
+def test_text_the_main_voice_reads_is_spelled_as_one(spelling_of, voices, text, described):
+	# NVDA ends an utterance after each part, and describes a part of one character at more length.
+	driver = spelling_of(voices, {})
+	spelled = driver.spell(text, described=described)
+	assert driver.locales == [driver.synth.language]
+	driver._spelled = []
+	driver.synth._realSpellingFunc(text, None, described, priority=None)
+	assert spelled == driver._spelled
+
+
+@pytest.mark.filterwarnings("ignore:codecs.open:DeprecationWarning")
+def test_a_character_without_a_voice_of_its_own_goes_to_the_voice_of_the_text(spelling_of):
+	# As when no voice of its language is installed.
+	for voices in ({"a": "en_US", "b": "pt_BR", "c": "ru_RU"}, {"a": "en_US", "b": "pt_BR"}):
+		driver = spelling_of(voices, {"pt": "b"})
+		driver.spell("cж!", "pt")
+		assert driver.locales == ["pt_BR"]
+
+
+@pytest.mark.filterwarnings("ignore:codecs.open:DeprecationWarning")
+def test_an_assumed_language_with_a_former_code_is_read_by_the_voice_of_the_usual_one(spelling_of):
+	driver = spelling_of({"a": "zh_TW", "b": "nb_NO"}, {"nb": "b"})
+	driver.detection.settings.update(script_language={"Latin": "no"})
+	driver.spell("a我")
+	assert driver.locales == ["no", "zh_TW"]
+	assert driver.voices_for("no") == ["ok:b", "ok:b"]

@@ -57,7 +57,7 @@ from .pipeline.settings import (
 	PIPELINE_SETTINGS,
 	pipeline_settings,
 )
-from .pipeline.spelling import spelling_locale
+from .pipeline.spelling import spelling_parts
 from .runtime.requestBuilder import queue_speech_sequence
 from .runtime.scheduler import TaskManager
 from .runtime.voiceSettings import VoiceSettingsStore
@@ -418,10 +418,10 @@ class SynthDriver(BaseSynthDriver):
 			self._realSpellingFunc(text, locale, useCharacterDescriptions, priority=priority)
 
 	def _spellingParts(self, text, locale):
-		"""text in parts of one language each, by detection, with the locale NVDA spells each part in."""
-		ctx = self.speechContext()
-		for part, language in self._languageDetector.process_for_spelling(text, locale):
-			yield part, spelling_locale(language, ctx)
+		"""text in parts by detection, with the locale NVDA spells each part in."""
+		detected = self._languageDetector.process_for_spelling(text, locale)
+		given = self.language if locale is None else locale
+		return spelling_parts(detected, given, self.speechContext())
 
 	def _characterLocale(self, character, locale):
 		"""The locale spelling uses for character, where NVDA looks it up without spelling it.

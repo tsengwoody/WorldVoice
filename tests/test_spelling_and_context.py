@@ -11,7 +11,7 @@ def _driver_methods(*names, trust_voice_language=True):
 	env = {
 		"_": lambda text: text,
 		"GENERIC_CONTEXT": None,
-		"spelling_locale": lambda language, ctx: language,
+		"spelling_parts": lambda detected, given, ctx: detected,
 		"config": types.SimpleNamespace(conf={"speech": {"trustVoiceLanguage": trust_voice_language}}),
 	}
 	return load_definitions(WORLDVOICE / "__init__.py", ["SynthDriver"], env, members=names)["SynthDriver"]

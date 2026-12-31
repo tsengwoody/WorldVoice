@@ -17,7 +17,11 @@ from pipeline_harness import (
 NVDA = REF / "nvda/source"
 SPELLING = ("LANGS_WITH_CONJUNCT_CHARS", "getCurrentLanguage", "_getSpellingSpeechWithoutCharMode")
 SPELLING += ("_getSpellingCharAddCapNotification", "getSpellingSpeech", "getSingleCharDescription")
-SPELLING += ("getSingleCharDescriptionDelayMS", "_getTextInfoSpeech_considerSpelling")
+SPELLING += (
+	"getSingleCharDescriptionDelayMS",
+	"_getTextInfoSpeech_considerSpelling",
+	"getCharDescListFromText",
+)
 # Commands NVDA's spelling and the pipeline share.
 COMMANDS = ("BreakCommand", "EndUtteranceCommand", "LangChangeCommand")
 
@@ -69,7 +73,7 @@ class DetectingDriver:
 		}
 		self.config = SimpleNamespace(conf={"speech": self.speech})
 		namespace = type(synth)._get_voice.__globals__
-		for name in ("SpeechContext", "GENERIC_CONTEXT", "spelling_locale"):
+		for name in ("SpeechContext", "GENERIC_CONTEXT", "spelling_parts"):
 			monkeypatch.setitem(namespace, name, getattr(self.pipeline, name))
 		monkeypatch.setitem(namespace, "config", self.config)
 		synth.uwv = True
