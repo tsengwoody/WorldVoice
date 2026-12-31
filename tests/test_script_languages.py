@@ -41,42 +41,55 @@ def test_every_detection_script_has_candidates_and_a_candidate_default(module):
 
 
 # The candidates in the detector's order: the first one with an installed voice wins, so a dropped
-# script or a reordered tuple changes what is spoken. Latin is pinned by its two parts below.
-NON_LATIN_CANDIDATES = {
-	"Cyrillic": ("ru", "uk", "be", "kk", "tt", "uz", "mn", "sr", "mk", "bg", "ky"),
-	"Arabic": ("ar", "fa", "ps", "ur"),
-	"Devanagari": ("hi", "sa", "mr", "ne"),
-	"Han": ("zh", "ja", "ko"),
-	"Hiragana": ("ja",),
-	"Katakana": ("ja",),
-	"Hangul": ("ko",),
-	"Bopomofo": ("zh",),
-	"Armenian": ("hy",),
-	"Hebrew": ("he",),
-	"Bengali": ("bn",),
-	"Gurmukhi": ("pa",),
-	"Greek": ("el",),
-	"Gujarati": ("gu",),
-	"Oriya": ("or",),
-	"Tamil": ("ta",),
-	"Telugu": ("te",),
-	"Kannada": ("kn",),
-	"Malayalam": ("ml",),
-	"Sinhala": ("si",),
-	"Thai": ("th",),
-	"Lao": ("lo",),
-	"Tibetan": ("bo",),
-	"Myanmar": ("my",),
-	"Georgian": ("ka",),
-	"Mongolian": ("mn",),
-	"Khmer": ("km",),
+# script or a reordered tuple changes what is spoken, and a new language goes at the end.
+CANDIDATES = {
+	"Latin": (
+		"en ha so id la sw eu nr zu xh ss st tn ts "
+		"cs af pl hr ro sk sl tr hu az et sq ca es gl fr de nl it da is nb sv fi lv pt ve lt tl cy vi no uz "
+		"an bs crh fil fo ga gd gn hak haw ht iu jv kaa kl kok ku lb lij mi ms mt mto nci om pap qu quc rup "
+		"smj sr su tk"
+	),
+	"Cyrillic": "ru uk be kk tt uz mn sr mk bg ky ab ba bs crh cv kaa nog tk ug",
+	"Arabic": "ar fa ps ur ha kk ky ms sd tk ug uz",
+	"Devanagari": "hi sa mr ne bho kok sd",
+	"Han": "zh ja ko hak",
+	"Hiragana": "ja",
+	"Katakana": "ja",
+	"Hangul": "ko",
+	"Bopomofo": "zh",
+	"Armenian": "hy",
+	"Hebrew": "he",
+	"Bengali": "bn as bpy",
+	"Gurmukhi": "pa",
+	"Greek": "el grc",
+	"Gujarati": "gu",
+	"Oriya": "or",
+	"Tamil": "ta",
+	"Telugu": "te",
+	"Kannada": "kn",
+	"Malayalam": "ml",
+	"Sinhala": "si",
+	"Thai": "th",
+	"Lao": "lo",
+	"Tibetan": "bo",
+	"Myanmar": "my shn",
+	"Georgian": "ka",
+	"Mongolian": "mn",
+	"Khmer": "km",
+	"Ethiopic": "am ti",
+	"Cherokee": "chr",
+	"Canadian_Aboriginal": "iu",
 }
 
 
 def test_script_languages_keep_their_scripts_and_candidates(module):
-	assert list(module.SCRIPT_LANGUAGES) == ["Latin", *NON_LATIN_CANDIDATES]
 	assert {
-		script: module.SCRIPT_LANGUAGES[script] for script in NON_LATIN_CANDIDATES
-	} == NON_LATIN_CANDIDATES
-	assert module.SCRIPT_LANGUAGES["Latin"] == module.ALL_LATIN == module.BASIC_LATIN + module.EXTENDED_LATIN
-	assert (len(module.BASIC_LATIN), len(module.EXTENDED_LATIN), module.ALL_LATIN[0]) == (14, 33, "en")
+		script: " ".join(languages) for script, languages in module.SCRIPT_LANGUAGES.items()
+	} == CANDIDATES
+
+
+def test_every_script_has_the_name_the_lookup_returns(module, monkeypatch):
+	# The detector looks a character's script up in the table, so another spelling would never match.
+	data = load_source(monkeypatch, "script_data_under_test", WORLDVOICE / "unicodeScripts/script_data.py")
+	names = {script for _start, _end, script in data.SCRIPT_RANGES}
+	assert set(module.SCRIPT_LANGUAGES) <= names

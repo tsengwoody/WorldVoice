@@ -7,6 +7,17 @@ detector all read them from here.
 
 from dataclasses import dataclass
 
+# Which languages a script lists. A language missing here counts as one that cannot read the script, so its
+# voice loses the text to another one.
+# - A language belongs here when a speech engine has a voice for it, under the code the engine's wrapper gives,
+#   and ISO 639-3 has it and does not class it as constructed (Esperanto, Quenya). A code with a usual one in
+#   locales.USUAL_LANGUAGES (yue, hyw) needs no entry: the detector looks the usual one up too. A language
+#   already here stays without an engine for it.
+# - It belongs under every script CLDR gives it as primary: <languageData> in supplementalData.xml, the entries
+#   without alt="secondary". What counts is how the language is written, not what one engine can read.
+# - An entry that differs from CLDR's primary scripts has a note with its source.
+# - A new language goes at the end of its lists: the last step of the detector's lookup takes the first language
+#   with an installed voice.
 BASIC_LATIN = (
 	"en",
 	"ha",
@@ -52,18 +63,88 @@ EXTENDED_LATIN = (
 	"pt",
 	"ve",
 	"lt",
+	# CLDR's languageData has it as fil; its likelySubtags have tl_Latn.
 	"tl",
 	"cy",
 	"vi",
 	"no",
 	"uz",
+	"an",
+	"bs",
+	# Written in Latin letters too, with the alphabet adopted in 1992 (Wikipedia); CLDR has Cyrillic only.
+	"crh",
+	"fil",
+	"fo",
+	"ga",
+	"gd",
+	"gn",
+	# Pha̍k-fa-sṳ, the orthography of the 1924 New Testament (Wikipedia); CLDR has Chinese characters only.
+	"hak",
+	"haw",
+	"ht",
+	"iu",
+	"jv",
+	"kaa",
+	"kl",
+	"kok",
+	"ku",
+	"lb",
+	"lij",
+	"mi",
+	"ms",
+	"mt",
+	# Not in CLDR's languageData; its likelySubtags have mto_Latn.
+	"mto",
+	# Not in CLDR's languageData; its likelySubtags have nci_Latn.
+	"nci",
+	"om",
+	"pap",
+	"qu",
+	"quc",
+	"rup",
+	"smj",
+	"sr",
+	"su",
+	"tk",
+	# Not ky, although CLDR has Latin for it: that is the Kyrgyz of Türkiye, 0.0014 % of the people there.
+	# Kyrgyzstan writes Cyrillic, and the Kyrgyz voice would get the English words in its texts.
 )
 ALL_LATIN = BASIC_LATIN + EXTENDED_LATIN
 
-CYRILLIC = ("ru", "uk", "be", "kk", "tt", "uz", "mn", "sr", "mk", "bg", "ky")
-ARABIC = ("ar", "fa", "ps", "ur")
-DEVANAGARI = ("hi", "sa", "mr", "ne")
-CJK = ("zh", "ja", "ko")
+CYRILLIC = (
+	"ru",
+	"uk",
+	"be",
+	"kk",
+	"tt",
+	"uz",
+	"mn",
+	"sr",
+	"mk",
+	"bg",
+	"ky",
+	"ab",
+	"ba",
+	"bs",
+	"crh",
+	"cv",
+	"kaa",
+	"nog",
+	"tk",
+	"ug",
+)
+ARABIC = ("ar", "fa", "ps", "ur", "ha", "kk", "ky", "ms", "sd", "tk", "ug", "uz")
+DEVANAGARI = (
+	"hi",
+	# CLDR has every script of Sanskrit as secondary; its likelySubtags have sa_Deva.
+	"sa",
+	"mr",
+	"ne",
+	"bho",
+	"kok",
+	"sd",
+)
+CJK = ("zh", "ja", "ko", "hak")
 
 SCRIPT_LANGUAGES = {
 	"Latin": ALL_LATIN,
@@ -74,12 +155,13 @@ SCRIPT_LANGUAGES = {
 	"Hiragana": ("ja",),
 	"Katakana": ("ja",),
 	"Hangul": ("ko",),
+	# Secondary in CLDR; its likelySubtags have Bopomofo text as Chinese.
 	"Bopomofo": ("zh",),
 	"Armenian": ("hy",),
 	"Hebrew": ("he",),
-	"Bengali": ("bn",),
+	"Bengali": ("bn", "as", "bpy"),
 	"Gurmukhi": ("pa",),
-	"Greek": ("el",),
+	"Greek": ("el", "grc"),
 	"Gujarati": ("gu",),
 	"Oriya": ("or",),
 	"Tamil": ("ta",),
@@ -90,10 +172,14 @@ SCRIPT_LANGUAGES = {
 	"Thai": ("th",),
 	"Lao": ("lo",),
 	"Tibetan": ("bo",),
-	"Myanmar": ("my",),
+	"Myanmar": ("my", "shn"),
 	"Georgian": ("ka",),
+	# Secondary in CLDR, for the Mongolian of China: an official script there (CLDR's languagePopulation).
 	"Mongolian": ("mn",),
 	"Khmer": ("km",),
+	"Ethiopic": ("am", "ti"),
+	"Cherokee": ("chr",),
+	"Canadian_Aboriginal": ("iu",),
 }
 
 

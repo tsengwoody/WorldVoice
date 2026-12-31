@@ -126,6 +126,28 @@ def test_text_marked_with_another_code_stays_in_its_language(env, languages, seq
 	assert detect(env, sequence, languages=languages, base="en_US", cjk="ja") == expected
 
 
+# A main voice reads the text its language is written in, and so does the voice of a marked text's language.
+@pytest.mark.parametrize(
+	"languages,base,sequence,expected",
+	[
+		(("cv", "ru_RU", "en_US"), "cv", ["чӑваш"], ["чӑваш"]),
+		(("ms_MY", "en_US"), "ms_MY", ["selamat"], ["selamat"]),
+		(("am", "en_US"), "en_US", ["ok ሰላም"], ["ok ", ("lang", "am"), "ሰላም"]),
+		# Serbian is written in both scripts, so its voice reads Latin words too.
+		(("sr_RS", "ru_RU", "en_US"), "sr_RS", ["Здраво svete"], ["Здраво svete"]),
+		# Kyrgyz has no Latin letters in the table: English words go to the English voice.
+		(("ky", "ru_RU", "en_US"), "ky", ["салам ok"], ["салам ", ("lang", "en"), "ok"]),
+		# Bhojpuri text marked with either code, beside a Hindi voice.
+		(("en_US", "hi_IN", "bho_IN"), "en_US", [L("bh"), "नमस्ते"], [("lang", "bh"), "नमस्ते"]),
+		(("en_US", "hi_IN", "bho_IN"), "en_US", [L("bho"), "नमस्ते"], [("lang", "bho"), "नमस्ते"]),
+		# Hakka is written in Chinese characters and in Latin letters.
+		(("hak", "zh_CN", "ja_JP", "en_US"), "hak", ["客家 Hak-kâ"], ["客家 Hak-kâ"]),
+	],
+)
+def test_a_language_keeps_text_in_its_own_scripts(env, languages, base, sequence, expected):
+	assert detect(env, sequence, languages=languages, base=base) == expected
+
+
 # A language counts only with an installed voice (phase 33 spec §3); availability is by primary subtag.
 @pytest.mark.parametrize(
 	"languages,base,preferences,sequence,expected",
