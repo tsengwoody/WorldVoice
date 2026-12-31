@@ -102,9 +102,8 @@ class UnicodeDetectionSettingsPanel(SettingsPanel):
 		}
 
 	def _addScriptChoice(self, helper, script, label):
-		"""A choice of the available two-letter languages written in script, and of the stored one."""
-		candidates = set(SCRIPT_LANGUAGES[script])
-		offered = candidates & {locale for locale in self._locales if len(locale) == 2}
+		"""A choice of the languages written in script that have a voice, and of the stored one."""
+		offered = set(SCRIPT_LANGUAGES[script]).intersection(self._locales)
 		stored = self._detection.script_language[script]
 		# Without the stored language in the list, saving the panel would replace it unasked.
 		locales = sorted(offered | {stored}) if offered else []

@@ -210,6 +210,23 @@ def test_another_language_can_replace_one_that_is_not_offered(env):
 	assert built.written == ["latinCharactersLanguage"]
 
 
+def test_languages_with_a_code_of_three_letters_are_offered(env):
+	languages = ["bho", "crh", "en", "fil", "hak", "hi", "hi_IN", "ru", "zh"]
+	stored = {"cjkCharactersLanguage": "hak", "devanagariCharactersLanguage": "hi"}
+	built = build(env, languages, stored)
+	latin, cjk, _arabic, cyrillic, devanagari = built.added[MODE + 1 : TIMING]
+	assert latin.choices == ["<crh>", "<en>", "<fil>", "<hak>"]
+	assert (cjk.choices, cjk.selection) == (["<hak>", "<zh>"], 0)
+	assert cyrillic.choices == ["<crh>", "<ru>"]
+	assert devanagari.choices == ["<bho>", "<hi>"]
+	devanagari.Select(0)
+	built.panel.onSave()
+	assert built.written == ["devanagariCharactersLanguage"]
+	assert built.switching["devanagariCharactersLanguage"] == "bho"
+	reopened = build(env, languages, dict(built.switching)).added[MODE + 5]
+	assert reopened.choices[reopened.selection] == "<bho>"
+
+
 def test_an_unknown_stored_timing_selects_after(env):
 	built = build(env, LANGUAGES, {"detectLanguageTiming": "later"})
 	assert built.added[TIMING].selection == 1
