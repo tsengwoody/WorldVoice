@@ -54,7 +54,7 @@ All are **Decided by the user (2026-10-22)** except V5.
 - **V7.** Thousands removal has no separate log stage or label. It is part of value-mode number processing and is logged under the `number_mode` switch, but it runs before `number_language` internally.
 - **Remove "Ignore commas between numbers" with no migration:** the setting, driver id `cni`, panel controls, ring entry, log switch, msgids, and `_COMMA_NUMBER_RE` with its stage.
 - **L1.** Number-language detection (`inject_number_language` / `iter_number_speech_segments_language`) uses the same regex, with the sign rule.
-- **N (option A).** The number-pause split (`_split_numbers` / `_split_spaced_numbers`, `:210-250`) and `_both_numbers` (`:157-163`) use the same regex.
+- **N (option A).** ~~The number-pause split (`_split_numbers` / `_split_spaced_numbers`, `:210-250`) and `_both_numbers` (`:157-163`) use the same regex.~~ Corrected by `fix/number-pause-hyphen` (2026-12-31): the split takes its numbers from `numbers.number_spans`, as the number language does: the regex's matches, without a sign right after a word character, which is a hyphen and stays with the text (`"COVID-19 2020"` → `"COVID-"`, `"19"`, NB, `"2020"`). `_both_numbers` still uses the regex, on whole items.
 - **O (option A).**
   - The `STAGES` order stays: `number_language` before `number_mode`, and `number_wait_factor` last but one.
   - `number_wait_factor` treats `LangChangeCommand` and `WVLangChangeCommand` as transparent and puts the break between the language commands. This fixes the old F4.
@@ -208,7 +208,7 @@ _NUMBER_RE = re.compile(rf"(?:(?<![0-9])[+-])?[0-9]+(?:{_SYMBOL_CLASS}+[0-9]+)*"
 - **Users of `_NUMBER_RE`:**
   - `iter_number_speech_segments_language` (L1);
   - `iter_number_speech_segments_mode` (number modes);
-  - `_split_spaced_numbers` and `_both_numbers` (N).
+  - ~~`_split_spaced_numbers` and `_both_numbers` (N).~~ Corrected by `fix/number-pause-hyphen` (2026-12-31): `_both_numbers` only; the split uses `numbers.number_spans` (N).
 - **The earlier F1 ("glued" numbers, option B) can no longer happen.**
   - A match ends with a digit. The next match starts with a digit or a sign.
   - An empty gap would put a digit right after a digit, which the greedy `[0-9]+` forbids. It would also put a sign right after a digit, which the lookbehind forbids.

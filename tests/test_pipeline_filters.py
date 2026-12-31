@@ -192,6 +192,17 @@ SPLITS = [
 	("10\u00a0000", ["10", B40, "000"]),
 	# One number definition: a match never touches another, so every whitespace gap splits.
 	("2026-10-22 12:30", ["2026-10-22", B40, "12:30"]),
+	# A sign right after a word character is a hyphen and stays with the text before it.
+	("COVID-19 2020", ["COVID-", "19", B40, "2020"]),
+	("B-12 34 56", ["B-", "12", B40, "34", B40, "56"]),
+	("中文-1 2", ["中文-", "1", B40, "2"]),
+	("abc-१ २", ["abc-", "१", B40, "२"]),
+	("2020 COVID-19", ["2020 COVID-19"]),
+	# After a space or punctuation it is the number's own, and between digits it is inside the number.
+	("temp -5 10", ["temp ", "-5", B40, "10"]),
+	("(-5 +10", ["(", "-5", B40, "+10"]),
+	("1-2 3", ["1-2", B40, "3"]),
+	("3-1 2", ["3-1", B40, "2"]),
 ]
 
 

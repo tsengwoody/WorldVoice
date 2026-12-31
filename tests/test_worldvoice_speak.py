@@ -953,6 +953,54 @@ def test_a_number_language_leaves_a_hyphen_with_the_word(monkeypatch, uwv):
 	assert result == [(EN, "COVID-"), (ZH, "19"), (EN, " a-"), (ZH, "1")]
 
 
+# The number pause cuts a number out of its item, and the hyphen before it stays with the word there too.
+PAUSED_HYPHEN_ROWS = [
+	pytest.param("COVID-19 2020", "zh", [(EN, "COVID-"), (ZH, "19"), "|", (ZH, "2020")], id="covid"),
+	pytest.param("abc-1 2", "zh", [(EN, "abc-"), (ZH, "1"), "|", (ZH, "2")], id="latin"),
+	pytest.param(
+		"B-12 34 56",
+		"zh",
+		[(EN, "B-"), (ZH, "12"), "|", (ZH, "34"), "|", (ZH, "56")],
+		id="three-numbers",
+	),
+	pytest.param("中文-1 2", "en", [(ZH, "中文-"), (EN, "1"), "|", (EN, "2")], id="han"),
+	pytest.param("abc-१ २", "zh", [(EN, "abc-"), (ZH, "१"), "|", (ZH, "२")], id="devanagari-digits"),
+	pytest.param("temp -5 10", "zh", [(EN, "temp "), (ZH, "-5"), "|", (ZH, "10")], id="sign"),
+]
+
+
+@pytest.mark.parametrize("value", ["main", "locale"])
+@pytest.mark.parametrize("group_size", [0, 4])
+@pytest.mark.parametrize(("text", "main", "expected"), PAUSED_HYPHEN_ROWS)
+def test_the_number_pause_leaves_a_hyphen_with_the_word(monkeypatch, text, main, expected, group_size, value):
+	numlan = value if value == "main" else {"zh": "zh_TW", "en": "en"}[main]
+	settings = make_settings(number_wait=10, group_size=group_size)
+	result = speak_through_stages(monkeypatch, [text], numlan=numlan, main=main, settings=settings)
+	if group_size:
+		# With groups there is also a pause between a number and the text next to it, which loses its space.
+		(voice, word), *numbers = expected
+		expected = [(voice, word.rstrip()), "|", *numbers]
+	assert result == expected
+
+
+@NVDA_WARNINGS
+@TIMINGS
+@pytest.mark.parametrize("numlan", ["default", "main", "en"])
+def test_a_paused_number_after_a_hyphen_is_not_negative(monkeypatch, tmp_path, numlan, timing):
+	# NVDA reads each item on its own, and a number item that starts with the hyphen as a negative number.
+	settings = make_settings(number_wait=10)
+	result = heard_through_nvda(
+		monkeypatch,
+		tmp_path,
+		"COVID-19 2020",
+		main="en",
+		numlan=numlan,
+		timing=timing,
+		settings=settings,
+	)
+	assert result == [(EN, "COVID-  19  "), "|", (EN, "2020  ")]
+
+
 @pytest.mark.parametrize("uwv", [True, False], ids=["detection", "no-detection"])
 def test_a_number_language_still_takes_a_sign_after_a_space(monkeypatch, uwv):
 	result = speak_through_stages(monkeypatch, ["abc -3 def"], numlan="zh_TW", uwv=uwv)
@@ -1285,6 +1333,10 @@ def heard_for_property(monkeypatch, items, **options):
 @example(items=["abc 12 34 (नेपाल)"], numlan="default", main="en", group_size=0, pauses={"number_wait": 10})
 @example(items=["abc 12", '"नेपाल"'], numlan="zh_TW", main="en", group_size=3, pauses={"number_wait": 10})
 @example(items=["Total 12", '"नेपाल"'], numlan="zh_TW", main="en", group_size=0, pauses={"number_wait": 10})
+@example(items=["abc-1 2"], numlan="main", main="zh", group_size=0, pauses={"number_wait": 10})
+@example(items=["COVID-19 2020"], numlan="zh_TW", main="zh", group_size=0, pauses={"number_wait": 10})
+@example(items=["中文-1 2"], numlan="main", main="en", group_size=0, pauses={"number_wait": 10})
+@example(items=["abc-१ २"], numlan="main", main="zh", group_size=0, pauses={"number_wait": 10})
 def test_property_pause_settings_do_not_change_voices(monkeypatch, items, numlan, main, group_size, pauses):
 	common = {"numlan": numlan, "main": main}
 	off = heard_for_property(

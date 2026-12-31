@@ -1,7 +1,6 @@
 """The number stages: the thousands step, number mode and number language (inject_numbers) and
 the pause between numbers (number_wait_factor); and the number language for language detection."""
 
-import re
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -13,7 +12,7 @@ from ..speechCommands import WVLangChangeCommand
 from .breaks import NumberBreakCommand, NumberEdgeBreakCommand, NumberItemEdgeBreakCommand, _merge_edge_breaks
 from .context import SpeechContext
 from .languageCommands import deduplicate_language_command, remove_language_command
-from .numbers import NUMBER_RE, number_pieces, split_spaced_numbers, strip_thousands
+from .numbers import NUMBER_RE, number_pieces, number_spans, split_spaced_numbers, strip_thousands
 from .sequence import _MISSING, SpeechCmd, _both_text, _ends_utterance, _is_spoken, _mark_item_edge_wrapper
 from .symbols import symbol_namer
 
@@ -39,27 +38,19 @@ def remove_thousands_separators(speech_sequence, settings: "PipelineSettings", c
 			yield item
 
 
-_WORD_CHARACTER_RE = re.compile(r"\w")
-
-
 def _split_numbers_for_language(text: str) -> Iterator[tuple[str, str]]:
 	"""Yield ("text", str) and ("number", str) parts of *text* for a number-language wrapper.
 
-	A sign right after a word character is a hyphen, as in "COVID-19" or "中-1", and stays with the
-	text before it; after a space, punctuation or at the start it moves with the number. NVDA's own
-	negative number rule in locale/en/symbols.dic reads a sign the same way. The number stage
-	(inject_numbers) cuts numbers here in every mode; the number pause between numbers
-	(number_wait_factor) keeps NUMBER_RE's matches.
+	The numbers are those of numbers.number_spans, so a hyphen, as in "COVID-19", stays with the text
+	before it. The number stage (inject_numbers) cuts numbers here in every mode; the number pause
+	between numbers (number_wait_factor) cuts at the same numbers.
 	"""
 	position = 0
-	for match in NUMBER_RE.finditer(text):
-		start = match.start()
-		if text[start] in "+-" and start > 0 and _WORD_CHARACTER_RE.match(text[start - 1]):
-			start += 1
+	for start, end in number_spans(text):
 		if start > position:
 			yield ("text", text[position:start])
-		yield ("number", text[start : match.end()])
-		position = match.end()
+		yield ("number", text[start:end])
+		position = end
 	if position < len(text):
 		yield ("text", text[position:])
 
