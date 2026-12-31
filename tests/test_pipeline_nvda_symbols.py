@@ -9,6 +9,7 @@ import unicodedata
 from pathlib import Path
 
 import pytest
+from nvda_stubs import normalize_language
 from pipeline_harness import (
 	CHARACTER_PROCESSING,
 	load_nvda_character_processing,
@@ -168,11 +169,21 @@ def test_nvda_builtin_symbols_live_in_appdir_locale():
 	]
 
 
-def test_normalize_language_is_nvdas():
-	normalize = nvda_normalize_language()
-	assert normalize("zh-tw") == "zh_TW"
-	assert normalize("ZH") == "zh"
-	assert normalize("x-western") is None
+@pytest.mark.parametrize(
+	("code", "expected"),
+	[
+		("zh-tw", "zh_TW"),
+		("ZH", "zh"),
+		("x-western", None),
+		("", ""),
+		("en-gb-x-rp", "en_GB_x_rp"),
+		("zh-CN-sichuan", "zh_CN_sichuan"),
+	],
+)
+def test_normalize_language_is_nvdas(code, expected):
+	assert nvda_normalize_language()(code) == expected
+	# The copy in the stubs.
+	assert normalize_language(code) == expected
 
 
 @pytest.mark.parametrize(

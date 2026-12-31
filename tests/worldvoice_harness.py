@@ -8,7 +8,7 @@ import sys
 import types
 
 from addon_loader import ADDON, WORLDVOICE, alias_package, load_definitions, load_source
-from nvda_stubs import StubModules, worldvoice_conf
+from nvda_stubs import StubModules, normalize_language, worldvoice_conf
 from voice_binding_harness import install_binding
 
 
@@ -68,7 +68,11 @@ def load_voice_manager(monkeypatch):
 	alias_package(monkeypatch, package_name, WORLDVOICE)
 	config = types.SimpleNamespace(conf=_manager_conf())
 	monkeypatch.setitem(sys.modules, "config", config)
-	monkeypatch.setitem(sys.modules, "languageHandler", types.SimpleNamespace(getLanguage=lambda: "en"))
+	monkeypatch.setitem(
+		sys.modules,
+		"languageHandler",
+		types.SimpleNamespace(getLanguage=lambda: "en", normalizeLanguage=normalize_language),
+	)
 	monkeypatch.setitem(
 		sys.modules,
 		"logHandler",
@@ -124,6 +128,7 @@ def load_f4_voice_manager(monkeypatch):
 		types.SimpleNamespace(
 			getLanguage=lambda: "en",
 			getLanguageDescription=lambda language: language,
+			normalizeLanguage=normalize_language,
 		),
 	)
 	log = types.SimpleNamespace(

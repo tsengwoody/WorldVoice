@@ -6,6 +6,7 @@ from threading import Condition, Event
 from types import ModuleType, SimpleNamespace
 
 from addon_loader import alias_package, load_source
+from nvda_stubs import normalize_language
 from onecore_drain_harness import ROOT, in_thread, load_onecore
 from runtime_harness import MemoryRepository, load_runtime, load_scheduler
 from waiting import HOLD_TIMEOUT, WAIT_TIMEOUT
@@ -306,7 +307,10 @@ def assemble(monkeypatch, engines, *, supported=True, index_range=(1, 9999)):
 		"VoiceInfo",
 		lambda id, description, language: SimpleNamespace(id=id, description=description, language=language),
 	)
-	monkeypatch.setattr(sys.modules["languageHandler"], "getLanguage", lambda: "en", raising=False)
+	# The engine's loader has put its own languageHandler there.
+	language = sys.modules["languageHandler"]
+	monkeypatch.setattr(language, "getLanguage", lambda: "en", raising=False)
+	monkeypatch.setattr(language, "normalizeLanguage", normalize_language, raising=False)
 	config = sys.modules["config"]
 	config.conf["WorldVoice"] = {
 		"autoLanguageSwitching": {

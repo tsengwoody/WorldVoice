@@ -18,7 +18,7 @@ SHARED_WITH_ENGINES = {
 		"fresh_runtime",
 		"record_cleanup",
 	),
-	"nvda_stubs": ("StubModules",),
+	"nvda_stubs": ("StubModules", "normalize_language"),
 	"runtime_drain_contract": ("*",),
 	"runtime_drain_integration_harness": ("EngineControl", "OneCoreControl", "assemble"),
 	"runtime_harness": (

@@ -36,6 +36,22 @@ class StubModules:
 		self._monkeypatch.setattr(builtins, "_", lambda text: text, raising=False)
 
 
+def normalize_language(lang):
+	"""NVDA's languageHandler.normalizeLanguage, for a stub of that module.
+
+	It copies NVDA; test_normalize_language_is_nvdas compares the two.
+	"""
+	lang = lang.replace("-", "_")
+	ld = lang.split("_")
+	ld[0] = ld[0].lower()
+	# Filter out meta languages such as x-western
+	if ld[0] == "x":
+		return None
+	if len(ld) >= 2:
+		ld[1] = ld[1].upper()
+	return "_".join(ld)
+
+
 def nvda_extension_points(monkeypatch, stubs):
 	"""NVDA's own extensionPoints: weak references to the handlers, called with the arguments they take."""
 	stubs.module("NVDAState")

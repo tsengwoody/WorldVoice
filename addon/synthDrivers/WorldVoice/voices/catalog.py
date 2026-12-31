@@ -20,8 +20,18 @@ def group_by_primary_locale(specs: Iterable[VoiceSpec]) -> dict[str, list[str]]:
 	return dict(groups)
 
 
+def _nvda_language(language: str | None) -> str | None:
+	"""language as NVDA writes it (pt-br: pt_BR), or as it is when NVDA has no form of it.
+
+	NVDA compares the synth's language with locales of its own and looks its symbols and character
+	descriptions up by it, both exactly.
+	"""
+	return language and (languageHandler.normalizeLanguage(language) or language)
+
+
 @dataclass(frozen=True)
 class VoiceCatalog:
+	# In the order of the engines' own codes: an engine may write one so that its voices come last.
 	table: tuple[VoiceSpec, ...]
 	by_name: Mapping[str, VoiceSpec]
 	# Mutable on purpose: NVDA's SynthDriver.availableVoices is an OrderedDict.
@@ -37,7 +47,9 @@ class VoiceCatalog:
 		for spec in specs:
 			by_name[spec.name] = spec
 		table = tuple(sorted(by_name.values(), key=attrgetter("engine", "language", "name")))
-		voice_infos = OrderedDict((v.name, VoiceInfo(v.name, v.description, v.language)) for v in table)
+		voice_infos = OrderedDict(
+			(v.name, VoiceInfo(v.name, v.description, _nvda_language(v.language))) for v in table
+		)
 		engine_voice_infos: dict[str, OrderedDict[str, VoiceInfo]] = {}
 		for spec in table:
 			engine_voice_infos.setdefault(spec.engine, OrderedDict())[spec.name] = voice_infos[spec.name]
