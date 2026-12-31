@@ -1,0 +1,92 @@
+"""Have NVDA look single characters up in the locale spelling uses for them.
+
+Apart from spelling, NVDA describes characters in input method candidates ("我" is "我們的我", to tell it
+from others that sound the same) and after the cursor moved to one (delayed descriptions). It looks them
+up in the language of the main voice or of the text, so with an English main voice a Chinese character
+has no description.
+"""
+
+from collections.abc import Callable
+
+import NVDAObjects.behaviors
+import speech
+from logHandler import log
+from speech.commands import LangChangeCommand
+
+from .bringup import patch_attribute
+
+
+def _lookUp(localeFor, character, locale, lookup):
+	"""lookup(the locale of localeFor), or lookup(locale), which is NVDA's own, when anything fails."""
+	try:
+		return lookup(localeFor(character, locale))
+	except Exception:  # noqa: BLE001 - the user must hear what NVDA has, whatever fails here
+		log.debugWarning("WorldVoice: no locale for the character %r", character, exc_info=True)
+		return lookup(locale)
+
+
+class _CharacterProcessing:
+	"""Stands in for the characterProcessing module where NVDA looks a character up."""
+
+	def __init__(self, module, localeFor):
+		self._module = module
+		self._localeFor = localeFor
+
+	def __getattr__(self, name):
+		return getattr(self._module, name)
+
+	def getCharacterDescription(self, locale, character):
+		return _lookUp(
+			self._localeFor,
+			character,
+			locale,
+			lambda own: self._module.getCharacterDescription(own, character),
+		)
+
+
+def _delayedDescription(getSingleCharDescription, localeFor):
+	"""Stands in for NVDA's getSingleCharDescription, the speech for the description after a cursor move."""
+
+	def describe(text, locale=None):
+		def sequence(own):
+			commands = list(getSingleCharDescription(text, own))
+			if own == locale:
+				return commands
+			# Only the description is looked up elsewhere. The language mark stays that of the text, so
+			# detection picks the voice as for the character before it, and NVDA reports no other language.
+			return [LangChangeCommand(locale) if isinstance(c, LangChangeCommand) else c for c in commands]
+
+		yield from _lookUp(localeFor, text, locale, sequence)
+
+	return describe
+
+
+def _replace(owner, name, standIn, localeFor):
+	"""Put standIn(what owner has under name, localeFor) there; return the restore.
+
+	What was there stays in use, so another add-on's object is still asked.
+	"""
+	original = getattr(owner, name, None)
+	if original is None:
+		log.debugWarning("WorldVoice: this NVDA has no %s.%s to look characters up", owner.__name__, name)
+		return lambda: None
+	return patch_attribute(owner, name, standIn(original, localeFor))
+
+
+def patchCharacterLookups(localeFor: Callable[[str, str | None], str | None]) -> Callable[[], None]:
+	"""Have NVDA look characters up in localeFor(character, locale); return the restore.
+
+	locale is the one NVDA would use, None for the main language. Every candidate class takes the methods
+	that look descriptions up from behaviors.CandidateItem, and nothing else in that module uses its
+	characterProcessing.
+	"""
+	restores = [
+		_replace(NVDAObjects.behaviors, "characterProcessing", _CharacterProcessing, localeFor),
+		_replace(speech.speech, "getSingleCharDescription", _delayedDescription, localeFor),
+	]
+
+	def restore():
+		for restoreOne in restores:
+			restoreOne()
+
+	return restore
