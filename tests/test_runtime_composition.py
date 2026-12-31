@@ -641,6 +641,7 @@ def test_entry_point_imports_real_ledger_and_completion_policy(monkeypatch, nvda
 	stub("languageHandler")
 	stub("logHandler", log=SimpleNamespace())
 	stub("NVDAObjects", __path__=[], behaviors=stub("NVDAObjects.behaviors"))
+	stub("queueHandler")
 	stub("versionInfo", version="test")
 	for name in (
 		"CharacterModeCommand",

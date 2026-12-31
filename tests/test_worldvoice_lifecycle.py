@@ -44,6 +44,7 @@ def _character_lookups(behaviors, speech, bringup):
 		"Callable": Callable,
 		"NVDAObjects": types.SimpleNamespace(behaviors=behaviors),
 		"patch_attribute": bringup["patch_attribute"],
+		"queueHandler": types.SimpleNamespace(eventQueue=None, queueFunction=lambda queue, function: None),
 		"speech": speech,
 	}
 	load_definitions(WORLDVOICE / "characterLookups.py", names, namespace)
