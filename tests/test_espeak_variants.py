@@ -1,101 +1,109 @@
-"""The eSpeak wrapper exposes NVDA's variants and applies the per-voice variant setting."""
+"""The eSpeak wrapper offers NVDA's variants and gives each voice its own, on NVDA's real driver."""
 
+import importlib
+import sys
 from types import SimpleNamespace
 
-from addon_loader import WORLDVOICE, load_definitions
+import pytest
+from addon_loader import WORLDVOICE, alias_package
+from espeak_drain_harness import finish, load_espeak
+from nvda_releases import wrapper_releases
+from runtime_harness import MemoryRepository, load_runtime
+from waiting import eventually
+
+PACKAGE = "synthDrivers.WorldVoice"
 
 
-class _Core:
-	def __init__(self, variants):
-		self.availableVariants = variants
-		self._variant = "max"
-		self.variantWrites = []
+class _Voices:
+	"""Voices of the eSpeak wrapper behind the add-on's own engine session."""
 
-	@property
-	def variant(self):
-		return self._variant
+	def __init__(self, monkeypatch, tmp_path, release):
+		for name in tuple(sys.modules):
+			if name.startswith(f"{PACKAGE}."):
+				monkeypatch.delitem(sys.modules, name)
+		alias_package(monkeypatch, "synthDrivers", WORLDVOICE.parent)
+		alias_package(monkeypatch, PACKAGE, WORLDVOICE)
+		monkeypatch.setitem(sys.modules, "languageHandler", SimpleNamespace())
+		monkeypatch.setitem(sys.modules, "logHandler", SimpleNamespace(log=None))
+		rt = load_runtime(monkeypatch, f"{PACKAGE}.runtime")
+		base = importlib.import_module(f"{PACKAGE}.driver").Voice
+		engine_adapter = importlib.import_module(f"{PACKAGE}.bridge.engineAdapter")
+		voice_facade = importlib.import_module(f"{PACKAGE}.bridge.voiceFacade")
+		self.env = load_espeak(monkeypatch, tmp_path, release=release, rt=rt, voice_base=base)
+		voice_class = self.env.outer.Voice
+		monkeypatch.setattr(voice_class, "createCore", lambda: self.env.driver)
+		store = rt.voice_settings.VoiceSettingsStore(MemoryRepository())
+		adapter = engine_adapter.VoiceClassAdapter(voice_class, lambda key: self.voices[key])
+		self._session = rt.session.EngineSession(adapter, store)
+		self._session.open()
+		binding = voice_facade.VoiceBinding(store, self._session, self.env.driver)
+		self.voices = {
+			name: voice_class(rt.models.VoiceSpec(name, name, name, name, "Espeak", name), binding)
+			for name in ("en-gb", "fr-fr")
+		}
 
-	@variant.setter
-	def variant(self, value):
-		self._variant = value
-		self.variantWrites.append(value)
+	def __getitem__(self, name):
+		return self.voices[name]
 
+	def activate(self, name):
+		"""Make the voice current as before a segment; return the names eSpeak was given for it."""
+		self._wait_for_espeak()
+		self.env.native.voice_names.clear()
+		self._session.activate(name)
+		self._wait_for_espeak()
+		return list(self.env.native.voice_names)
 
-class _BaseVoice:
-	def __init__(self, core):
-		self._core = core
-
-	@property
-	def core(self):
-		return self._core
-
-
-def _variants_dict(*ids):
-	return {variant_id: SimpleNamespace(id=variant_id, displayName=variant_id.upper()) for variant_id in ids}
-
-
-def _load_voice(core, warnings):
-	def warning(*args):
-		warnings.append(args)
-
-	env = {
-		"BaseVoice": _BaseVoice,
-		"SynthDriver": object,
-		"DrainProfile": object,
-		"log": SimpleNamespace(warning=warning),
-	}
-	path = WORLDVOICE / "driver/Espeak/__init__.py"
-	load_definitions(path, ["Voice"], env)
-	return env["Voice"](core)
-
-
-def test_extra_capabilities_include_variant():
-	voice = _load_voice(_Core(_variants_dict("none", "max")), [])
-	assert "variant" in type(voice).extraCapabilities
+	def _wait_for_espeak(self):
+		eventually(lambda: self.env.inner.bgQueue.unfinished_tasks == 0)
 
 
-def test_variants_lists_available_variants():
-	core = _Core(_variants_dict("none", "max", "f3"))
-	voice = _load_voice(core, [])
-	assert voice.variants == [
-		{"id": "none", "name": "NONE"},
-		{"id": "max", "name": "MAX"},
-		{"id": "f3", "name": "F3"},
+@pytest.fixture
+def load_voices(monkeypatch, tmp_path):
+	loaded = []
+
+	def load(release=None):
+		loaded.append(_Voices(monkeypatch, tmp_path, release))
+		return loaded[0]
+
+	yield load
+	for voices in loaded:
+		finish(voices.env)
+
+
+@pytest.mark.parametrize("release", wrapper_releases("Espeak"))
+def test_each_voice_speaks_with_its_own_variant(load_voices, release):
+	voices = load_voices(release)
+	names = {variant["id"]: variant["name"] for variant in voices["en-gb"].variants}
+	assert names == {"none": "none", "max": "Max", "f3": "female3"}
+	# "default" is the variant NVDA's eSpeak starts with.
+	assert voices.activate("en-gb")[-1] == "en-gb+max"
+	voices["en-gb"].variant = "f3"
+	assert voices.activate("en-gb")[-1] == "en-gb+f3"
+	# Not the variant of the voice before it.
+	assert voices.activate("fr-fr")[-1] == "fr-fr+max"
+	assert voices.activate("en-gb")[-1] == "en-gb+f3"
+	voices["en-gb"].variant = "none"
+	assert voices.activate("en-gb")[-1] == "en-gb"
+	voices["en-gb"].variant = "gone"
+	assert voices.activate("en-gb")[-1] == "en-gb+max"
+
+
+def test_a_new_rate_does_not_set_the_variant_again(load_voices):
+	voices = load_voices()
+	voices["en-gb"].variant = "f3"
+	voices.activate("en-gb")
+	voices["en-gb"].rate = 70
+	assert voices.activate("en-gb") == []
+	assert voices.env.driver.rate == 70
+
+
+def test_an_unavailable_variant_is_logged_once_per_voice(load_voices):
+	voices = load_voices()
+	voices.activate("en-gb")  # "default" is no unavailable variant.
+	voices["en-gb"].variant = voices["fr-fr"].variant = "gone"
+	for name in ("en-gb", "fr-fr", "en-gb"):
+		voices.activate(name)
+	assert [args[1:] for args in voices.env.logs if "unavailable" in args[0]] == [
+		("gone", "en-gb"),
+		("gone", "fr-fr"),
 	]
-
-
-def test_variants_empty_without_variants_or_core():
-	assert _load_voice(_Core({}), []).variants == []
-	assert _load_voice(None, []).variants == []
-
-
-def test_apply_engine_settings_applies_and_restores_default():
-	core = _Core(_variants_dict("none", "max", "f3"))
-	voice = _load_voice(core, [])
-	voice.applyEngineSettings(core, SimpleNamespace(variant="f3", voice_id="en"))
-	assert core.variant == "f3"
-	# "default" is NVDA's own starting variant ("max"), never another voice's variant.
-	voice.applyEngineSettings(core, SimpleNamespace(variant="default", voice_id="en"))
-	assert core.variant == "max"
-	voice.applyEngineSettings(core, SimpleNamespace(variant="none", voice_id="en"))
-	assert core.variant == "none"
-
-
-def test_apply_engine_settings_skips_unchanged_variant():
-	core = _Core(_variants_dict("none", "max", "f3"))
-	voice = _load_voice(core, [])
-	snapshot = SimpleNamespace(variant="f3", voice_id="en")
-	voice.applyEngineSettings(core, snapshot)
-	voice.applyEngineSettings(core, snapshot)
-	assert core.variantWrites == ["f3"]
-
-
-def test_apply_engine_settings_unknown_variant_falls_back_and_warns_once():
-	core = _Core(_variants_dict("none", "max", "f3"))
-	warnings = []
-	voice = _load_voice(core, warnings)
-	snapshot = SimpleNamespace(variant="gone", voice_id="en")
-	voice.applyEngineSettings(core, snapshot)
-	voice.applyEngineSettings(core, snapshot)
-	assert core.variant == "max"
-	assert len(warnings) == 1

@@ -85,6 +85,7 @@ class Native:
 		self.terminated = False
 		self.params = {1: 190, 2: 100, 3: 40, 4: 75}
 		self.voice = None
+		self.voice_names = []
 		self.espeak_Initialize = NativeFunction(lambda *args: 22050)
 		self.espeak_Info = NativeFunction(lambda *args: b"fake native boundary")
 		self.espeak_SetSynthCallback = NativeFunction(self._set_callback)
@@ -106,6 +107,7 @@ class Native:
 		return 0
 
 	def _set_voice_name(self, name):
+		self.voice_names.append(name.decode())
 		self.voice.identifier = name
 		return 0
 
@@ -193,6 +195,13 @@ def load_espeak(
 
 	class Base(metaclass=BaseMeta):
 		availableLanguages = frozenset({"en-gb", "fr-fr"})
+		# NVDA looks the current voice up in availableVoices, which are none here.
+		language = "en-gb"
+
+		def _get_availableVariants(self):
+			if not hasattr(self, "_availableVariants"):
+				self._availableVariants = self._getAvailableVariants()
+			return self._availableVariants
 
 		@staticmethod
 		def _paramToPercent(value, low, high):
@@ -285,6 +294,12 @@ def load_espeak(
 		),
 	)
 
+	@dataclass
+	class VoiceInfo:
+		id: str
+		displayName: str
+		language: str | None = None
+
 	class Notification:
 		def __init__(self, callback):
 			self.notify = callback
@@ -292,7 +307,7 @@ def load_espeak(
 	module(
 		"synthDriverHandler",
 		SynthDriver=Base,
-		VoiceInfo=object,
+		VoiceInfo=VoiceInfo,
 		synthIndexReached=Notification(lambda **kw: indexes.append(kw["index"])),
 		synthDoneSpeaking=Notification(lambda **kw: dones.append(kw["synth"])),
 	)
@@ -303,6 +318,7 @@ def load_espeak(
 	variants = tmp_path / "synthDrivers/espeak-ng-data/voices/!v"
 	variants.mkdir(parents=True)
 	(variants / "max").write_text("name Max\n")
+	(variants / "f3").write_text("name female3\n")
 	module("globalVars", appDir=str(tmp_path))
 
 	def create_player(**kwargs):
