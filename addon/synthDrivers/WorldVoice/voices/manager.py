@@ -373,17 +373,32 @@ class VoiceManager:
 		return spec.locale if spec is not None else None
 
 	def _get_configured_voice_name_for_language(self, language):
-		"""The role voice for text marked language: the code's own role, else its usual language's.
+		"""The role voice for text marked language.
 
-		A main voice with that very code speaks the text itself, so the usual language is not asked.
+		For a code with a usual language (no: nb), the role that the speech role panel can show wins. A
+		role stored under the code speaks first only while the panel offers the code, as a voice that may
+		speak has it. Otherwise it was stored when a voice had the code, and speaks until the usual
+		language gets a role. A main voice with the code speaks its own text, so the usual role is not asked.
 		"""
-		voice = self.roles.voice_for(language, self._may_speak)
 		usual = usual_language(language)
-		if voice is not None or usual is None:
-			return voice
-		if primary_language(self._default_voice_instance.language) == primary_language(language):
-			return None
-		return self.roles.voice_for(usual, self._may_speak)
+		code = primary_language(language)
+		if usual is None or primary_language(self._default_voice_instance.language) == code:
+			order = (language,)
+		elif self._speaks_code(code):
+			order = (language, usual)
+		else:
+			order = (usual, language)
+		for candidate in order:
+			voice = self.roles.voice_for(candidate, self._may_speak)
+			if voice is not None:
+				return voice
+		return None
+
+	def _speaks_code(self, code: str) -> bool:
+		"""Whether a voice that may speak now has the code: the panel's locales, without its unsaved choice."""
+		return any(
+			primary_language(spec.locale) == code and self._may_speak(spec.name) for spec in self.table
+		)
 
 	def _may_speak(self, name: str) -> bool:
 		"""A role voice speaks while it is available and engine consistency admits its engine.

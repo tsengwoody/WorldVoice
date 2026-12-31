@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 from pipeline_harness import load_pipeline_module, punctuation_settings
-from worldvoice_harness import voice_instances
+from worldvoice_harness import load_presenter, voice_instances
 
 
 def voice(name, language):
@@ -99,8 +99,8 @@ def test_voice_locale_follows_the_voice_for_the_language(composition):
 @pytest.fixture
 def marked(composition):
 	"""A manager over Chinese and Norwegian voices with roles, for text marked with other codes."""
-	composition.engine("ok", voices={"en": "en", "zh": "zh_HK", "nb": "nb_NO"})
-	composition.engine("old", voices={"no": "no", "yue": "yue"})
+	composition.engine("ok", voices={"en": "en", "en2": "en", "zh": "zh_HK", "nb": "nb_NO"})
+	composition.engine("old", voices={"no": "no", "yue": "yue", "nb": "nb_NO"})
 	manager = composition.create()
 	consistency = composition.config.conf["WorldVoice"]["autoLanguageSwitching"]
 	consistency["keepMainLocaleEngineConsistent"] = False
@@ -120,12 +120,63 @@ def test_text_marked_with_another_code_gets_the_role_of_its_language(marked, lan
 	assert marked.manager.get_voice_name_for_language(language) == voice
 
 
-def test_the_role_of_the_code_itself_comes_first(marked):
+def test_a_role_the_panel_offers_for_the_code_itself_comes_first(marked):
+	assert "no" in marked.manager.languages
 	marked.roles["no"] = {"voice": "old:no"}
 	assert marked.manager.get_voice_name_for_language("no-NO") == "old:no"
-	# A role of another engine than the main voice's does not speak: the next one does.
-	marked.consistency["keepMainLocaleEngineConsistent"] = True
+	del marked.roles["no"]
 	assert marked.manager.get_voice_name_for_language("no-NO") == "ok:nb"
+
+
+@pytest.mark.parametrize("keep_engine", [False, True])
+def test_a_role_under_a_code_the_panel_does_not_offer_speaks_until_the_usual_one_is_chosen(
+	marked,
+	keep_engine,
+):
+	# No voice has cmn. A voice has yue, but not the main voice's engine, whose voices are all the panel
+	# offers with the engines kept consistent.
+	marked.consistency["keepMainLocaleEngineConsistent"] = keep_engine
+	code = "yue" if keep_engine else "cmn"
+	assert code not in marked.manager.languages
+	marked.roles[code] = {"voice": "ok:en2"}
+	assert marked.manager.get_voice_name_for_language(code) == "ok:zh"
+	marked.roles["zh"] = {"voice": ""}
+	assert marked.manager.get_voice_name_for_language(code) == "ok:en2"
+
+
+def test_an_unsaved_choice_of_the_panel_does_not_change_the_order(marked):
+	marked.roles["yue"] = {"voice": "ok:en2"}
+	marked.manager.engine_consistency.preview = True
+	assert "yue" not in marked.manager.languages
+	assert marked.manager.get_voice_name_for_language("yue") == "ok:en2"
+
+
+@pytest.mark.parametrize("voice", ["gone:nb", "old:nb"])
+def test_marked_text_gets_no_usual_role_that_may_not_speak(marked, voice):
+	# Its engine is off, or it is not the main voice's and the engines are kept consistent.
+	marked.consistency["keepMainLocaleEngineConsistent"] = True
+	marked.roles["nb"] = {"voice": voice}
+	assert marked.manager.get_voice_name_for_language("no") == "ok:en"
+
+
+def test_the_panels_new_choice_replaces_one_stored_under_an_old_code(composition, monkeypatch):
+	# Nora's voice was no when it was stored, by "keep consistent" alone; now both voices are nb.
+	composition.engine("VE", voices={"anna": "en", "nora": "nb_NO", "henrik": "nb_NO"})
+	manager = composition.create()
+	conf = composition.config.conf
+	conf["speech"] = {"WorldVoice": {}}
+	conf["WorldVoice"]["role"] = {"no": {"voice": "VE:nora"}}
+	assert manager.get_voice_name_for_language("no") == "VE:nora"
+	voice_settings = sys.modules[composition.package + ".runtime.voiceSettings"]
+	panel = load_presenter(monkeypatch, voice_settings)(
+		manager,
+		speechSection=lambda: conf["speech"]["WorldVoice"],
+		setMainVoice=lambda name: None,
+	)
+	assert [locale for locale, _name in panel.locales()] == ["en", "nb"]
+	panel.selectVoice("nb", "VE:henrik")
+	panel.apply()
+	assert manager.get_voice_name_for_language("no") == "VE:henrik"
 
 
 def test_a_main_voice_of_the_code_itself_speaks_its_text(marked):
