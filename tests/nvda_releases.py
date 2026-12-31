@@ -8,9 +8,10 @@ normal suite runs small checks on each release (test_engines_on_nvda_releases.py
 ref/nvda gets a new release, run every test file that uses the harnesses on it, once:
 
 	WORLDVOICE_NVDA_RELEASE=2025.3 python3 -m pytest -q tests/test_engine_segment_contract.py \
-	  tests/test_espeak_segment_drain.py tests/test_onecore_segment_drain.py tests/test_sapi5_segment_drain.py \
-	  tests/test_nvda_ready.py tests/test_runtime_completion_policies.py tests/test_runtime_drain_integration.py \
-	  tests/test_sapi5_old_nvda.py tests/test_set_voice_in_flight.py tests/test_wrapper_init_cleanup.py
+	  tests/test_espeak_segment_drain.py tests/test_espeak_variants.py tests/test_onecore_segment_drain.py \
+	  tests/test_sapi5_segment_drain.py tests/test_nvda_ready.py tests/test_runtime_completion_policies.py \
+	  tests/test_runtime_drain_integration.py tests/test_sapi5_old_nvda.py tests/test_set_voice_in_flight.py \
+	  tests/test_wrapper_init_cleanup.py
 
 The runtime check (runtime/hostNames.py) looks at the live NVDA module and class. The check here needs
 no stand-ins, as static_missing builds the same view from a release's compiled source: a module name

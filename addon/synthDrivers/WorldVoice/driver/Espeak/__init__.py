@@ -225,6 +225,28 @@ class Voice(BaseVoice):
 	engine = "Espeak"
 	drainProfile = DrainProfile()
 	synthDriverClass = SynthDriver
+	# Unavailable variants already logged for this voice; replaced, never mutated, so the class
+	# default stays empty.
+	_warnedVariants = frozenset()
+
+	def applyEngineSettings(self, core, snapshot):
+		variant = snapshot.variant
+		if variant not in core.availableVariants:
+			if variant != "default" and variant not in self._warnedVariants:
+				self._warnedVariants = self._warnedVariants | {variant}
+				log.warning(
+					"WorldVoice eSpeak variant %r is unavailable for voice %s; using the default variant",
+					variant,
+					snapshot.voice_id,
+				)
+			# NVDA's eSpeak starts on it, and takes it for a variant it does not know.
+			variant = "max"
+		if core.variant != variant:
+			core.variant = variant
+
+	@property
+	def variants(self):
+		return [{"id": item.id, "name": item.displayName} for item in self.core.availableVariants.values()]
 
 	@classmethod
 	def ready(cls):
