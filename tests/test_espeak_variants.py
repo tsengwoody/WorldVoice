@@ -88,9 +88,16 @@ def test_each_voice_speaks_with_its_own_variant(load_voices, release):
 	assert voices.activate("en-gb")[-1] == "en-gb+max"
 
 
-def test_a_new_rate_does_not_set_the_variant_again(load_voices):
+def test_voices_with_the_same_variant_change_with_one_call(load_voices):
 	voices = load_voices()
-	voices["en-gb"].variant = "f3"
+	assert voices.activate("en-gb") == ["en-gb+max"]
+	assert voices.activate("fr-fr") == ["fr-fr+max"]
+
+
+@pytest.mark.parametrize("variant", ["f3", "default", "gone"])
+def test_a_new_rate_does_not_set_the_variant_again(load_voices, variant):
+	voices = load_voices()
+	voices["en-gb"].variant = variant
 	voices.activate("en-gb")
 	voices["en-gb"].rate = 70
 	assert voices.activate("en-gb") == []
