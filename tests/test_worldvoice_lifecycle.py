@@ -38,6 +38,17 @@ def _global_switches(config, log):
 	return {name: module[name] for name in names[1:]}
 
 
+def _candidate_descriptions(behaviors, bringup):
+	names = ["_DescriptionLookup", "patchCandidateDescriptions"]
+	namespace = {
+		"Callable": Callable,
+		"NVDAObjects": types.SimpleNamespace(behaviors=behaviors),
+		"patch_attribute": bringup["patch_attribute"],
+	}
+	load_definitions(WORLDVOICE / "candidateDescriptions.py", names, namespace)
+	return {"patchCandidateDescriptions": namespace["patchCandidateDescriptions"]}
+
+
 def _construction_environment(failure, changes, close_error=None):
 	panel = object()
 	spelling = object()
@@ -46,6 +57,8 @@ def _construction_environment(failure, changes, close_error=None):
 	gui = types.SimpleNamespace(settingsDialogs=settings_dialogs)
 	# NVDA's package offers its module's function under a second name.
 	speech = types.SimpleNamespace(speech=speech_api, speakSpelling=spelling)
+	behaviors = types.SimpleNamespace(characterProcessing=object())
+	bringup = _bringup()
 	detectors = []
 
 	class TaskManager:
@@ -236,7 +249,8 @@ def _construction_environment(failure, changes, close_error=None):
 		"LanguageDetector": LanguageDetector,
 		"is_internal_break": lambda command: "pipeline check",
 		"detection_settings": types.SimpleNamespace(),
-		**_bringup(),
+		**bringup,
+		**_candidate_descriptions(behaviors, bringup),
 		**commands,
 	}
 	return types.SimpleNamespace(
@@ -246,6 +260,7 @@ def _construction_environment(failure, changes, close_error=None):
 		speech=speech,
 		speech_api=speech_api,
 		spelling=spelling,
+		behaviors=behaviors,
 		repositories=repositories,
 		logged=logged,
 		detectors=detectors,
@@ -283,10 +298,12 @@ def test_failed_synth_construction_releases_acquired_resources(failure):
 		assert changes.index("bridge stopped") < changes.index("engine stopped")
 
 
-def test_a_running_driver_replaces_the_panel_and_spelling_until_it_ends():
+def test_a_running_driver_replaces_the_panel_spelling_and_descriptions_until_it_ends():
 	changes = []
 	built = _construction_environment(None, changes)
+	nvda_descriptions = built.behaviors.characterProcessing
 	driver = load_synth_class(built.environment)()
+	assert built.behaviors.characterProcessing is not nvda_descriptions
 	assert built.settings_dialogs.VoiceSettingsPanel is built.environment["WorldVoiceVoiceSettingsPanel"]
 	assert built.speech_api.speakSpelling == driver.patchedSpeakSpelling
 	assert built.speech.speakSpelling is built.speech_api.speakSpelling
@@ -294,6 +311,7 @@ def test_a_running_driver_replaces_the_panel_and_spelling_until_it_ends():
 	assert changes.count("pipeline started") == 1
 	assert "pipeline stopped" not in changes
 	driver.terminate()
+	assert built.behaviors.characterProcessing is nvda_descriptions
 	assert built.settings_dialogs.VoiceSettingsPanel is built.panel
 	assert built.speech_api.speakSpelling is built.speech.speakSpelling is built.spelling
 	assert changes.count("pipeline stopped") == 1

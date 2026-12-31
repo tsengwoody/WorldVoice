@@ -34,6 +34,7 @@ from .bridge.completionPolicies import CompletionPolicy
 from .bridge.indexLedger import IndexLedger
 from .bridge.nvdaEvents import NvdaEventBridge
 from .bringup import Teardown, patch_attribute, timed
+from .candidateDescriptions import patchCandidateDescriptions
 from .confspec import installConfspec
 from .engineRegistry import ready_engine_classes
 from .globalSwitches import completion_switches, engine_switches, report_profile_switches
@@ -181,6 +182,7 @@ class SynthDriver(BaseSynthDriver):
 		"language detection unregister",
 		"pipeline cleanup",
 		"voice settings panel restore",
+		"candidate descriptions restore",
 		"spelling function restore",
 		"event bridge close",
 		"pipeline settings unsubscribe",
@@ -295,6 +297,13 @@ class SynthDriver(BaseSynthDriver):
 				# It stays registered until the synth ends and decides at each call whether to detect. The
 				# pipeline runs before it: registered below, or earlier for all synths, it goes to the front.
 				filter_speechSequence.register(self._detectBeforeNvda)
+
+			# After the detector it asks.
+			with timed(nvdaLog, "candidate descriptions patch"):
+				self._teardown.add(
+					"candidate descriptions restore",
+					patchCandidateDescriptions(self._candidateLocale),
+				)
 
 			self._voice = None
 
@@ -413,6 +422,17 @@ class SynthDriver(BaseSynthDriver):
 		ctx = self.speechContext()
 		for part, language in self._languageDetector.process_for_spelling(text, locale):
 			yield part, spelling_locale(language, ctx)
+
+	def _candidateLocale(self, character, locale):
+		"""The locale NVDA describes a candidate character in: as in spelling, or locale without detection.
+
+		NVDA may ask before the first load, when uwv is missing, as in _detectBeforeNvda.
+		"""
+		if self._terminated or not getattr(self, "uwv", False):
+			return locale
+		if not config.conf["speech"]["trustVoiceLanguage"]:
+			return locale
+		return next(detected for _part, detected in self._spellingParts(character, locale))
 
 	def cancel(self):
 		if self._terminated:
