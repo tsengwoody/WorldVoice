@@ -27,7 +27,6 @@ ESPEAK_LOCALES = {
 	"cmn-latn-pinyin": "zh_CN",
 	"yue": "zh_HK",
 	"yue-latn-jyutping": "zh_HK",
-	"hak": "zh_HAK",
 	"hyw": "hy_HYW",
 	"ltg": "lv_LTG",
 }
@@ -104,9 +103,9 @@ def test_espeak_alone_speaks_chinese_text(
 ):
 	composition.engine("Espeak", voices=espeak, base=espeak_wrapper)
 	manager = composition.create()
-	# What the speech role panel offers for zh.
+	# What the speech role panel offers for zh. Not Hakka, which reads no Chinese characters.
 	assert manager.locale_to_voices_map["zh"] == [
-		f"Espeak:{voice_id}" for voice_id in ("cmn", "cmn-latn-pinyin", "hak", "yue", "yue-latn-jyutping")
+		f"Espeak:{voice_id}" for voice_id in ("cmn", "cmn-latn-pinyin", "yue", "yue-latn-jyutping")
 	]
 	detection = load_language_detection(stub_modules, monkeypatch)
 	detector = detection.module.LanguageDetector(
@@ -130,7 +129,7 @@ def test_espeak_alone_speaks_chinese_text(
 		("en", "zh_TW", "en-029"),
 		# The interface language already has a region: Windows does not change it.
 		("pt_BR", "pt_PT", "pt-br"),
-		# Mandarin, but Cantonese for Hong Kong; never Hakka or a voice that reads Latin letters as pinyin.
+		# Mandarin, but Cantonese for Hong Kong; never the voice that reads Latin letters as pinyin.
 		("zh_TW", "zh_TW", "cmn"),
 		("zh_CN", "zh_CN", "cmn"),
 		("zh_HK", "zh_HK", "yue"),

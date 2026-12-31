@@ -221,15 +221,14 @@ class SynthDriver(BaseSynthDriver, SegmentHostSpeaker):
 			return super().terminate()
 
 
-# eSpeak's codes that documents, NVDA and WorldVoice do not use, and the locale of their voices instead, so
-# that each counts as a voice of its primary language. Hakka, Western Armenian (hyw) and Latgalian (ltg) have no
-# locale in NVDA and get a region of their own: a bare zh would sort before zh_CN, and a zh_TW interface, for
-# which eSpeak has no exact voice, would get Hakka as the first Chinese voice.
+# The locale of the eSpeak voices whose code is not the usual one: NVDA's locales, and most documents, use zh, hy
+# and lv. With it each counts as a voice of that language. hyw (Western Armenian) and ltg (Latgalian) have no
+# locale in NVDA; their own region keeps them apart from the voices of plain hy and lv. Hakka stays hak: its
+# voice reads romanised Hakka only, no Chinese characters.
 _LOCALES = {
 	"cmn": "zh_CN",
 	"cmn-latn-pinyin": "zh_CN",
 	"yue": "zh_HK",
-	"hak": "zh_HAK",
 	"hyw": "hy_HYW",
 	"ltg": "lv_LTG",
 }
