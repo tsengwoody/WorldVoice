@@ -36,6 +36,12 @@ def _symbol_table_on_disk(locale: str) -> bool:
 has_symbol_table = lru_cache(maxsize=None)(_symbol_table_on_disk)
 
 
+def voice_table_locale(voice_locale: str | None) -> str | None:
+	"""*voice_locale* in NVDA's form ("zh-TW" -> "zh_TW") when NVDA has a symbols table for it, else None."""
+	locale = languageHandler.normalizeLanguage(voice_locale) if voice_locale else None
+	return locale if locale and has_symbol_table(locale) else None
+
+
 def symbol_locale(language: str | None, voice_locale: str | None = None) -> str:
 	"""The locale to look a symbol name up in, for text spoken in *language* by a voice of *voice_locale*.
 
@@ -46,10 +52,9 @@ def symbol_locale(language: str | None, voice_locale: str | None = None) -> str:
 	stores number languages, takes the country of NVDA's current language when the two agree
 	("zh" -> "zh_TW"), as NVDA's spelling does.
 	"""
-	if voice_locale:
-		locale = languageHandler.normalizeLanguage(voice_locale)
-		if locale and has_symbol_table(locale):
-			return locale
+	locale = voice_table_locale(voice_locale)
+	if locale is not None:
+		return locale
 	current = speech.getCurrentLanguage()
 	if not language:
 		return current

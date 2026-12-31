@@ -76,6 +76,7 @@ PIPELINE_MODULES = (
 	"settings",
 	"numbers",
 	"symbols",
+	"spelling",
 	"speechDictionary",
 	"segments",
 )
@@ -142,6 +143,7 @@ def load_pipeline_module(monkeypatch, settings):
 		"synthDrivers.WorldVoice.pipeline.scope",
 		"synthDrivers.WorldVoice.pipeline.numbers",
 		"synthDrivers.WorldVoice.pipeline.symbols",
+		"synthDrivers.WorldVoice.pipeline.spelling",
 		"synthDrivers.WorldVoice.pipeline.segments",
 		"synthDrivers.WorldVoice.text",
 		"synthDrivers.WorldVoice.text.chunker",
@@ -238,6 +240,8 @@ def load_pipeline_module(monkeypatch, settings):
 	load_source(monkeypatch, "synthDrivers.WorldVoice.pipeline", WORLDVOICE / "pipeline/__init__.py")
 	# The stage table imports every stage module.
 	importlib.import_module("synthDrivers.WorldVoice.pipeline.registry")
+	# The driver imports this one, not a stage.
+	importlib.import_module("synthDrivers.WorldVoice.pipeline.spelling")
 	return PipelineModules(settings), BreakCommand
 
 
@@ -470,7 +474,13 @@ def load_nvda_character_processing(monkeypatch, tmp_path):
 	ignore = lambda *args, **kwargs: None
 	stubs.module(
 		"logHandler",
-		log=SimpleNamespace(debug=ignore, debugWarning=ignore, error=ignore, exception=ignore),
+		log=SimpleNamespace(
+			debug=ignore,
+			debugWarning=ignore,
+			warning=ignore,
+			error=ignore,
+			exception=ignore,
+		),
 	)
 	stubs.module("globalVars", appDir=str(REF / "nvda/source"))
 	stubs.module("config", conf={"speech": {"symbolDictionaries": ["cldr"]}})

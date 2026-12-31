@@ -10,13 +10,17 @@ from detector_harness import load_language_detection
 def _driver_methods(*names, trust_voice_language=True):
 	env = {
 		"_": lambda text: text,
+		"GENERIC_CONTEXT": None,
+		"spelling_locale": lambda language, ctx: language,
 		"config": types.SimpleNamespace(conf={"speech": {"trustVoiceLanguage": trust_voice_language}}),
 	}
 	return load_definitions(WORLDVOICE / "__init__.py", ["SynthDriver"], env, members=names)["SynthDriver"]
 
 
 def _spelling_synth(uwv, trust_voice_language):
-	synth = _driver_methods("patchedSpeakSpelling", trust_voice_language=trust_voice_language)()
+	methods = ("patchedSpeakSpelling", "_spellingParts", "speechContext")
+	synth = _driver_methods(*methods, trust_voice_language=trust_voice_language)()
+	synth._voiceManager = None
 	synth.uwv = uwv
 	calls = []
 	synth._realSpellingFunc = lambda *args, **kwargs: calls.append((args, kwargs))

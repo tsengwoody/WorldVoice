@@ -56,6 +56,7 @@ from .pipeline.settings import (
 	PIPELINE_SETTINGS,
 	pipeline_settings,
 )
+from .pipeline.spelling import spelling_locale
 from .runtime.requestBuilder import queue_speech_sequence
 from .runtime.scheduler import TaskManager
 from .runtime.voiceSettings import VoiceSettingsStore
@@ -402,10 +403,16 @@ class SynthDriver(BaseSynthDriver):
 			# name the blanks when they are a part of their own.
 			if not text.isspace():
 				text = text.rstrip()
-			for part, loc in self._languageDetector.process_for_spelling(text, locale):
+			for part, loc in self._spellingParts(text, locale):
 				self._realSpellingFunc(part, loc, useCharacterDescriptions, priority=priority)
 		else:
 			self._realSpellingFunc(text, locale, useCharacterDescriptions, priority=priority)
+
+	def _spellingParts(self, text, locale):
+		"""text in parts of one language each, by detection, with the locale NVDA spells each part in."""
+		ctx = self.speechContext()
+		for part, language in self._languageDetector.process_for_spelling(text, locale):
+			yield part, spelling_locale(language, ctx)
 
 	def cancel(self):
 		if self._terminated:
