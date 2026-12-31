@@ -3,6 +3,7 @@
 import sys
 from types import SimpleNamespace
 
+import pytest
 from pipeline_harness import load_pipeline_module, punctuation_settings
 from worldvoice_harness import voice_instances
 
@@ -93,6 +94,67 @@ def test_voice_locale_follows_the_voice_for_the_language(composition):
 		== manager.get_voice_spec(manager.default_voice_name).locale
 		== "en"
 	)
+
+
+@pytest.fixture
+def marked(composition):
+	"""A manager over Chinese and Norwegian voices with roles, for text marked with other codes."""
+	composition.engine("ok", voices={"en": "en", "zh": "zh_HK", "nb": "nb_NO"})
+	composition.engine("old", voices={"no": "no", "yue": "yue"})
+	manager = composition.create()
+	consistency = composition.config.conf["WorldVoice"]["autoLanguageSwitching"]
+	consistency["keepMainLocaleEngineConsistent"] = False
+	roles = composition.config.conf["WorldVoice"]["role"] = {
+		"zh": {"voice": "ok:zh"},
+		"nb": {"voice": "ok:nb"},
+	}
+	assert manager.default_voice_name == "ok:en"
+	return SimpleNamespace(manager=manager, roles=roles, consistency=consistency)
+
+
+@pytest.mark.parametrize(
+	("language", "voice"),
+	[("yue", "ok:zh"), ("yue-HK", "ok:zh"), ("cmn", "ok:zh"), ("no_NO", "ok:nb"), ("ltg", "ok:en")],
+)
+def test_text_marked_with_another_code_gets_the_role_of_its_language(marked, language, voice):
+	assert marked.manager.get_voice_name_for_language(language) == voice
+
+
+def test_the_role_of_the_code_itself_comes_first(marked):
+	marked.roles["no"] = {"voice": "old:no"}
+	assert marked.manager.get_voice_name_for_language("no-NO") == "old:no"
+	# A role of another engine than the main voice's does not speak: the next one does.
+	marked.consistency["keepMainLocaleEngineConsistent"] = True
+	assert marked.manager.get_voice_name_for_language("no-NO") == "ok:nb"
+
+
+def test_a_main_voice_of_the_code_itself_speaks_its_text(marked):
+	marked.consistency["keepMainLocaleVoiceConsistent"] = False
+	marked.manager.default_voice_name = "old:yue"
+	assert marked.manager.get_voice_name_for_language("yue_HK") == "old:yue"
+	assert marked.manager.get_voice_name_for_language("cmn") == "ok:zh"
+
+
+def test_the_first_main_voice_is_not_looked_up_by_another_code(marked):
+	assert marked.manager.initial_voice_name("no") == "ok:en"
+
+
+@pytest.mark.parametrize(
+	("language", "role", "expected"),
+	[
+		("cmn", None, "zh"),
+		# Another voice speaks it, or could: it keeps its code.
+		("cmn", "ok:en", "cmn"),
+		("yue-HK", None, "yue-HK"),
+		# No voice speaks Latvian, so NVDA keeps the code it reports as not supported.
+		("ltg", None, "ltg"),
+		("zh_TW", None, "zh_TW"),
+	],
+)
+def test_text_language_is_the_usual_code_unless_the_marked_one_has_a_voice(marked, language, role, expected):
+	if role is not None:
+		marked.roles[language] = {"voice": role}
+	assert marked.manager.text_language(language) == expected
 
 
 def test_voice_locale_is_none_for_a_voice_without_a_spec(composition, monkeypatch):

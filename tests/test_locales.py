@@ -40,6 +40,25 @@ def test_a_language_without_a_region_takes_the_one_windows_uses(locales, languag
 	assert locales.with_region(language, windows) == expected
 
 
+@pytest.mark.parametrize(
+	("locale", "language"),
+	[
+		("cmn", "zh"),
+		("yue-HK", "zh"),
+		("hyw", "hy"),
+		("ltg", "lv"),
+		("NO_no", "nb"),
+		# The usual codes stand for themselves, and Hakka has no other one.
+		("nb_NO", None),
+		("zh_TW", None),
+		("hak", None),
+		(None, None),
+	],
+)
+def test_the_usual_language_of_a_code_documents_use(locales, locale, language):
+	assert locales.usual_language(locale) == language
+
+
 @given(st.text(alphabet=st.sampled_from("aZ-_ßİ"), max_size=8))
 def test_primary_language_matches_both_former_helpers(locale):
 	# roles.getPrimaryLocale and languageDetection.get_primary_language before phase 36.

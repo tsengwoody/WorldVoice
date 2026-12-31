@@ -16,14 +16,29 @@ def _driver_methods(*names, trust_voice_language=True):
 
 
 def _spelling_synth(uwv, trust_voice_language):
-	synth = _driver_methods("patchedSpeakSpelling", trust_voice_language=trust_voice_language)()
+	synth = _driver_methods(
+		"patchedSpeakSpelling",
+		"_textLanguage",
+		trust_voice_language=trust_voice_language,
+	)()
 	synth.uwv = uwv
+	synth._voiceManager = types.SimpleNamespace(text_language=lambda language: language)
 	calls = []
 	synth._realSpellingFunc = lambda *args, **kwargs: calls.append((args, kwargs))
 	synth._languageDetector = types.SimpleNamespace(
 		process_for_spelling=lambda text, locale: [(text[:2], "en"), (text[2:], "zh")],
 	)
 	return synth, calls
+
+
+@pytest.mark.parametrize("uwv", [True, False])
+def test_spelling_gives_nvda_the_usual_code_of_a_marked_language(stub_modules, monkeypatch, uwv):
+	# NVDA has character descriptions for zh, not for yue.
+	synth, calls = _detecting_synth(stub_modules, monkeypatch, ["en", "zh_HK"])
+	synth.uwv = uwv
+	synth._voiceManager = types.SimpleNamespace(text_language={"yue": "zh"}.get)
+	synth.patchedSpeakSpelling("漢", "yue", True, priority=1)
+	assert calls == [(("漢", "zh", True), {"priority": 1})]
 
 
 def test_spelling_follows_detected_parts_when_the_voice_language_is_trusted():
@@ -39,12 +54,12 @@ def test_spelling_passes_through_otherwise():
 		assert calls == [(("ab", "fr", False), {"priority": 1})]
 
 
-def _detecting_synth(stub_modules, monkeypatch):
+def _detecting_synth(stub_modules, monkeypatch, languages=("en", "fr")):
 	"""A synth that spells with the real detector, and the calls of NVDA's function."""
 	detection = load_language_detection(stub_modules, monkeypatch)
 	synth, calls = _spelling_synth(uwv=True, trust_voice_language=True)
 	synth._languageDetector = detection.module.LanguageDetector(
-		["en", "fr"],
+		languages,
 		settings=detection.settings,
 		language=lambda: "en",
 		number_language=lambda: "default",

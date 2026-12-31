@@ -101,6 +101,29 @@ def test_configured_cyrillic_and_devanagari_languages(env, languages, preference
 	assert detect(env, sequence, languages=languages, base="en_US", **preferences) == expected
 
 
+# Documents mark Chinese as yue or cmn, and Norwegian as no: such text is in a language a zh or nb voice reads.
+@pytest.mark.parametrize(
+	"languages,sequence,expected",
+	[
+		(("en_US", "zh_HK", "ja_JP"), [L("yue"), "漢字"], [("lang", "yue"), "漢字"]),
+		(
+			("en_US", "zh_HK", "ja_JP"),
+			[L("cmn-TW"), "漢字 ok 漢字"],
+			[("lang", "cmn-TW"), "漢字 ", ("lang", "en"), "ok ", ("lang", "cmn-TW"), "漢字"],
+		),
+		(("en_US", "nb_NO"), [L("no"), "hei"], [("lang", "no"), "hei"]),
+		(("en_US", "lv"), [L("ltg"), "vasals"], [("lang", "ltg"), "vasals"]),
+		(("en_US", "hy"), [L("hyw"), "բարեւ"], [("lang", "hyw"), "բարեւ"]),
+		# A voice of the code itself reads it too.
+		(("en_US", "yue", "ja_JP"), [L("yue"), "漢字"], [("lang", "yue"), "漢字"]),
+		# With no voice for it, the text goes to a language that has one.
+		(("en_US", "ja_JP"), [L("yue"), "漢字"], [("lang", "yue"), ("lang", "ja"), "漢字"]),
+	],
+)
+def test_text_marked_with_another_code_stays_in_its_language(env, languages, sequence, expected):
+	assert detect(env, sequence, languages=languages, base="en_US", cjk="ja") == expected
+
+
 # A language counts only with an installed voice (phase 33 spec §3); availability is by primary subtag.
 @pytest.mark.parametrize(
 	"languages,base,preferences,sequence,expected",

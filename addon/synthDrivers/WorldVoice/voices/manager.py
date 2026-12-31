@@ -8,7 +8,7 @@ from ..bridge.engineAdapter import VoiceClassAdapter
 from ..bridge.indexLedger import IndexLedger
 from ..bridge.nvdaEvents import NvdaEventBridge
 from ..bridge.voiceFacade import VoiceBinding
-from ..locales import with_region
+from ..locales import primary_language, usual_language, with_region
 from ..runtime.completion import rule_for
 from ..runtime.models import CompletionContract, EngineCapabilities, VoiceSpec
 from ..runtime.scheduler import TaskManager
@@ -372,8 +372,31 @@ class VoiceManager:
 		spec = self.catalog.by_name.get(self.get_voice_name_for_language(language))
 		return spec.locale if spec is not None else None
 
+	def text_language(self, language: str) -> str:
+		"""The language to give NVDA for text marked language: the usual code, which NVDA has symbol names
+		and character descriptions for, when no voice has the marked one and the voice stays the same."""
+		usual = usual_language(language)
+		installed = self.catalog.all_languages
+		if (
+			usual in installed
+			and primary_language(language) not in installed
+			and self.get_voice_name_for_language(usual) == self.get_voice_name_for_language(language)
+		):
+			return usual
+		return language
+
 	def _get_configured_voice_name_for_language(self, language):
-		return self.roles.voice_for(language, self._may_speak)
+		"""The role voice for text marked language: the code's own role, else its usual language's.
+
+		A main voice with that very code speaks the text itself, so the usual language is not asked.
+		"""
+		voice = self.roles.voice_for(language, self._may_speak)
+		usual = usual_language(language)
+		if voice is not None or usual is None:
+			return voice
+		if primary_language(self._default_voice_instance.language) == primary_language(language):
+			return None
+		return self.roles.voice_for(usual, self._may_speak)
 
 	def _may_speak(self, name: str) -> bool:
 		"""A role voice speaks while it is available and engine consistency admits its engine.

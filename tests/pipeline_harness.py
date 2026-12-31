@@ -404,8 +404,11 @@ def load_synth(monkeypatch, conf):
 		or isinstance(node, ast.For)
 		and ast.unparse(node.iter) == "PIPELINE_SETTINGS"
 	]
+	locales = load_source(None, "locales_for_synth", WORLDVOICE / "locales.py", register=False)
 	environment = {
 		"BaseSynthDriver": Base,
+		"USUAL_LANGUAGES": locales.USUAL_LANGUAGES,
+		"primary_language": locales.primary_language,
 		"PIPELINE_SETTINGS": settings_module.PIPELINE_SETTINGS,
 		"NUMBER_MODE_CHOICES": settings_module.NUMBER_MODE_CHOICES,
 		"NUMBER_LANGUAGE_CHOICES": settings_module.NUMBER_LANGUAGE_CHOICES,

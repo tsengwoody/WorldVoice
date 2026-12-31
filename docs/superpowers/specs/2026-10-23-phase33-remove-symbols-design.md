@@ -186,7 +186,7 @@ Downstream, `lang_cmd_to_voice` (`pipeline/__init__.py:662-675`) asks `VoiceMana
 
 ### 3.3 Required behavior
 
-"Language L covers script S" means: `primary(L)` is in `SCRIPT_LANGUAGES[S]` **and** `primary(L)` is in `availableLanguages`. Steps 2 and 3 of §2.3 use this predicate. Steps 4 and 5 already check availability. Edge cases:
+"Language L covers script S" means: `primary(L)` is in `SCRIPT_LANGUAGES[S]` **and** `primary(L)` is in `availableLanguages`. Corrected by `fix/espeak-chinese-locale`: for a code in `locales.USUAL_LANGUAGES` (`yue`, `no` and so on), `primary(L)` or its usual language (`zh`, `nb`). Steps 2 and 3 of §2.3 use this predicate. Steps 4 and 5 already check availability. Edge cases:
 
 - No available candidate for S → step 6 keeps the current language, so no command is inserted (unchanged). Example: only zh_TW installed, `[Lang("de_DE"), "hallo 你好"]` stays `<de_DE>` `hallo ` `<zh>` `你好`; Greek with no Greek voice stays in the current language.
 - Common and Inherited characters (punctuation, spaces, combining marks) stay in the current language even when it is unavailable (unchanged, `detection:133-135`).

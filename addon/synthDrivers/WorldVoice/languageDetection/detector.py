@@ -1,6 +1,6 @@
 from speech.commands import ConfigProfileTriggerCommand, EndUtteranceCommand, LangChangeCommand
 
-from ..locales import primary_language
+from ..locales import primary_language, usual_language
 from ..numberLanguage import FOLLOW, MAIN
 from ..speechCommands import WVLangChangeCommand
 from ..unicodeScripts.lookup import get_script
@@ -35,9 +35,12 @@ class LanguageDetector:
 		self.available_languages = frozenset(primary_language(lang) for lang in available_languages)
 
 	def _covers(self, language, script):
-		"""Whether language is a language of script that has an installed voice."""
-		primary = primary_language(language)
-		return primary in SCRIPT_LANGUAGES.get(script, ()) and primary in self.available_languages
+		"""Whether language is a language of script that has an installed voice, under its own code or
+		the usual one: text marked yue is Chinese, and a zh voice reads it."""
+		codes = {primary_language(language), usual_language(language)}
+		return not (
+			codes.isdisjoint(SCRIPT_LANGUAGES.get(script, ())) or codes.isdisjoint(self.available_languages)
+		)
 
 	def _candidate_order(self, script, current_language, base_language, settings):
 		"""The current language (A), the base language (B) and the language assumed for script (C) in

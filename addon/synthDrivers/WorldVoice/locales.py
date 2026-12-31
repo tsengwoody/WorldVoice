@@ -15,6 +15,22 @@ def primary_language(locale: str) -> str:
 	return locale.replace("-", "_").split("_", maxsplit=1)[0].lower()
 
 
+# Codes documents mark their text with, and the code NVDA and most voices have for that language. They are for
+# text only: an engine whose voices have such codes maps them itself.
+USUAL_LANGUAGES = {
+	"cmn": "zh",
+	"yue": "zh",
+	"hyw": "hy",
+	"ltg": "lv",
+	"no": "nb",
+}
+
+
+def usual_language(locale: str | None) -> str | None:
+	"""The usual code of the language text marked locale is in, or None when locale has no other one."""
+	return USUAL_LANGUAGES.get(primary_language(locale))
+
+
 def with_region(language: str, windows_language: str | None) -> str:
 	"""language, or windows_language when that is the same language and language has no region.
 
