@@ -109,9 +109,10 @@ class Lookups:
 
 @pytest.fixture
 def lookups_of(composition, stub_modules, monkeypatch, tmp_path):
-	def create(main="en_US", other="zh_CN", **roles):
-		voices = {"a": main, "b": other}
-		roles = roles or {other[:2]: "b"}
+	def create(main="en_US", other="zh_CN", *installed, role=True):
+		"""main reads, and other with role; NVDA has the voices in installed too, which no role uses."""
+		voices = dict(zip("abcde", (main, other, *installed), strict=False))
+		roles = {other[:2]: "b"} if role else {}
 		driver = DetectingDriver(composition, stub_modules, monkeypatch, tmp_path, voices, roles)
 		return Lookups(driver, stub_modules, monkeypatch)
 
@@ -194,6 +195,82 @@ def test_a_delayed_description_is_in_the_language_and_voice_of_the_character(
 	# NVDA reports a language when its marks change, and the description is no text in another one.
 	assert len(set(given) - {None}) <= 1
 	assert lookups.warnings == []
+
+
+JAPANESE = ("ja_JP", "en_US", "el", "ru_RU")
+
+
+@pytest.mark.parametrize(
+	("voices", "role", "character", "name", "description"),
+	[
+		# The voice of its language has no description of the character.
+		(("zh_TW", "en_US"), True, "ａ", "1 全形字母 a", "(全形字母 a)"),
+		(("zh_TW", "en_US"), True, "ⅲ", "1 羅馬數字 3", "(羅馬數字 3)"),
+		(("zh_CN", "en_US", "ja_JP"), True, "é", "1 é as in é", "é、二声鹅"),
+		# No voice of its language reads it, only the main one.
+		(("zh_TW", "en_US", "el"), True, "α", "1 希臘字母 Alpha", "(希臘字母 Alpha)"),
+		(
+			("zh_CN", "en_US", "ja_JP"),
+			True,
+			"の",
+			"1 の：日本汉字：意同“的、之”",
+			"(の：日本汉字：意同“的、之”)",
+		),
+		(JAPANESE, False, "A", "1 A as in ハンカク エー アルファー", "ハンカク エー アルファー"),
+		(JAPANESE, False, "ａ", "1 ａ as in エー アルファー", "エー アルファー"),
+		(JAPANESE, False, "α", "1 α as in ギリシア アルファ", "ギリシア アルファ"),
+		(JAPANESE, False, "ж", "1 ж as in ロシア ジェー", "ロシア ジェー"),
+	],
+	ids=[
+		"zh-wide-a",
+		"zh-roman",
+		"zh-e-acute",
+		"zh-alpha",
+		"zh-no",
+		"ja-A",
+		"ja-wide-a",
+		"ja-alpha",
+		"ja-zhe",
+	],
+)
+def test_a_character_keeps_the_description_of_the_main_language(
+	lookups_of,
+	voices,
+	role,
+	character,
+	name,
+	description,
+):
+	lookups = lookups_of(*voices, role=role)
+	plain = lookups.read(character), lookups.driver.move_to(character)
+	lookups.patch()
+	assert (lookups.read(character), lookups.driver.move_to(character)) == plain
+	((read, _), (spoken, _)) = plain
+	assert (read, "".join(text for _voice, text in spoken[1:])) == (name, description)
+	assert lookups.warnings == []
+
+
+@pytest.mark.parametrize(
+	("voices", "character", "name", "description"),
+	[
+		(("zh_TW", "el"), "α", "1 α as in Αστήρ", "Αστήρ"),
+		(("ja_JP", "en_US"), "a", "1 a as in Alfa", "Alfa"),
+		(("ja_JP", "ru_RU"), "ж", "1 ж as in Женя", "Женя"),
+	],
+	ids=["zh-alpha", "ja-a", "ja-zhe"],
+)
+def test_a_role_decides_whose_description_a_character_gets(lookups_of, voices, character, name, description):
+	lookups = lookups_of(*voices)
+	lookups.patch()
+	assert lookups.read(character)[0] == name
+	assert lookups.driver.move_to(character)[0][-1] == ("ok:b", description)
+	# The voice is installed, but the main one reads the character.
+	lookups = lookups_of(*voices, role=False)
+	plain = lookups.read(character), lookups.driver.move_to(character)
+	lookups.patch()
+	assert (lookups.read(character), lookups.driver.move_to(character)) == plain
+	spoken, _marks = plain[1]
+	assert {voice for voice, _text in spoken} == {"ok:a"} and spoken[-1][1] != description
 
 
 @pytest.mark.parametrize(

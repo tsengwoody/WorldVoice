@@ -3,7 +3,8 @@
 Apart from spelling, NVDA describes characters in input method candidates ("我" is "我們的我", to tell it
 from others that sound the same) and after the cursor moved to one (delayed descriptions), and its command
 to review the current symbol names one. It looks them up in the language of the main voice or of the text,
-so with an English main voice a Chinese character has no description.
+so with an English main voice a Chinese character has no description. That language still gives what the
+locale of spelling lacks: NVDA describes a fullwidth "ａ" in Chinese and Japanese, but not in English.
 """
 
 from collections.abc import Callable
@@ -37,12 +38,13 @@ class _CharacterProcessing:
 		return getattr(self._module, name)
 
 	def getCharacterDescription(self, locale, character):
-		return _lookUp(
-			self._localeFor,
-			character,
-			locale,
-			lambda own: self._module.getCharacterDescription(own, character),
-		)
+		def description(own):
+			found = self._module.getCharacterDescription(own, character)
+			return (
+				found if found or own == locale else self._module.getCharacterDescription(locale, character)
+			)
+
+		return _lookUp(self._localeFor, character, locale, description)
 
 	def processSpeechSymbol(self, locale, symbol):
 		def name(own):
@@ -68,6 +70,8 @@ def _delayedDescription(getSingleCharDescription, localeFor):
 			commands = list(getSingleCharDescription(text, own))
 			if own == locale:
 				return commands
+			if not any(isinstance(command, str) for command in commands):
+				return list(getSingleCharDescription(text, locale))
 			# Only the description is looked up elsewhere. The language mark stays that of the text, so
 			# detection picks the voice as for the character before it, and NVDA reports no other language.
 			return [LangChangeCommand(locale) if isinstance(c, LangChangeCommand) else c for c in commands]
