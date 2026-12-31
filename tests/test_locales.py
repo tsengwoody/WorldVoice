@@ -48,10 +48,14 @@ def test_a_language_without_a_region_takes_the_one_windows_uses(locales, languag
 		("hyw", "hy"),
 		("ltg", "lv"),
 		("NO_no", "nb"),
-		# The usual codes stand for themselves, and Hakka has no other one.
+		("wuu-CN", "zh"),
+		("arb", "ar"),
+		("bh_IN", "bho"),
+		# The usual codes stand for themselves, Hakka has no other one, and sc is Sardinian.
 		("nb_NO", None),
 		("zh_TW", None),
 		("hak", None),
+		("sc", None),
 		(None, None),
 	],
 )

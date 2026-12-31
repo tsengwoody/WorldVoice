@@ -20,6 +20,9 @@ def primary_language(locale: str) -> str:
 USUAL_LANGUAGES = {
 	"cmn": "zh",
 	"yue": "zh",
+	"wuu": "zh",
+	"arb": "ar",
+	"bh": "bho",
 	"hyw": "hy",
 	"ltg": "lv",
 	"no": "nb",

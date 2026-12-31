@@ -14,22 +14,15 @@ def _folded(locale: str) -> str:
 	return locale.replace("-", "_").lower()
 
 
-def _primary(locale: str) -> str:
-	"""The primary language of a locale, with Cantonese (yue, as the IBM engine reports it) read as Chinese."""
-	primary = primary_language(locale)
-	return "zh" if primary == "yue" else primary
-
-
 def pick_voice(specs: Sequence[VoiceSpec], language: str) -> VoiceSpec:
 	"""The voice for language, in the order of specs, which has at least one voice.
 
 	The first voice whose language is language, ignoring case and "-" or "_"; else the first whose
 	primary language is language's; else the first voice. A voice without a language is matched only
-	as that last fallback. Cantonese (yue) counts as Chinese only for the primary language, so a zh_HK
-	voice comes before it for zh_HK, wherever it is in specs.
+	as that last fallback.
 	"""
 	spoken = [spec for spec in specs if spec.language]
-	for key in (_folded, _primary):
+	for key in (_folded, primary_language):
 		wanted = key(language)
 		for spec in spoken:
 			if key(spec.language) == wanted:

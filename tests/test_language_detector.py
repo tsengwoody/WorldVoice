@@ -114,6 +114,8 @@ def test_configured_cyrillic_and_devanagari_languages(env, languages, preference
 		(("en_US", "nb_NO"), [L("no"), "hei"], [("lang", "no"), "hei"]),
 		(("en_US", "lv"), [L("ltg"), "vasals"], [("lang", "ltg"), "vasals"]),
 		(("en_US", "hy"), [L("hyw"), "բարեւ"], [("lang", "hyw"), "բարեւ"]),
+		(("en_US", "zh_CN", "ja_JP"), [L("wuu"), "漢字"], [("lang", "wuu"), "漢字"]),
+		(("en_US", "ar_AFB", "fa"), [L("arb"), "مرحبا"], [("lang", "arb"), "مرحبا"]),
 		# A voice of the code itself reads it too.
 		(("en_US", "yue", "ja_JP"), [L("yue"), "漢字"], [("lang", "yue"), "漢字"]),
 		# With no voice for it, the text goes to a language that has one.

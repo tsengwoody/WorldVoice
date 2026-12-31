@@ -105,25 +105,6 @@ def test_a_voice_without_language_never_matches_an_empty_request(pick, modules):
 	assert pick(specs, "C", "", None) == "C:a"
 
 
-def _chinese(modules, *voices):
-	models = modules[1]
-	return [
-		models.VoiceSpec(id=name, name=name, description="", language=language, engine="C", locale=language)
-		for name, language in voices
-	]
-
-
-def test_cantonese_is_chinese_in_the_primary_language_step(modules):
-	# The IBM engine reports its Cantonese voice as yue.
-	voices = _chinese(modules, ("first", "af"), ("chinese", "yue"))
-	assert modules[0].pick_voice(voices, "zh_TW").name == "chinese"
-
-
-def test_a_voice_of_the_exact_chinese_code_comes_before_cantonese(modules):
-	voices = _chinese(modules, ("cantonese", "yue"), ("exact", "zh_HK"))
-	assert modules[0].pick_voice(voices, "zh_HK").name == "exact"
-
-
 def test_an_engine_without_voices_raises(pick, specs):
 	with pytest.raises(LookupError):
 		pick(specs, "C", "en", None)

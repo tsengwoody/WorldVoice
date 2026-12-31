@@ -131,9 +131,13 @@ def test_available_languages_has_a_documents_code_when_a_voice_speaks_its_langua
 	# NVDA says "yue (not supported)" before text marked with a language that is not in the set.
 	VOICE = SimpleNamespace(language="zh_HK")
 	env.manager._infos["C"] = OrderedDict({"C:c1": VOICE})
-	assert env.synth.availableLanguages == {"en_US", "de_DE", "fr_FR", "zh_HK", "cmn", "yue"}
+	assert env.synth.availableLanguages == {"en_US", "de_DE", "fr_FR", "zh_HK", "cmn", "yue", "wuu"}
 	VOICE.language = "nb_NO"
 	assert env.synth.availableLanguages == {"en_US", "de_DE", "fr_FR", "nb_NO", "no"}
+	VOICE.language = "ar_AFB"
+	assert env.synth.availableLanguages == {"en_US", "de_DE", "fr_FR", "ar_AFB", "arb"}
+	VOICE.language = "bho_IN"
+	assert env.synth.availableLanguages == {"en_US", "de_DE", "fr_FR", "bho_IN", "bh"}
 
 
 def test_choosing_another_engine_changes_the_voice_through_change_voice(env):
